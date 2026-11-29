@@ -7550,25 +7550,18 @@ static void loadPocketBookKeyMaps(CRGUIWindowManager & winman)
     }
 }
 
+// The inverse is turned on or off as the item of the settings menu does it: the view swaps the
+// colors it shows (LVDocView::propsApply), the colors of the settings stay. This command swapped
+// the colors of the view itself as well, and setTextColor() wrote the swapped color of the text
+// into the settings: white text on a white page once the inverse was off (the owner, an empty
+// screen twice).
 void toggleInvertDisplay() {
 
     CRPropRef props = CRPocketBookDocView::instance->getProps();
-    int currentMode = props->getIntDef(PROP_DISPLAY_INVERSE, 0);
-
-    currentMode = currentMode==1?0:1;
+    int currentMode = props->getIntDef(PROP_DISPLAY_INVERSE, 0) == 1 ? 0 : 1;
     CRLog::trace("toggleInvertDisplay(): %d", currentMode);
 
-    props->setInt(PROP_DISPLAY_INVERSE, currentMode);
-    CRPocketBookDocView::instance->saveSettings(lString32());
-    CRPocketBookDocView::instance->applySettings();
-
-    lUInt32 back = main_win->getDocView()->getBackgroundColor();
-    lUInt32 text = main_win->getDocView()->getTextColor();
-    // lUInt32 stat = props->getColorDef(PROP_STATUS_FONT_COLOR, text);
-
-    main_win->getDocView()->setBackgroundColor(text);
-    main_win->getDocView()->setTextColor(back);
-    main_win->getDocView()->setStatusColor(back);
+    CRPocketBookDocView::instance->applySetting(PROP_DISPLAY_INVERSE, lString32::itoa(currentMode));
 
     CRPocketBookWindowManager::instance->update(true);
 }

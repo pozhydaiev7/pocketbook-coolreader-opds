@@ -25,6 +25,7 @@
 #endif
 
 #include "mainwnd.h"
+#include "pb_textcolor.h"
 
 
 #include <cri18n.h>
@@ -856,6 +857,19 @@ bool V3DocViewWin::loadSettings( lString32 filename )
     }
     if ( _props->loadFromStream( stream.get() ) ) {
         convertFontWeight();
+#ifdef CR_POCKETBOOK
+        // a text of the color of the page, saved by the inverse of the versions before (pb_textcolor.h)
+        {
+            const lUInt32 back = (lUInt32)_props->getColorDef( PROP_BACKGROUND_COLOR, 0xFFFFFF );
+            const lUInt32 text = (lUInt32)_props->getColorDef( PROP_FONT_COLOR, 0x000000 );
+            const lUInt32 readable = pbReadableTextColor( text, back );
+            if ( readable != ( text & 0xFFFFFF ) ) {
+                CRLog::warn( "settings: the color of the text %06x is the color of the page, set to %06x",
+                             (unsigned)( text & 0xFFFFFF ), (unsigned)readable );
+                _props->setColor( PROP_FONT_COLOR, readable );
+            }
+        }
+#endif
         _props->setIntDef(PROP_FILE_PROPS_FONT_SIZE, 26);
         setDeviceDefaults();
         _docview->propsUpdateDefaults( _props );

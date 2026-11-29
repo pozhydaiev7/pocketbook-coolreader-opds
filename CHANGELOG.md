@@ -2,7 +2,14 @@
 
 ## 0.0.8.3-opds (test versions)
 
-Test builds: `0.0.8.3-opds-alpha1`, `0.0.8.3-opds-alpha2`.
+Test builds: `0.0.8.3-opds-alpha1`, `0.0.8.3-opds-alpha2`, `0.0.8.3-opds-alpha3`.
+
+### White text on a white page after the inverse of the display (alpha3)
+
+- **The report of the owner**: the screen of the book went empty, twice; a user lost the picture the same way after changing the settings. The settings file of the owner had `crengine.display.inverse=0`, `background.color.default=0x00FFFFFF` and `font.color.default=#ffffff`: white text on a white page.
+- **The cause** (`LVDocView::propsApply`, `crengine/src/lvdocview.cpp`; `toggleInvertDisplay`, `cr3gui/src/cr3pocketbook.cpp`). With the inverse on, the view swaps the colors it shows, and it did so by `setTextColor()`, which also writes the color into `PROP_FONT_COLOR` of the view: the color of the page (white) became the color of the text in the settings of the view. The settings menu takes the settings of the view (`propsWithView`) and saves them; with the inverse turned off, the text took that color. The command *Invert display* (a key, a tap zone) swapped the colors of the view once more by hand, with the same `setTextColor()`.
+- **Fixed**: the view sets the colors it shows without writing them into the settings; *Invert display* turns the inverse on and off as the item of the settings menu does (`V3DocViewWin::applySetting`), the view swaps the colors. **A settings file saved by the versions before** with the text of the color of the page is read with black text on a light page, white on a dark one (new `pbReadableTextColor`, `cr3gui/src/pb_textcolor.h`; `V3DocViewWin::loadSettings`, `cr3gui/src/mainwnd.cpp`); the log tells when that is done.
+- **Checked on the PC** (`headtest.cpp`, the engine of the clone in the bench tree `a18`): the view with black text on white, the inverse on, its settings given back with the inverse off as the settings menu does. Before: with the inverse on the settings of the view held white text, and after it white on white (2 checks of 59 failed); now: black kept in the settings, black on white again (0 failed), and the rule of the files saved before.
 
 ### The pages to the end of the chapter took the place of the percents in the status line (alpha2)
 

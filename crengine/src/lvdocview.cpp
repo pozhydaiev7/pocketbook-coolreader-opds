@@ -7333,12 +7333,18 @@ CRPropRef LVDocView::propsApply(CRPropRef props) {
                                                      m_props->getColorDef(PROP_STATUS_FONT_COLOR,
                                                                           0xFF000000));
             bool inverse = props->getBoolDef(PROP_DISPLAY_INVERSE, m_props->getBoolDef(PROP_DISPLAY_INVERSE, false));
+            // The colors shown are set, not the colors of the settings: setTextColor() writes
+            // PROP_FONT_COLOR too, and with the inverse on that wrote the background color (white)
+            // as the color of the text. The settings menu took that value from the view and saved
+            // it, and with the inverse turned off the text was white on white: the owner had an
+            // empty screen twice.
             if (inverse) {
                 CRLog::trace("Setting inverse colors");
                 //if (name == PROP_FONT_COLOR)
                 setBackgroundColor(textColor);
                 //if (name == PROP_BACKGROUND_COLOR)
-                setTextColor(backColor);
+                m_textColor = backColor;
+                clearImageCache();
                 //if (name == PROP_BACKGROUND_COLOR)
                 setStatusColor(backColor);
                 REQUEST_RENDER("propsApply  color") // TODO: only colors to be changed
@@ -7347,7 +7353,8 @@ CRPropRef LVDocView::propsApply(CRPropRef props) {
                 //if (name == PROP_BACKGROUND_COLOR)
                 setBackgroundColor(backColor);
                 //if (name == PROP_FONT_COLOR)
-                setTextColor(textColor);
+                m_textColor = textColor;
+                clearImageCache();
                 //if (name == PROP_STATUS_FONT_COLOR)
                 setStatusColor(statusColor);
                 REQUEST_RENDER("propsApply  color") // TODO: only colors to be changed
