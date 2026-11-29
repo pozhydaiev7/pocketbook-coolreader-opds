@@ -2,7 +2,13 @@
 
 ## 0.0.8.3-opds (test versions)
 
-Test builds: `0.0.8.3-opds-alpha1`.
+Test builds: `0.0.8.3-opds-alpha1`, `0.0.8.3-opds-alpha2`.
+
+### The pages to the end of the chapter took the place of the percents in the status line (alpha2)
+
+- **The report of the owner**: with *Pages to the end of the chapter*, *Show position percent* and *Show battery percent* on, the status line showed three numbers with slashes and nothing after them; he took the percents for pushed off the line.
+- **The cause** (`LVDocView::drawPageHeader`, `crengine/src/lvdocview.cpp`): the text of the right part (the page, the count, the percent of the place, the percent of the battery) was made, and then put away whole for the text of the pages to the end of the chapter (`getPageHeaderPages`, "page / pages left / count") when that setting was on. Nothing was pushed off: the percents were not drawn. The pages to the end of the chapter now take the place of the page and the count only, and the percents follow them as they follow the count. The right part is drawn from the right edge and the title has what is left, as before.
+- **Checked on the PC** (`headtest.cpp`, the engine of the clone in the bench tree `a18`, a view with chapters at 0, 30 and 70 % of 100 pages and a battery of 87 %): with the pages to the end of the chapter on, the percents changed nothing in the line before (2 checks of 49 failed); now they add as many pixels as without that setting, and the right part ends at three quarters of the line from the left (0 failed).
 
 ### Remarks of a tester on 0.0.8.2-opds (alpha1)
 

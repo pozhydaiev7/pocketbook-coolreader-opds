@@ -2169,12 +2169,21 @@ void LVDocView::drawPageHeader(LVDrawBuf * drawbuf, const lvRect & headerRc,
 		}
 		lString32 pageinfo;
 		if (pageCount > 0) {
-			if (phi & PGHDR_PAGE_NUMBER)
-				pageinfo += fmt::decimal(pageIndex + 1);
-			if (phi & PGHDR_PAGE_COUNT) {
-				if (!pageinfo.empty())
-					pageinfo += " / ";
-				pageinfo += fmt::decimal(pageCount);
+			// The pages to the end of the chapter stand between the page and the count
+			// (getPageHeaderPages); the percent and the battery follow them as they follow the
+			// count. That text was put in place of the whole line after it had been made, and
+			// with the pages to the end of the chapter on, the percent of the place and that of
+			// the battery were not shown (the owner saw three numbers and nothing after them).
+			if ((phi & PGHDR_CHAPTER_PAGE_REM) && (phi & PGHDR_PAGE_COUNT)) {
+				pageinfo = getPageHeaderPages(pageIndex, pageCount, true);
+			} else {
+				if (phi & PGHDR_PAGE_NUMBER)
+					pageinfo += fmt::decimal(pageIndex + 1);
+				if (phi & PGHDR_PAGE_COUNT) {
+					if (!pageinfo.empty())
+						pageinfo += " / ";
+					pageinfo += fmt::decimal(pageCount);
+				}
 			}
 			if (phi & PGHDR_PERCENT) {
 				if (!pageinfo.empty())
@@ -2204,8 +2213,6 @@ void LVDocView::drawPageHeader(LVDrawBuf * drawbuf, const lvRect & headerRc,
 		}
 
 		int piw = 0;
-		if ((phi & PGHDR_CHAPTER_PAGE_REM) && (phi & PGHDR_PAGE_COUNT))
-            pageinfo = getPageHeaderPages(pageIndex, pageCount, true);
 		if (!pageinfo.empty()) {
 			piw = m_infoFont->getTextWidth(pageinfo.c_str(), pageinfo.length());
 			m_infoFont->DrawTextString(drawbuf, info.right - piw, texty,
