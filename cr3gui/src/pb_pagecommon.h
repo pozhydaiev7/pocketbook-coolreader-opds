@@ -53,4 +53,17 @@ inline bool pbPageFrameKept(int keptScale, int keptLeafing, int scale, int leafi
     return keptScale == scale && keptLeafing == leafing;
 }
 
+/// The frame of a page after the page part of the window got another size: frame of the
+/// frames frames of the page before, now that it has newFrames. The frame whose share of the
+/// page holds the middle of the one read (the same frame when the count is the same).
+inline int pbPageFrameAfterResize(int frame, int frames, int newFrames)
+{
+    if (frame <= 0 || frames < 1 || newFrames < 1)
+        return 0;
+    if (frame >= frames)
+        frame = frames - 1;
+    const int now = (2 * frame + 1) * newFrames / (2 * frames);
+    return now >= newFrames ? newFrames - 1 : now;
+}
+
 #endif // PB_PAGECOMMON_H_INCLUDED

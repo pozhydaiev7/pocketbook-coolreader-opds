@@ -1603,11 +1603,32 @@ void PbPageWindow::layout()
     _findPanel = searching() ? searchPanelHeight() : 0;
     rc.bottom -= _findPanel;
     const bool resized = rc.width() != _pageRc.width() || rc.height() != _pageRc.height();
-    _pageRc = rc;
-    if (resized) {
-        _frame = 0;
-        changed();
+    if (!resized) {
+        _pageRc = rc;
+        return;
     }
+    // The place inside the page stays where it was, counted for the new size: the frame at the
+    // same share of the frames of the page, the row of the ribbon at the same share of the page.
+    // It went back to the top of the page. A file with an orientation of its own is laid out in
+    // that of the books first, its place read, and the screen turned after: a tester saw the
+    // file open one screen back, the first frame of the page where the second had been read.
+    const int oldWidth = _pageRc.width();
+    int oldFrames = 0;
+    if (_frame > 0 && _leafing != PB_PAGE_LEAF_RIBBON && oldWidth > 0 && _pageRc.height() > 0) {
+        std::vector<PbPageView> frames;
+        framesOfPage(_page, frames);
+        oldFrames = (int)frames.size();
+    }
+    _pageRc = rc;
+    if (_frame > 0 && _leafing == PB_PAGE_LEAF_RIBBON && oldWidth > 0)
+        _frame = (int)((lInt64)_frame * rc.width() / oldWidth);
+    else if (oldFrames > 1) {
+        std::vector<PbPageView> frames;
+        framesOfPage(_page, frames);
+        _frame = pbPageFrameAfterResize(_frame, oldFrames, (int)frames.size());
+    } else
+        _frame = 0;
+    changed();
 }
 
 void PbPageWindow::drawHead(LVDrawBuf * canvas)

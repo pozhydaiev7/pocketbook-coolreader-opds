@@ -1229,10 +1229,14 @@ public:
         lString32 s1, s2;
         if ( !_label.split2( cs32("\t"), s1, s2 ) )
             s1 = _label;
-        skin->drawText( buf, textRect, s1, getFont(), gray, skin->getBackgroundColor(), skin->getTextAlign() );
+        // The text goes inside the padding of the skin, as CRRectSkin::drawText puts it for an
+        // active row: the call with a color is the one of CRSkinnedItem, which draws from the edge
+        // of the rectangle given, and the gray rows began some letters left of the others.
+        skin->drawText( buf, skin->getClientRect( textRect ), s1, getFont(), gray, skin->getBackgroundColor(),
+                        skin->getTextAlign() );
         if ( !s2.empty() )
-            valueSkin->drawText( buf, textRect, s2, LVFontRef(), gray, valueSkin->getBackgroundColor(),
-                                 valueSkin->getTextAlign() );
+            valueSkin->drawText( buf, valueSkin->getClientRect( textRect ), s2, LVFontRef(), gray,
+                                 valueSkin->getBackgroundColor(), valueSkin->getTextAlign() );
     }
 };
 #endif

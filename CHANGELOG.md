@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.0.8.3-opds (test versions)
+
+Test builds: `0.0.8.3-opds-alpha1`.
+
+### Remarks of a tester on 0.0.8.2-opds (alpha1)
+
+- **The gray rows of the main menu over the pages began some letters left of the others** (`CRInactiveMenuItem::Draw`, `cr3gui/src/mainwnd.cpp`). The tester: over a PDF or a DjVu in the original view, the names of the inactive rows are shifted left by about three letters. An active row is drawn by `CRRectSkin::drawText`, which puts the text inside the padding of the skin; the gray row called the drawing with a color, the one of `CRSkinnedItem`, which draws from the edge of the rectangle given. The gray row takes the padding of the skin as well, for its name and for its value.
+- **The screens of the notes of a version are leafed as the pages of a book** (`OpdsMenu::setBookTurns`, `bookTapTurns`, `OpdsItem::drawnRect`, `cr3gui/src/opds/opdsmenu.cpp`; `PbOta::showCard`, `cr3gui/src/ota_update.cpp`). The tester asked for leafing the screens of "What is new" of *Program update* by taps on the left and the right part of the screen and by swipes; the owner: the controls of the book. A tap in a zone of the screen whose action in a book turns a page forward or back (*Control settings*, the tap zones) turns the screen, on a row of text or on the empty part of the list; a horizontal swipe turns it when the book turns its pages by swipes. The button that installs, the title with its arrows and its way back keep their taps. Before, a horizontal swipe turned the screens whatever the setting of the book was, and a tap on the text did nothing.
+- **A PDF or a DjVu with an orientation of its own opened one screen back** (`PbPageWindow::layout`, `cr3gui/src/pb_pageview.cpp`; new `pbPageFrameAfterResize`, `cr3gui/src/pb_pagecommon.h`). The tester: a PDF in the original view, closed and opened again, opens exactly one screen back. When the page part of the window gets another size, the place inside the page went back to its top: the first frame of the page, the top of the page in the ribbon. A file with *Orientation of the pages* of its own is laid out in the orientation of the books, its place is read, and the screen is turned afterwards, so leafed by frames it opened at the first frame of the page it was read on. Now the frame whose share of the page holds the middle of the one read is shown, the same frame when the page has as many frames as before; the row of the ribbon is kept at the same share of the page. **Not confirmed as the case of the tester**: the code of his scenario was not found otherwise, and whether he uses an orientation of the pages and the leafing by frames is not known. With the leafing by pages and without an orientation of their own the place was not lost this way.
+- **Checked on the PC** (`pagecommon_test.cpp`): the frame after another size, 30 checks beside the 36 of the common scale and leafing, none failed.
+
 ## 0.0.8.2-opds — 2026-11-27
 
 The release: the code of `0.0.8.2-opds-alpha4` with the version of the release, nothing else changed in the program; the README names the bookmark names and the one copy of the program. Test builds: `0.0.8.2-opds-alpha1`, `0.0.8.2-opds-alpha2`, `0.0.8.2-opds-alpha3`, `0.0.8.2-opds-alpha4`.

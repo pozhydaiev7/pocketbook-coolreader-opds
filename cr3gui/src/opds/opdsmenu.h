@@ -102,6 +102,10 @@ public:
     int toggleParam;
     // where the mark was drawn, in the coordinates of the screen (set by Draw)
     lvRect toggleRect;
+    // where the row was drawn last, in the coordinates of the screen (set by Draw)
+    lvRect drawnRect;
+    // a row of text, not one to choose (Kind TEXT)
+    bool isText() const { return _kind == TEXT; }
     // Regular row drawn as a button: a dark bar with the title in the middle, light on dark.
     // The main action of a screen, so that it does not look like a line of its text.
     bool button;
@@ -133,12 +137,15 @@ class OpdsMenu : public CRFullScreenMenu
     int _screen;   // screen of the list shown, from 0
     int _screens;  // screens of the list; 0: the menu counts its own pages
     bool _swipes;  // a horizontal swipe turns the screens
+    bool _bookTurns; // the screens are turned as the pages of a book, see setBookTurns()
     bool _plain;   // rows without lines between them, see setPlainRows()
     lvPoint _touchStart;
     bool _touchStarted;
     // the rows of this class among the items (a tap on the mark of a branch is looked for in them)
     std::vector<OpdsItem *> _rowItems;
     friend class OpdsItem;
+    // the tap of setBookTurns(): true when it turned a screen or was a page turn at the end
+    bool bookTapTurns(int x, int y);
 protected:
     // the page counter of the title shows the screens of the list
     virtual void drawTitleBar();
@@ -171,6 +178,13 @@ public:
     // A horizontal swipe turns the screens of the list (setPageCommands), as the arrows of the
     // title do: for the screens of text, which are read rather than chosen from.
     void setSwipeTurnsScreens(bool on) { _swipes = on; }
+    // The screens of the list (setPageCommands) are turned as the pages of a book are: a tap in a
+    // zone of the screen whose action in a book turns a page forward or back, on a row of text or
+    // on the empty part of the list, and a horizontal swipe when the book turns its pages by swipes
+    // (Control settings). A row to choose and the title keep their taps. The screens of the notes
+    // of a version (a tester: leaf them by taps on the sides and by swipes; the owner: the controls
+    // of the book).
+    void setBookTurns(bool on) { _bookTurns = on; }
     virtual bool onTouchEvent(int x, int y, CRGUITouchEventType evType);
 
     // Shortens the caption so it does not run under the close button and the page counter.

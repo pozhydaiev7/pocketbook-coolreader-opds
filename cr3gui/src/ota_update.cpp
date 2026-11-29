@@ -559,7 +559,8 @@ void PbOta::showCard(CRGUIWindowManager * wm)
     OpdsMenu * menu = new OpdsMenu(wm, fill("Version $1", u16(_card.version)), rc, false);
     // a row holds two lines of the notes: separator lines of the skin would cut the text
     menu->setPlainRows();
-    menu->setSwipeTurnsScreens(true);
+    // the screens of the notes are leafed as the pages of a book: tap zones and swipes
+    menu->setBookTurns(true);
     int rows = menu->setupRows(true);
     int width = menu->rowTextWidth();
     LVFontRef body = menu->bodyFont;

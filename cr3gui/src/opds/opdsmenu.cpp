@@ -11,6 +11,9 @@
 #include "cr3pocketbook.h"
 #include "opdsbrowser.h"
 
+// the window of the book: its settings hold the tap zones and the swipes (setBookTurns)
+extern V3DocViewWin * main_win;
+
 namespace opdsui {
 
 const char * const MARK_UP   = "\xC2\xAB ";        // "« "
@@ -96,7 +99,7 @@ lString32 menuSkinName(CRGUIWindowManager * wm)
 OpdsMenu::OpdsMenu(CRGUIWindowManager * wm, const lString32 & caption, lvRect & rc, bool paged)
     : CRFullScreenMenu(wm, OPDS_CMD_CLOSE, caption, 8, rc), _rows(0), _paged(paged),
       _prevCommand(OPDS_CMD_PREV), _nextCommand(OPDS_CMD_NEXT), _closeCommand(OPDS_CMD_CLOSE),
-      _screen(0), _screens(0), _swipes(false), _plain(false), _touchStarted(false)
+      _screen(0), _screens(0), _swipes(false), _bookTurns(false), _plain(false), _touchStarted(false)
 {
     if (!fontAntiAliasingActivated())
         forcePartialBwUpdates = true;
@@ -256,7 +259,7 @@ bool OpdsMenu::onTouchEvent(int x, int y, CRGUITouchEventType evType)
                 }
             }
     }
-    if (_swipes && _paged) {
+    if ((_swipes || _bookTurns) && _paged) {
         if (evType == CRTOUCH_DOWN) {
             _touchStart = lvPoint(x, y);
             _touchStarted = true;
@@ -267,15 +270,53 @@ bool OpdsMenu::onTouchEvent(int x, int y, CRGUITouchEventType evType)
             int adx = dx < 0 ? -dx : dx;
             int ady = dy < 0 ? -dy : dy;
             if (adx >= _wm->getScreen()->getWidth() * MIN_PAGE_TURN_SWIPE_WIDTH && adx > ady) {
-                // to the left: the next screen, as a page of a book is turned
+                // to the left: the next screen, as a page of a book is turned; with the controls
+                // of the book, only when the book turns its pages by swipes
                 bool next = dx < 0;
-                if (isScrollEnabled(next))
+                bool swipes = !_bookTurns || main_win == NULL
+                              || main_win->getProps()->getIntDef(PROP_CTRL_PAGE_TURN_SWIPES, 1) == 1;
+                if (swipes && isScrollEnabled(next))
                     _wm->postCommand(next ? MCMD_NEXT_PAGE : MCMD_PREV_PAGE, 1);
                 return true;
             }
+            if (_bookTurns && bookTapTurns(x, y))
+                return true;
         }
     }
     return CRFullScreenMenu::onTouchEvent(x, y, evType);
+}
+
+bool OpdsMenu::bookTapTurns(int x, int y)
+{
+    if (main_win == NULL)
+        return false;
+    lvPoint pt(x, y);
+    // the title has its arrows and the way back
+    lvRect client;
+    getClientRect(client);
+    if (!client.isPointInside(pt))
+        return false;
+    // a row to choose (a button, a version) takes the tap
+    const int top = getTopItem();
+    for (int i = top; i < top + _pageItems && i < _items.length(); i++)
+        for (size_t k = 0; k < _rowItems.size(); k++)
+            if ((CRMenuItem *)_rowItems[k] == _items[i] && !_rowItems[k]->isText()
+                    && _rowItems[k]->drawnRect.isPointInside(pt))
+                return false;
+    // the zone of the tap as a book counts it, the touch begun and ended in it
+    CRPropRef props = main_win->getProps();
+    const int zone = getTapZone(x, y, props);
+    if (zone != getTapZone(_touchStart.x, _touchStart.y, props))
+        return false;
+    int command = 0, param = 0;
+    getCommandForTapZone(zone, props, false, command, param);
+    if (command != DCMD_PAGEDOWN && command != DCMD_PAGEUP)
+        return false;
+    // a page turn at the first or the last screen does nothing, as at the ends of a book
+    const bool next = command == DCMD_PAGEDOWN;
+    if (isScrollEnabled(next))
+        _wm->postCommand(next ? MCMD_NEXT_PAGE : MCMD_PREV_PAGE, 1);
+    return true;
 }
 
 int OpdsMenu::rowTextWidth()
@@ -369,6 +410,7 @@ void OpdsItem::Draw(LVDrawBuf & buf, lvRect & rc, CRRectSkinRef skin, CRRectSkin
     (void)valueSkin;
     (void)selected;
     _itemDirty = false;
+    drawnRect = rc;
     skin->draw(buf, rc);
     buf.SetTextColor(skin->getTextColor());
     buf.SetBackgroundColor(skin->getBackgroundColor());
