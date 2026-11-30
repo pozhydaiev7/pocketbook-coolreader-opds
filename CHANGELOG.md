@@ -2,7 +2,14 @@
 
 ## 0.0.8.4-opds (test versions)
 
-Test builds: `0.0.8.4-opds-alpha1`, `0.0.8.4-opds-alpha2`.
+Test builds: `0.0.8.4-opds-alpha1`, `0.0.8.4-opds-alpha2`, `0.0.8.4-opds-alpha3`.
+
+### The highlight of a tapped button of the dictionary stood left of its icon (alpha3)
+
+- **The owner**: the square that shows the tap on a button of the dictionary window is moved a little to the left, the round icon is not in its middle; so with every button.
+- **The cause** (`cr3_dict_tools.png` of the skins `pb740fw5` and `pbXfw5`, `cr3gui/data/devices/pb360/skins`): the six buttons are one picture, and the window takes each sixth of its width for a button (`CRPbDictionaryView::getToolbarRect`, `drawTitleBar`, `onTouchEvent`): the highlight of the tap, the key cursor and the place of a tap. In these two skins the icons were not in the middle of their sixths: 7, 5, 10, 6, 4 and 2 pixels of 90 to the right, which the window draws one and a half times larger (up to 15 pixels on the screen). The other skins have them in the middle, within a pixel.
+- **Fixed in the two pictures**: every icon is put into the middle of its sixth, its pixels unchanged. The code is not changed. With the highlight, the place a tap takes for a button fits the icon as well: the right edge of an icon belonged to the next button before.
+- **Checked on the PC** (the offsets of the icons from the middle of their sixths, measured in the pictures of all eight skins before and after). **Not checked on a reader.**
 
 ### Remarks of a tester on a PDF read as its pages and as a book (alpha2)
 
