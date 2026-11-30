@@ -43,6 +43,7 @@
 #include "pb_keyboard.h"
 #include "pb_singlecopy.h"
 #include "pb_marknames.h"
+#include "pb_lightswipe.h"
 #include <stdarg.h>
 
 #ifdef PB_DB_STATE_SUPPORTED
@@ -3933,102 +3934,12 @@ protected:
         // DRAG
         #ifdef POCKETBOOK_PRO_FW5
         else if( evType == CRTOUCH_MOVE && touchPointing == 1 ) {
-
-            // VERTICAL
-            if( abs(finger1.start.x-pt.x) < abs(finger1.start.y-pt.y) ) {
-                int front_light_swipes_mode = CRPocketBookDocView::instance->getProps()->getIntDef(PROP_CTRL_FRONT_LIGHT_SWIPES, 2);
-
-                // Front light COLOR
-                if( gotFrontLightColor && finger1.start.x < ScreenWidth()/2 ) {
-                    if( front_light_swipes_mode == 1 ) {
-                        setFrontLightColorValue(
-                            /* bottom to top */
-                            100 -
-                            /* value (%) */
-                            (
-                                100 *
-                                (
-                                    /* touch point (PX) */
-                                    pt.y -
-                                    /* offset (PX) used to center the region */
-                                    ScreenHeight() * FRONTLIGHT_SWIPE_USABLE_SCREEN_HEIGHT / 2
-                                )
-                                /
-                                /* usable screen (PX) */
-                                ( ScreenHeight() * FRONTLIGHT_SWIPE_USABLE_SCREEN_HEIGHT )
-                            )
-                            );
-                        ignoreNextTouchRelease = true;
-                    }
-                    else if( front_light_swipes_mode == 2 ) {
-                        setFrontLightColorValue(
-                            getFrontLightColorValue() -
-                            /* value (%) */
-                            (
-                                100 *
-                                (
-                                    /* step height (PX) */
-                                    pt.y - finger1.start.y
-                                )
-                                /
-                                /* usable screen (PX) */
-                                ( ScreenHeight() * FRONTLIGHT_SWIPE_USABLE_SCREEN_HEIGHT )
-                            )
-                            );
-                        finger1.start.y = pt.y;
-                        ignoreNextTouchRelease = true;
-                    }
-                }
-
-                // Front light BRIGHTNESS
-                else {
-                    if( front_light_swipes_mode == 1 ) {
-                        setFrontLightValue(
-                            /* bottom to top */
-                            100 -
-                            /* value (%) */
-                            (
-                                100 *
-                                (
-                                    /* touch point (PX) */
-                                    pt.y -
-                                    /* offset (PX) used to center the region */
-                                    ScreenHeight() * FRONTLIGHT_SWIPE_USABLE_SCREEN_HEIGHT / 2
-                                )
-                                /
-                                /* usable screen (PX) */
-                                ( ScreenHeight() * FRONTLIGHT_SWIPE_USABLE_SCREEN_HEIGHT )
-                            )
-                            );
-                        ignoreNextTouchRelease = true;
-                    }
-                    else if( front_light_swipes_mode == 2 ) {
-                        setFrontLightValue(
-                            getFrontLightValue() -
-                            /* value (%) */
-                            (
-                                100 *
-                                (
-                                    /* step height (PX) */
-                                    pt.y - finger1.start.y
-                                )
-                                /
-                                /* usable screen (PX) */
-                                ( ScreenHeight() * FRONTLIGHT_SWIPE_USABLE_SCREEN_HEIGHT )
-                            )
-                            );
-                        finger1.start.y = pt.y;
-                        ignoreNextTouchRelease = true;
-                    }
-                }
+            // A vertical drag sets the front light: the color in the left half of the screen
+            // where the device has one, the brightness elsewhere (pbFrontLightSwipe, shared with
+            // the pages of a PDF or a DjVu). A horizontal drag does nothing until the finger is
+            // lifted: it is a page turn then.
+            if( pbFrontLightSwipe(finger1.start.x, finger1.start.y, pt.x, pt.y) )
                 return true;
-            }
-
-            // HORIZONTALY
-            else {
-
-            }
-
         }
         #endif
 
@@ -8445,6 +8356,66 @@ void setFrontLightColorValue(int value) {
 }
 
 #endif
+
+// A vertical drag of a finger sets the front light ("Front Light Swipes" of the control
+// settings): the color in the left half of the screen where the device has one, the brightness
+// elsewhere. The window of a book and the window of the pages of a PDF or a DjVu both call it (a
+// tester: over the pages the gestures did not set the light as they do over a text). True when
+// the drag is a vertical one: the caller does nothing else with it. A drag that has set the
+// light makes the lift of the finger do nothing (ignoreNextTouchRelease, pbTouchReleaseTaken).
+// startY is moved to the finger when the light follows the way of the finger.
+bool pbFrontLightSwipe(int startX, int & startY, int x, int y)
+{
+#ifdef POCKETBOOK_PRO_FW5
+    if (!pbLightSwipeVertical(startX, startY, x, y))
+        return false;
+    const int mode = main_win->getProps()->getIntDef(PROP_CTRL_FRONT_LIGHT_SWIPES, PB_LIGHT_SWIPE_DYNAMIC);
+    if (mode != PB_LIGHT_SWIPE_FIXED && mode != PB_LIGHT_SWIPE_DYNAMIC)
+        return true;
+    const bool color = gotFrontLightColor && startX < ScreenWidth() / 2;
+    const int current = mode == PB_LIGHT_SWIPE_DYNAMIC ? (color ? getFrontLightColorValue() : getFrontLightValue()) : 0;
+    const int value = pbLightSwipeValue(mode, current, startY, y, ScreenHeight());
+    if (color)
+        setFrontLightColorValue(value);
+    else
+        setFrontLightValue(value);
+    if (mode == PB_LIGHT_SWIPE_DYNAMIC)
+        startY = y;
+    ignoreNextTouchRelease = true;
+    return true;
+#else
+    return false;
+#endif
+}
+
+// True, once, when the finger that is lifted has set the front light on its way: its lift is
+// no tap and no page turn.
+bool pbTouchReleaseTaken()
+{
+    if (!ignoreNextTouchRelease)
+        return false;
+    ignoreNextTouchRelease = false;
+    return true;
+}
+
+// True while two fingers are on the screen: the firmware reports the places of both (the same
+// test the window of a book starts its pinch with).
+bool pbTwoFingersDown()
+{
+#if defined(POCKETBOOK_PRO) && !defined(POCKETBOOK_PRO_PRO2)
+    iv_mtinfo * mti;
+    if (inkview_GetTouchInfo && (mti = (*inkview_GetTouchInfo)())) {
+        iv_mtinfo_54 * mti54 = (iv_mtinfo_54 *)mti; // iv_mtinfo changed starting with firmware 5.4
+        const bool mtinfo_new = (fw_major > 5) || (fw_major == 5 && fw_minor >= 4);
+        const int X1 = mtinfo_new ? mti54[0].x : mti[0].x;
+        const int Y1 = mtinfo_new ? mti54[0].y : mti[0].y;
+        const int X2 = mtinfo_new ? mti54[1].x : mti[1].x;
+        const int Y2 = mtinfo_new ? mti54[1].y : mti[1].y;
+        return (X1 != 0 || Y1 != 0) && (X2 != 0 || Y2 != 0);
+    }
+#endif
+    return false;
+}
 
 bool pbNetworkConnected() {
     return strlen(web::get(PB_NETWORK_TEST_URL).c_str()) > 100;

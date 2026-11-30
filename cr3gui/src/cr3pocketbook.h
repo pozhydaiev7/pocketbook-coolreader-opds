@@ -158,7 +158,7 @@ enum CRPbCommands {
 
 #define PB_CR3_CACHE_SIZE (0x100000 * 64)
 
-#define CR_PB_VERSION "0.0.8.3-opds"
+#define CR_PB_VERSION "0.0.8.4-opds-alpha1"
 #define CR_PB_BUILD_DATE "2026-11-30"
 
 #define PB_ROTATE_MODE_360 0
@@ -299,6 +299,15 @@ int pbNetConnect();
 
 #define MIN_PAGE_TURN_SWIPE_WIDTH 0.1 /* 10% */
 
+// The gestures the window of a book and the window of the pages of a PDF or a DjVu share
+// (cr3pocketbook.cpp). A vertical drag sets the front light (pb_lightswipe.h): true when the
+// drag is a vertical one, startY moved to the finger when the light follows its way.
+bool pbFrontLightSwipe(int startX, int & startY, int x, int y);
+// True, once, when the finger lifted has set the front light on its way: no tap, no page turn.
+bool pbTouchReleaseTaken();
+// True while two fingers are on the screen.
+bool pbTwoFingersDown();
+
 // True when the contents open with their branches closed (PROP_POCKETBOOK_TOC_COLLAPSED).
 bool pbTocCollapsed();
 
@@ -311,7 +320,6 @@ bool systemPanelShown();
 bool canUseNewTouchToc();
 
 #ifdef POCKETBOOK_PRO_FW5
-#define FRONTLIGHT_SWIPE_USABLE_SCREEN_HEIGHT 0.6 /* 60% */
 void toggleFrontLight();
 void setFrontLightValue(int value);
 int getFrontLightValue();

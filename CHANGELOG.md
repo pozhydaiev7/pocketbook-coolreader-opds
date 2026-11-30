@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.0.8.4-opds (test versions)
+
+Test builds: `0.0.8.4-opds-alpha1`.
+
+### The gestures and the tap zones over the pages of a PDF or a DjVu, as over a book (alpha1)
+
+- **The report of a tester**: over a PDF shown as its pages the swipes at the left and at the right do not set the brightness and the color temperature of the front light, as they do over a text. The owner: every gesture and every setting of the controls is to be gone through, over the pages against a book.
+- **The cause** (`PbPageWindow::onTouch`, `cr3gui/src/pb_pageview.cpp`): the window of the pages took the touch, the lift and the long tap of a finger only; the drag of a finger (`CRTOUCH_MOVE`) and two fingers (`CRTOUCH_MULTI_TOUCH`) were dropped. Nothing was left out on purpose: the front light was not thought of when the window was written.
+- **The front light by a vertical drag over the pages** (new `pbFrontLightSwipe`, `pbTouchReleaseTaken`, `cr3gui/src/cr3pocketbook.cpp`; new `cr3gui/src/pb_lightswipe.h`). The code of the window of a book (four copies of two expressions in `CRPocketBookDocView::onClientTouch`) is one function now, called by both windows: the left half of the screen sets the color where the device has one, the rest the brightness; *Front Light Swipes* of the control settings (off, fixed, dynamic) is followed; the lift of a finger that has set the light is no tap and no page turn. The value is counted in `pb_lightswipe.h`, without the firmware.
+- **Two fingers over the pages** (new `pbTwoFingersDown`): the lift after two fingers were on the screen is no tap and no page turn. The pinch of a book changes the size of its font; the pages have no font, and the pinch does nothing there. **Seen in the code only**, not on a reader: before, the lift after a pinch was taken as the end of a swipe or a tap of the first finger.
+- **The tap zones and the keys, gone through action by action.** Two did not do over the pages what they do over a book:
+  - *Next 10 pages* and *Previous 10 pages* (`DCMD_PAGEDOWN`, `DCMD_PAGEUP` with 10) turned one page or one frame; they go ten pages now.
+  - *Status line* (`PB_CMD_STATUS_LINE`) was left out with the actions that need the text of a book, from the time the pages had no status line; it turns the line on and off now, the setting being the one of the books.
+- **Left as they are, for the owner to decide**: the pinch and the actions *Zoom in* and *Zoom out* change the size of the font in a book and do nothing over the pages (a scale of the page set by them would be a new feature); *Invert display* and *Inverse display* change the setting of the books, the pages of a PDF or a DjVu are not drawn inverted. Without a meaning over the pages and left out as before: the link under the finger, the citations.
+- **Checked on the PC** (`lightswipe_test.cpp`): the values of `pb_lightswipe.h` against the expressions the window of a book had, for six heights of the screen, every row of the screen, the current values and the steps of a finger. **Not checked on a reader.**
+
 ## 0.0.8.3-opds — 2026-11-30
 
 The release: the code of `0.0.8.3-opds-alpha3` with the version of the release, nothing else changed in the program; the README names the leafing of the screens of a version. Test builds: `0.0.8.3-opds-alpha1`, `0.0.8.3-opds-alpha2`, `0.0.8.3-opds-alpha3`.

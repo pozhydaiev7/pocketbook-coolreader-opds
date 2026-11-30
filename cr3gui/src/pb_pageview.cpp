@@ -1113,12 +1113,32 @@ bool PbPageWindow::onTouch(int x, int y, CRGUITouchEventType evType)
     if (evType == CRTOUCH_DOWN) {
         _touchStart = lvPoint(x, y);
         _touchStarted = true;
+        // a lift left untaken by a touch before is not the one of this touch
+        pbTouchReleaseTaken();
+        return true;
+    }
+    // The gestures of the control settings, as over a book (a tester: over the pages the swipes
+    // at the left and at the right did not set the brightness and the color of the front light
+    // as they do over a text; this window took the touch and the lift of a finger only).
+    if (evType == CRTOUCH_MOVE) {
+        if (_touchStarted)
+            pbFrontLightSwipe(_touchStart.x, _touchStart.y, x, y);
+        return true;
+    }
+    if (evType == CRTOUCH_MULTI_TOUCH) {
+        // two fingers: the pinch of a book changes the size of its font, the pages have none.
+        // The lift of the fingers is no tap and no page turn.
+        if (_touchStarted && pbTwoFingersDown())
+            _touchStarted = false;
         return true;
     }
     bool longTap = evType == CRTOUCH_DOWN_LONG;
     if ((evType != CRTOUCH_UP && !longTap) || !_touchStarted)
         return true;
     _touchStarted = false;
+    // the finger has set the front light on its way
+    if (!longTap && pbTouchReleaseTaken())
+        return true;
     CRPropRef props = main_win->getProps();
     const int dx = x - _touchStart.x;
     if (!longTap && (dx < 0 ? -dx : dx) >= _rect.width() * MIN_PAGE_TURN_SWIPE_WIDTH) {
@@ -1209,10 +1229,27 @@ bool PbPageWindow::onCommand(int command, int params)
     }
     switch (command) {
     case DCMD_PAGEDOWN:
-        turn(1);
+        // "Next 10 pages" of a tap zone or a key goes by pages, as in a book (it turned one
+        // page or one frame, as "Next page" does)
+        if (params > 1)
+            goToPage(_page + params < _doc->pageCount() ? _page + params : _doc->pageCount() - 1);
+        else
+            turn(1);
         return true;
     case DCMD_PAGEUP:
-        turn(-1);
+        if (params > 1)
+            goToPage(_page > params ? _page - params : 0);
+        else
+            turn(-1);
+        return true;
+    case PB_CMD_STATUS_LINE:
+        // The status line turned on and off by a tap zone or a key, as over a book: the pages
+        // have had the line since 0.0.8.2, and this action was still left out with those that
+        // act on the text of a book. The setting is the one of the books (off, or at the top).
+        main_win->applySetting(PROP_STATUS_LINE,
+                               lString32::itoa(main_win->getProps()->getIntDef(PROP_STATUS_LINE, 0) == 2 ? 0 : 2));
+        setupHead();
+        setDirty();
         return true;
     case DCMD_BEGIN:
         goToPage(0);
@@ -1430,7 +1467,6 @@ bool PbPageWindow::leavesOut(int command)
     case PB_CMD_SELECT_DICT:
     case PB_CMD_TRANSLATE:
     case PB_CMD_BOOKMARK_REMOVE:
-    case PB_CMD_STATUS_LINE:
     case PB_CMD_CLEAR_CACHE:
     // the citations of a book: they are taken from its text
     case MCMD_CITE:
