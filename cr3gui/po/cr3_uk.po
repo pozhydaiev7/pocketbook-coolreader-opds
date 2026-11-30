@@ -1798,11 +1798,11 @@ msgstr "Наступна сторінка"
 
 #: ../src/viewdlg.cpp:620
 msgid "Back by 10 Pages"
-msgstr "Вперед на 10 сторінок"
+msgstr "Назад на 10 сторінок"
 
 #: ../src/viewdlg.cpp:622
 msgid "Forward by 10 Pages"
-msgstr "Назад на 10 сторінок"
+msgstr "Вперед на 10 сторінок"
 
 #: ../src/viewdlg.cpp:624
 msgid "Next Chapter"

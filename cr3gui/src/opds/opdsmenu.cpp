@@ -99,7 +99,7 @@ lString32 menuSkinName(CRGUIWindowManager * wm)
 OpdsMenu::OpdsMenu(CRGUIWindowManager * wm, const lString32 & caption, lvRect & rc, bool paged)
     : CRFullScreenMenu(wm, OPDS_CMD_CLOSE, caption, 8, rc), _rows(0), _paged(paged),
       _prevCommand(OPDS_CMD_PREV), _nextCommand(OPDS_CMD_NEXT), _closeCommand(OPDS_CMD_CLOSE),
-      _screen(0), _screens(0), _swipes(false), _bookTurns(false), _plain(false), _touchStarted(false)
+      _screen(0), _screens(0), _swipes(false), _bookTurns(false), _plain(false), _night(false), _touchStarted(false)
 {
     if (!fontAntiAliasingActivated())
         forcePartialBwUpdates = true;
@@ -135,6 +135,20 @@ bool OpdsMenu::isScrollEnabled(bool down)
     if (!_paged || _screens <= 0)
         return CRFullScreenMenu::isScrollEnabled(down);
     return down ? (_nextCommand != 0 && _screen + 1 < _screens) : (_prevCommand != 0 && _screen > 0);
+}
+
+// A list that follows the night mode (setFollowNight) is drawn as by day and inverted whole, as
+// the pages of a PDF or a DjVu and the dictionary window are. A menu whose page stays draws only
+// the rows that have changed; an inverted window is drawn whole each time, or the part left alone
+// would be inverted once more.
+void OpdsMenu::draw()
+{
+    const bool night = _night && pbNightMode();
+    if (night)
+        _pageUpdate = true;
+    CRFullScreenMenu::draw();
+    if (night)
+        _wm->getScreen()->getCanvas()->InvertRect(_rect.left, _rect.top, _rect.right, _rect.bottom);
 }
 
 void OpdsMenu::drawTitleBar()

@@ -37,6 +37,7 @@
 extern V3DocViewWin * main_win;
 // mainwnd.cpp: a row of the table of "Book info"
 void addPropLine( lString8 & buf, const char * description, const lString32 & value );
+void addInfoSection( lString8 & buf, lString8 data, const char * caption );
 using namespace opdsui;
 
 PbPageWindow * PbPageWindow::instance = NULL;
@@ -869,6 +870,13 @@ void PbPageWindow::draw()
         drawSearchPanel(canvas);
     else if (_showNumber)
         drawNumber(canvas);
+    // Night mode (the inverse of the display, or a dark page with light text set for the books):
+    // the window is drawn as by day and inverted whole, the page with its status line and its
+    // panels, as the dictionary window is (CRPbDictionaryView::draw). The frames kept and the
+    // one prepared ahead hold the page as the file has it, so the mode changes without reading
+    // a page anew. (A tester: over the pages the night mode turned the dictionary window alone.)
+    if (pbNightMode())
+        canvas->InvertRect(_rect.left, _rect.top, _rect.right, _rect.bottom);
     if (CRLog::isInfoEnabled()) {
         if (drawnNow)
             CRLog::info("perf: picture mode: page %d frame %d drawn now in %.1f ms: page read %.1f, content box %.1f, "
@@ -1249,6 +1257,11 @@ bool PbPageWindow::onCommand(int command, int params)
         main_win->applySetting(PROP_STATUS_LINE,
                                lString32::itoa(main_win->getProps()->getIntDef(PROP_STATUS_LINE, 0) == 2 ? 0 : 2));
         setupHead();
+        setDirty();
+        return true;
+    case PB_CMD_INVERT_DISPLAY:
+        // the inverse of the display is a setting of the books; the pages are drawn by it too
+        main_win->onCommand(command, params);
         setDirty();
         return true;
     case DCMD_BEGIN:
@@ -1699,19 +1712,29 @@ void PbPageWindow::drawHead(LVDrawBuf * canvas)
 /// What the file tells of itself, as "Book info" of a book does.
 void PbPageWindow::showInfo()
 {
-    std::string title, author;
-    _doc->info(title, author);
+    // The sections of "Book info" of a book, in its order (V3DocViewWin::showAboutDialog): the
+    // status, the file, the book, the program and the debug information. The window had one
+    // list without the last two (a tester: no information on the program and none for
+    // debugging, which a text book shows).
     lString8 rows;
-    addPropLine(rows, C_("Book", "Title"), Utf8ToUnicode(title.c_str()));
-    addPropLine(rows, _("Author(s)"), Utf8ToUnicode(author.c_str()));
+    addPropLine(rows, _("Current page"), lString32::itoa(_page + 1));
+    addPropLine(rows, _("Total pages"), lString32::itoa(_doc->pageCount()));
+    int charge = 0;
+    bool charging = false;
+    if (_wm->getBatteryStatus(charge, charging))
+        addPropLine(rows, _("Battery state"), charging ? lString32(_("charging...")) : lString32::itoa(charge) + "%");
+    addPropLine(rows, _("Current Time"), main_win->getDocView()->getTimeString());
+    addPropLine(rows, _("Current chapter"), chapterName(_page));
+    lString8 txt;
+    txt << "<table><col width=\"34%\"/><col width=\"66%\"/>\n";
+    addInfoSection(txt, rows, _("Status"));
+    rows.clear();
     addPropLine(rows, _("File name"), LVExtractFilename(_path));
     addPropLine(rows, _("File path"), LVExtractPath(_path));
     struct stat st;
     if (stat(UnicodeToUtf8(_path).c_str(), &st) == 0)
         addPropLine(rows, _("File size"), lString32::itoa((unsigned int)st.st_size));
     addPropLine(rows, _("File format"), lString32(_doc->kind() == PB_PAGEDOC_PDF ? "PDF" : "DjVu"));
-    addPropLine(rows, _("Current page"), lString32::itoa(_page + 1));
-    addPropLine(rows, _("Total pages"), lString32::itoa(_doc->pageCount()));
     PbPageSize size;
     if (_doc->pageSize(_page, size) && size.dpi > 0) {
         // in millimetres, as paper is named
@@ -1720,8 +1743,15 @@ void PbPageWindow::showInfo()
            << lString32::itoa((int)(size.height * 25.4f / size.dpi + 0.5f)) << U" mm";
         addPropLine(rows, _("Page size"), mm);
     }
-    lString8 txt;
-    txt << "<table><col width=\"34%\"/><col width=\"66%\"/>\n" << rows << "</table>\n";
+    addInfoSection(txt, rows, _("File info"));
+    rows.clear();
+    std::string title, author;
+    _doc->info(title, author);
+    addPropLine(rows, C_("Book", "Title"), Utf8ToUnicode(title.c_str()));
+    addPropLine(rows, _("Author(s)"), Utf8ToUnicode(author.c_str()));
+    addInfoSection(txt, rows, _("Book info"));
+    main_win->addProgramInfo(txt);
+    txt << "</table>\n";
     txt = CRViewDialog::makeFb2Xml(txt);
     CRViewDialog * dlg = new CRViewDialog(_wm, tr("Book info"), txt, lvRect(), true, true);
     dlg->getDocView()->setVisiblePageCount(1);

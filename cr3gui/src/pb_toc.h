@@ -56,6 +56,8 @@ class CRTocMenu : public CRFullScreenMenu
         bool _showPages;
         /// the rows of the entries seen
         void fillItems();
+        /// inverted whole in the night mode, as the page read is
+        virtual void draw();
 
     public:
         CRTocMenu( CRGUIWindowManager * wm, CRPropRef props, int id,

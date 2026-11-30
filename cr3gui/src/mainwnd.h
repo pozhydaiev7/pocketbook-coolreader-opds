@@ -244,6 +244,8 @@ public:
 
     void showAboutDialog();
 
+    void addProgramInfo( lString8 & txt );
+
     void showHelpDialog();
 
 

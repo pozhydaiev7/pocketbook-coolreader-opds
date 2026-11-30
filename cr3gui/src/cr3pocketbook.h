@@ -158,7 +158,7 @@ enum CRPbCommands {
 
 #define PB_CR3_CACHE_SIZE (0x100000 * 64)
 
-#define CR_PB_VERSION "0.0.8.4-opds-alpha1"
+#define CR_PB_VERSION "0.0.8.4-opds-alpha2"
 #define CR_PB_BUILD_DATE "2026-11-30"
 
 #define PB_ROTATE_MODE_360 0
@@ -307,6 +307,8 @@ bool pbFrontLightSwipe(int startX, int & startY, int x, int y);
 bool pbTouchReleaseTaken();
 // True while two fingers are on the screen.
 bool pbTwoFingersDown();
+// Night mode as the reader sees it: the page of a book is darker than its text.
+bool pbNightMode();
 
 // True when the contents open with their branches closed (PROP_POCKETBOOK_TOC_COLLAPSED).
 bool pbTocCollapsed();

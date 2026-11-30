@@ -1504,7 +1504,7 @@ lString32 getDocAuthors( ldomDocument * doc, const char * path, const char * del
     return res;
 }
 
-static void addInfoSection( lString8 & buf, lString8 data, const char * caption )
+void addInfoSection( lString8 & buf, lString8 data, const char * caption )
 {
     if ( !data.empty() )
         buf << "<tr><td colspan=\"2\" class=\"section\">" << caption << "</td></tr>" << data;
@@ -1512,6 +1512,29 @@ static void addInfoSection( lString8 & buf, lString8 data, const char * caption 
 
 lString32 V3DocViewWin::getBookLanguage() {
     return _docview->getDocProps()->getStringDef(DOC_PROP_LANGUAGE);
+}
+
+/// The sections "About program" and "Debug information" of "Book info": of a book, and of a PDF
+/// or a DjVu shown as its pages (PbPageWindow::showInfo), which had neither (a tester).
+void V3DocViewWin::addProgramInfo( lString8 & txt )
+{
+#if defined(CR_PB_VERSION) && defined(CR_PB_BUILD_DATE)
+    lString8 progInfo;
+    addPropLine( progInfo, _("CoolReader for PocketBook"), Utf8ToUnicode(lString8(CR_PB_VERSION)));
+    addPropLine( progInfo, _("Build date"), Utf8ToUnicode(lString8(CR_PB_BUILD_DATE)));
+    addPropLine( progInfo, _("Build type"), Utf8ToUnicode(lString8(CR_PB_SDK)));
+    addInfoSection( txt, progInfo, _("About program") );
+
+    lString8 debugInfo;
+    addPropLine( debugInfo, _("Hardware type"), Utf8ToUnicode(lString8(GetHardwareType())));
+    addPropLine( debugInfo, _("Firmware version"), Utf8ToUnicode(lString8(GetSoftwareVersion())));
+    addPropLine( debugInfo, _("Keyboard type"), lString32::itoa(getPB_keyboardType()));
+    addPropLine( debugInfo, _("Screen type"), lString32::itoa((getPB_screenType())));
+    addPropLine( debugInfo, _("Config file"), _settingsFileName);
+    addPropLine( debugInfo, _("Keymap file"), _wm->getKeymapFilePath());
+    addPropLine( debugInfo, _("Skin file"), _wm->getSkinFilePath());
+    addInfoSection( txt, debugInfo, _("Debug information") );
+#endif
 }
 
 void V3DocViewWin::showAboutDialog()
@@ -1586,23 +1609,7 @@ void V3DocViewWin::showAboutDialog()
 
     addPropLine( txt, _("Custom info"), getDocText( getDocView()->getDocument(), "/FictionBook/description/custom-info", " " ) );
 
-#if defined(CR_PB_VERSION) && defined(CR_PB_BUILD_DATE)
-    lString8 progInfo;
-    addPropLine( progInfo, _("CoolReader for PocketBook"), Utf8ToUnicode(lString8(CR_PB_VERSION)));
-    addPropLine( progInfo, _("Build date"), Utf8ToUnicode(lString8(CR_PB_BUILD_DATE)));
-    addPropLine( progInfo, _("Build type"), Utf8ToUnicode(lString8(CR_PB_SDK)));
-    addInfoSection( txt, progInfo, _("About program") );
-
-    lString8 debugInfo;
-    addPropLine( debugInfo, _("Hardware type"), Utf8ToUnicode(lString8(GetHardwareType())));
-    addPropLine( debugInfo, _("Firmware version"), Utf8ToUnicode(lString8(GetSoftwareVersion())));
-    addPropLine( debugInfo, _("Keyboard type"), lString32::itoa(getPB_keyboardType()));
-    addPropLine( debugInfo, _("Screen type"), lString32::itoa((getPB_screenType())));
-    addPropLine( debugInfo, _("Config file"), _settingsFileName);
-    addPropLine( debugInfo, _("Keymap file"), _wm->getKeymapFilePath());
-    addPropLine( debugInfo, _("Skin file"), _wm->getSkinFilePath());
-    addInfoSection( txt, debugInfo, _("Debug information") );
-#endif
+    addProgramInfo( txt );
     txt << "</table>\n";
 
     //CRLog::trace(txt.c_str());

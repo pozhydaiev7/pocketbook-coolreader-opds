@@ -922,6 +922,14 @@ public:
         _frameBlank = true;
     }
     bool frameBlank() const { return _frameBlank; }
+    /// The frame sent to the screen last, into the memory of the firmware again, whole; nothing
+    /// is sent to the screen. The touch menu is drawn over it (CRPocketBookQuickMenuWindow::DrawAgain).
+    void frameAgain()
+    {
+        ClearScreen();
+        draw(0, 0, _front->GetWidth(), _front->GetHeight());
+        _frameBlank = false;
+    }
     bool setForceSoftUpdate(bool force)
     {
         bool ret = _forceSoft;
@@ -2242,6 +2250,9 @@ private:
     int textH;
     int textX;
     int textY;
+    // the place a tap opens the page number box at (DrawBottom)
+    int tapX;
+    int tapW;
 
     // Track events
     bool draggingPage;
@@ -2379,7 +2390,7 @@ public:
             if( y >= bottomY && y < bottomY+(int)(bottomH/2) ) {
                 CRLog::trace("CRPocketBookQuickMenuWindow::onTouch(): Bottom");
 
-                if( x >= textX-20 && x <= textX+textW+20 ) {
+                if( x >= tapX-20 && x <= tapX+tapW+20 ) {
                     CRLog::trace("CRPocketBookQuickMenuWindow::onTouch(): progress text");
                     lString32 pageTmp = lString32::itoa(TM_lastDragPage);
                     strcpy( key_buffer, UnicodeToUtf8(pageTmp).c_str() );
@@ -2688,6 +2699,7 @@ public:
             textW = (int)(ScreenWidth()*0.2);
         textX = (int)((ScreenWidth()-textW)/2);
         DrawString( textX, textY, UnicodeToUtf8(progress).c_str() );
+        const int progressW = textW;
 
         // Draw chapter name
         lString32 chapterName = tmChapterName(curPage-1);
@@ -2724,6 +2736,14 @@ public:
             DrawString( textX, bottomY-textH-round(plusH/1.6), UnicodeToUtf8(chapterName).c_str() );
         }
 
+        // The place a tap opens the page number box at: the wider of the two texts, the page
+        // numbers and the name of the chapter, both being centred. The tap was tested against
+        // textX and textW, which the name of the chapter has taken by now: without such a name
+        // (a PDF or a DjVu shown as its pages, a file without contents) that left the 40 pixels
+        // before the first digit (a tester: the box opens from a very small place there).
+        tapW = max(progressW, textW);
+        tapX = (int)((ScreenWidth()-tapW)/2);
+
         // Update screen
         if( updateScreen ) {
             if( dragging ) {
@@ -2747,7 +2767,7 @@ public:
 
     }
 
-    virtual void OpenTouchMenu() {
+    virtual void OpenTouchMenu(bool again = false) {
         CRLog::trace("CRPocketBookQuickMenuWindow::OpenTouchMenu()");
         long long perfT0 = pbPerfNow();
 
@@ -2761,6 +2781,9 @@ public:
         // Activate system panel
         CRLog::trace("CRPocketBookQuickMenuWindow::OpenTouchMenu(): Activate system panel");
         showSystemPanel(false);
+        // the menu drawn anew: the panel is on already, and it is drawn as when it was turned on
+        if (again)
+            DrawPanel(NULL, "", "", 0);
         long long perfPanel = pbPerfNow();
 
         // Offset the background
@@ -2814,6 +2837,20 @@ public:
                         PB_PERF_MS(perfT2 - perfT1), PB_PERF_MS(perfT3 - perfT2), PB_PERF_MS(pbPerfNow() - perfT3));
     }
 
+    /// The menu drawn anew over the page, while it is open. The firmware asks for the screen
+    /// (EVT_SHOW, or the way back from the background) after its own panel was pulled down and
+    /// put back. The windows were drawn then: the page alone, at the top of a canvas that the
+    /// system panel of the menu still moves down by its height. A tester: the status line of the
+    /// book stands lower by the height of the system panel, often, until the next tap (that tap
+    /// went to the menu, which was still open and no longer seen). Seen in the code only: which
+    /// of the two events his firmware sends is not known from a log.
+    virtual void DrawAgain() {
+        CRLog::info("touch menu: the screen is asked for while the menu is open, the menu is drawn anew over the page");
+        draggingPage = false;
+        CRPocketBookScreen::instance->frameAgain();
+        OpenTouchMenu(true);
+    }
+
     virtual bool TouchMenuCanBeUsed() {
         CRLog::trace("CRPocketBookQuickMenuWindow::TouchMenuCanBeUsed()");
         return
@@ -2852,6 +2889,20 @@ public:
 };
 
 CRPocketBookQuickMenuWindow * CRPocketBookQuickMenuWindow::instance = NULL;
+
+/// The windows drawn anew and sent to the screen, whole: the firmware asks for the screen, or
+/// has brought the program back. With the touch menu open it is the menu over the page
+/// (CRPocketBookQuickMenuWindow::DrawAgain).
+static void pbScreenAnew()
+{
+#if defined(POCKETBOOK_PRO) && !defined(POCKETBOOK_PRO_PRO2)
+    if (isTouchMenuVisible && CRPocketBookQuickMenuWindow::instance != NULL && CRPocketBookScreen::instance != NULL) {
+        CRPocketBookQuickMenuWindow::instance->DrawAgain();
+        return;
+    }
+#endif
+    CRPocketBookWindowManager::instance->update(true);
+}
 
 class CRPocketBookPageSelectorWindow : public CRPocketBookInkViewWindow
 {
@@ -5510,10 +5561,10 @@ void CRPbDictionaryView::drawTitleBar()
     }
 }
 
-// Night mode as the reader sees it: the page background is darker than the text.
-// The "Invert display" command swaps the page colors itself, so PROP_DISPLAY_INVERSE
-// does not always say what is on the screen.
-static bool pbNightMode()
+// Night mode as the reader sees it: the page background is darker than the text (the inverse of
+// the display, or a dark page with light text set for the books). Asked by the dictionary
+// window, by the keyboard and by the window of the pages of a PDF or a DjVu.
+bool pbNightMode()
 {
     if (main_win == NULL)
         return false;
@@ -9247,7 +9298,7 @@ int main_handler(int type, int par1, int par2)
         // file came upright and turned at the first tap.
         pbMenuRedrawPending = false;
         CRPocketBookWindowManager::instance->processPostedEvents();
-        CRPocketBookWindowManager::instance->update(true);
+        pbScreenAnew();
         pbGlobals->BookReady();
 
         // CRLog::trace("COVER_OFF_SAVE");
@@ -9350,7 +9401,7 @@ int main_handler(int type, int par1, int par2)
         // (the program is back with the book it had): the page again, whole
         if (CRPocketBookScreen::instance != NULL && CRPocketBookScreen::instance->frameBlank()) {
             const long long frameT = pbPerfNow();
-            CRPocketBookWindowManager::instance->update(true);
+            pbScreenAnew();
             CRLog::info("frame: drawn anew in %.0f ms, the program is back with the screen it had",
                         PB_PERF_MS(pbPerfNow() - frameT));
         }

@@ -43,6 +43,8 @@ void PbTocList::show(CRGUIWindowManager * wm)
     lvRect rc = wm->getScreen()->getRect();
     OpdsMenu * menu = new OpdsMenu(wm, lString32(_("Contents")), rc, false);
     menu->setPlainRows();
+    // the contents stand in the place of the page read: dark in the night mode, as the page is
+    menu->setFollowNight();
     int rows = menu->setupRows(false);
     menu->setCloseCommand(PB_TOC_LIST_CMD_CLOSE);
     menu->setPageCommands(PB_TOC_LIST_CMD_PREV, PB_TOC_LIST_CMD_NEXT);

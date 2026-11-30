@@ -110,6 +110,21 @@ void CRTocMenuItem::Draw( LVDrawBuf & buf, lvRect & rc, CRRectSkinRef skin,
         buf.FillRect( x, y, x + dot, y + dot, textColor );
 }
 
+// The contents stand in the place of the page read. In the night mode they are drawn as by day
+// and inverted whole, as the pages of a PDF or a DjVu and the dictionary window are (the owner:
+// with the inverse on the contents stayed light). A menu whose page stays draws only the rows
+// that have changed; an inverted window is drawn whole each time, or the part left alone would be
+// inverted once more.
+void CRTocMenu::draw()
+{
+    const bool night = pbNightMode();
+    if ( night )
+        _pageUpdate = true;
+    CRFullScreenMenu::draw();
+    if ( night )
+        _wm->getScreen()->getCanvas()->InvertRect( _rect.left, _rect.top, _rect.right, _rect.bottom );
+}
+
 bool CRTocMenu::onCommand( int command, int params )
 {
     CRLog::trace("CRTocMenu::onCommand(%d, %d)", command, params);

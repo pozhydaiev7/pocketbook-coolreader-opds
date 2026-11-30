@@ -139,6 +139,7 @@ class OpdsMenu : public CRFullScreenMenu
     bool _swipes;  // a horizontal swipe turns the screens
     bool _bookTurns; // the screens are turned as the pages of a book, see setBookTurns()
     bool _plain;   // rows without lines between them, see setPlainRows()
+    bool _night;   // drawn inverted in the night mode, see setFollowNight()
     lvPoint _touchStart;
     bool _touchStarted;
     // the rows of this class among the items (a tap on the mark of a branch is looked for in them)
@@ -149,6 +150,8 @@ class OpdsMenu : public CRFullScreenMenu
 protected:
     // the page counter of the title shows the screens of the list
     virtual void drawTitleBar();
+    // inverted whole in the night mode, see setFollowNight()
+    virtual void draw();
 public:
     LVFontRef titleFont;
     LVFontRef subFont;
@@ -168,6 +171,9 @@ public:
     // The arrow at the caption and the Back key post this command (one level up);
     // by default they post the menu id (OPDS_CMD_CLOSE: back to the book).
     void setCloseCommand(int command) { _closeCommand = command; }
+    // The list stands in the place of the page read (the contents): in the night mode it is
+    // drawn inverted, as the page is.
+    void setFollowNight() { _night = true; }
     // Rows without separator lines between them (text screens), when the skin has such a menu.
     void setPlainRows();
     // The rows of a list are told apart by a line, as the items of the settings menu are. The
