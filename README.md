@@ -73,7 +73,7 @@ Since 0.0.8-opds.
 *Settings → Program update* installs a newer version from the [releases](https://github.com/pozhydaiev7/pocketbook-coolreader-opds/releases) of this repository.
 
 - **Check for updates** asks GitHub now. **Check automatically** (on by default) does it at every start of the program, only when Wi-Fi is connected already; a version answered with *Not now* is not announced again.
-- **The card of a version** shows its date, size and release notes in the language of the interface. The download starts only after a *Yes*.
+- **The card of a version** shows its date, size and release notes in the language of the interface. The download starts only after a *Yes*. Its screens are leafed as the pages of a book: by the tap zones and, when your books are leafed by swipes, by swipes (since 0.0.8.3).
 - **Choose a version:** any published version can be installed, an older one too.
 - **Test versions:** a switch that also offers alpha and beta versions (pre-releases).
 - **Checks:** the package is checked by its size, SHA-256 and contents before it is installed.

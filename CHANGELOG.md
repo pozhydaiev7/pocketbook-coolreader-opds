@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.0.8.3-opds (test versions)
+## 0.0.8.3-opds — 2026-11-30
 
-Test builds: `0.0.8.3-opds-alpha1`, `0.0.8.3-opds-alpha2`, `0.0.8.3-opds-alpha3`.
+The release: the code of `0.0.8.3-opds-alpha3` with the version of the release, nothing else changed in the program; the README names the leafing of the screens of a version. Test builds: `0.0.8.3-opds-alpha1`, `0.0.8.3-opds-alpha2`, `0.0.8.3-opds-alpha3`.
 
 ### White text on a white page after the inverse of the display (alpha3)
 
