@@ -46,6 +46,7 @@ Since 0.0.8-opds.
 - **The file as a book.** A PDF with text and a DjVu with a text layer open as an ordinary book: in your font and size, with hyphenation, the dictionary, citations, bookmarks and search. Headings, the contents, tables, pictures and footnotes are carried over; running titles and page numbers are left out. The book is made when the file is opened for the first time, which takes a while for a big file; after that it opens at once.
 - **From one view to the other.** The first item of the main menu, *View as the original* or *View as a book*, changes the view and keeps your place. The same can be put on a tap zone.
 - **Everything a book has.** In the original view the tap zones, the touch menu, the status line, the contents, bookmarks, *Go to page* and the dictionary (tap a word of the page) work as in a book. The main menu has the same rows; those that cannot work over a picture of a page (citations, for example) are gray.
+- **Night mode and gestures over the pages** (since 0.0.8.4). With *Display settings → Inverse display* on, the pages are shown inverted with their status line, as the page of a book is. A vertical swipe sets the front light as over a book (*Control settings → Front Light Swipes*); *Forward by 10 Pages*, *Back by 10 Pages* and *Toggle status bar* of a tap zone or a key work as over a book; *Book info* has the sections of a book.
 - **Search over the pages** (since 0.0.8.1). A PDF with text and a DjVu with a text layer are searched in the original view too: the places found are shown on the page, and a panel under it leads to the previous and to the next one.
 - **An orientation of their own.** *Settings → PDF and DjVu settings → Orientation of the pages*: for example scans in landscape while books stay upright.
 - *Settings → File associations* gives any kind of file back to the reading program of the firmware.
@@ -63,6 +64,7 @@ Since 0.0.8-opds.
 Since 0.0.8-opds.
 
 - **Levels that fold.** A long contents list opens with its first level and the branch you are reading; a tap on the triangle opens or closes a branch. *Display settings → Contents: levels closed* shows every level as before. A book without a contents list gets one made of its headings. *End* is the last entry of every contents list.
+- **Contents in the night mode** (since 0.0.8.4). With *Inverse display* on, the contents are shown inverted too, over a book and over the pages of a PDF or a DjVu.
 - **Main menu of your own.** *Control settings → Main menu*: choose what each of its items does.
 - **OPDS catalogs with a login.** A catalog closed by a password (a Calibre library, for example) opens with the login and the password set in its card.
 - **Bookmark names** (since 0.0.8.2). A bookmark set from the list of the bookmarks gets a name typed on the keyboard, shown in the list; *Bookmark name* of the menu of a long press changes it. A page has one bookmark.
@@ -225,27 +227,23 @@ The package is the `pro5` build, for PocketBook devices on firmware 5.x and 6.x.
 
 ## Build
 
-The toolchain is [blchinezu/pocketbook-sdk](https://github.com/blchinezu/pocketbook-sdk) (`SDK_481`, gcc 4.8.1). It runs on any x86-64 Linux, including WSL on Windows.
+The toolchain is [blchinezu/pocketbook-sdk](https://github.com/blchinezu/pocketbook-sdk) (`SDK_481`, gcc 4.8.1, glibc 2.9). It runs on any x86-64 Linux, including WSL 2 on Windows. [dev/README.md](dev/README.md) is the full guide: a new machine from scratch, the package, the install on a reader, the PC bench.
 
 ```bash
-sudo apt-get update
-sudo apt-get install cmake git zip rsync gettext build-essential
-
+sudo apt-get install build-essential cmake gettext zip unzip rsync python3 curl git
 git clone https://github.com/blchinezu/pocketbook-sdk ~/PBDEV
-mkdir -p ~/PBDEV/sources ~/PBDEV/releases/coolreader3/dev
+git clone https://github.com/pozhydaiev7/pocketbook-coolreader-opds.git ~/cr3   # any folder; on Windows the clone may stay on the Windows side
 
-# do not symlink this directory, cmake fails on symlinks
-git clone https://github.com/pozhydaiev7/pocketbook-coolreader-opds.git ~/PBDEV/sources/cr3-fork
-
-cd ~/PBDEV/sources/cr3-fork
-# needed with CMake 4.x: the project's cmake_minimum_required is older than 3.5
-export CMAKE_POLICY_VERSION_MINIMUM=3.5
-bash make.sh pro5
-
-# the package is created in ~/PBDEV/releases/coolreader3/dev/
+# 1. configure the build tree and compile the program (about ten minutes the first time)
+JOBS=4 bash ~/cr3/dev/build/build_package.sh master check
+# 2. MuPDF and DjVuLibre for the reader: the release archives, checked by their sha256, built against the tree of step 1
+bash ~/cr3/dev/pdfdjvu/fetch_sources.sh
+JOBS=4 bash ~/cr3/dev/pdfdjvu/build_libs_arm.sh master
+# 3. the package, with PDF and DjVu
+JOBS=4 bash ~/cr3/dev/build/build_package.sh master
 ```
 
-CMake does not track skin files. After changing a skin, delete the `pbpro5` folder and build again.
+The package `cr3-v<version>-pro5.zip` is written to `/mnt/c/Temp/cr3-opds-build/beta` (set `CR3_OUT` for another folder); the build tree is `~/PBDEV/sources/cr3-line-master`. Later builds compile only what changed. Without step 2 the package is built without PDF and DjVu.
 
 ### OPDS parser test
 
@@ -267,6 +265,7 @@ g++ -std=c++11 -Wall -I.. opdsfeed_test.cpp ../opdsfeed.cpp -o opdsfeed_test && 
     tinydict          - .dict dictionary support
     data              - files packaged with the reader (launcher, keymaps, manuals, css)
     tools             - toolchain and configuration files
+    dev               - development guide, build and install scripts, the PC bench, PDF and DjVu tools
 
 --------------------------------------------------------------------------------
 

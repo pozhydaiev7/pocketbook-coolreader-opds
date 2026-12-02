@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.0.8.4-opds (test versions)
+## 0.0.8.4-opds — 2026-12-02
 
-Test builds: `0.0.8.4-opds-alpha1`, `0.0.8.4-opds-alpha2`, `0.0.8.4-opds-alpha3`.
+The release: the code of `0.0.8.4-opds-alpha3` with the version of the release, nothing else changed in the program; the README names the night mode and the gestures over the pages of a PDF and a DjVu, the contents in the night mode, and the build of a package as `dev/build/build_package.sh` makes it. Test builds: `0.0.8.4-opds-alpha1`, `0.0.8.4-opds-alpha2`, `0.0.8.4-opds-alpha3`.
 
 ### The highlight of a tapped button of the dictionary stood left of its icon (alpha3)
 
