@@ -26,6 +26,9 @@
    </annotation>
    <keywords>Cool Reader, CoolReader, PocketBook, manual</keywords>
    <date>2011-2024</date>
+   <coverpage>
+    <image l:href="#cover.png"/>
+   </coverpage>
    <lang>uk</lang>
    <src-lang>ru</src-lang>
    <translator>

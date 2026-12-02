@@ -247,6 +247,7 @@ public:
     void addProgramInfo( lString8 & txt );
 
     void showHelpDialog();
+    void applyBookLook( LVDocView * view );
 
 
     virtual bool onCommand( int command, int params );

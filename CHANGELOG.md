@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.0.8.5-opds (test versions)
+
+Test builds: `0.0.8.5-opds-alpha1`.
+
+### Remarks of a tester on 0.0.8.4-opds: the battery in "Book info", the look and the cover of the user manual (alpha1)
+
+- **The tester**: in "Book info" → Status, *Battery state* shows "-3%" while the battery was at 84%.
+- **The cause** (`V3DocViewWin::showAboutDialog`, `cr3gui/src/mainwnd.cpp`): the line took `getBatteryState()`, which in CREngine 3.2 is the state of the battery (-3 discharging, -1 charging, -2 no battery), not the percent it was in the old engine.
+- **Fixed**: the line takes the charge from the firmware (`getBatteryStatus`, `GetBatteryPower`), as the status line and "Book info" over the pages of a PDF do; *charging...* while the reader charges.
+- **The tester**: the user manual has a stylesheet of its own, not the one of an FB2 book, or ignores the page margins; on PB Era the edges of the letters are under the frame of the screen.
+- **The cause** (`CRViewDialog::CRViewDialog`, `cr3gui/src/viewdlg.cpp`): the manual opens in the window of the text windows (the key functions, the book information), with their stylesheet and the borders of the window skin as page margins; of the reading settings it took the font size only.
+- **Fixed** (new `V3DocViewWin::applyBookLook`, called by `showHelpDialog`): the manual is shown with `fb2.css` of the books and the style settings, the page margins (limited to a fifth of the screen as a book's are), the font and the line spacing of the reading settings. The colors stay those of the window skin; the other text windows are not changed. The settings go into the window without `propsApply`, which would also set the hyphenation shared with the book.
+- **The tester**: the cover of the manual is not shown.
+- **The cause** (`data/common/system/share/cr3/manual/cr3-manual-uk.fb2`): the Ukrainian manual holds the picture `cover.png`, but its `title-info` has no `<coverpage>`, and the engine shows a cover only by that element (`LVDocView::getCoverPageImage`). The Russian and the English manual have it.
+- **Fixed**: `<coverpage>` with `cover.png` added after `<date>`, at its place in FB2. The text of the manual is not changed.
+- **Not checked on a reader.**
+
 ## 0.0.8.4-opds — 2026-12-02
 
 The release: the code of `0.0.8.4-opds-alpha3` with the version of the release, nothing else changed in the program; the README names the night mode and the gestures over the pages of a PDF and a DjVu, the contents in the night mode, and the build of a package as `dev/build/build_package.sh` makes it. Test builds: `0.0.8.4-opds-alpha1`, `0.0.8.4-opds-alpha2`, `0.0.8.4-opds-alpha3`.

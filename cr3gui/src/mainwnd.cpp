@@ -1197,8 +1197,46 @@ void V3DocViewWin::showHelpDialog()
 		CRViewDialog * dlg = new CRViewDialog( _wm, lString32(_("User manual")), help, lvRect(), true, true );
                 int fs = _props->getIntDef( PROP_FONT_SIZE, 22 );
                 dlg->getDocView()->setFontSize(fs);
+		applyBookLook( dlg->getDocView() );
 		_wm->activateWindow( dlg );
 	}
+}
+
+/// The manual is an FB2 book and is shown as one: the stylesheet fb2.css of the books with the
+/// style settings, the page margins, the font and the line spacing of the reading settings. The
+/// window of the manual had the stylesheet and the margins of the text windows (the key functions,
+/// the book information), and on PB Era a tester saw the letters under the frame of the screen.
+/// The colors stay those of the window skin.
+void V3DocViewWin::applyBookLook( LVDocView * view )
+{
+    lString8 css;
+    if ( !_cssDir.empty() && LVLoadStylesheetFile( _cssDir + "fb2.css", css ) && !css.empty() ) {
+        // The style settings (styles.*) fill the macros of fb2.css. They are put into the props of
+        // the window directly: propsApply would also set the hyphenation, which is shared with the
+        // book, from the props of the window.
+        CRPropRef viewProps = view->propsGetCurrent();
+        for ( int i = 0; i < _props->getCount(); i++ ) {
+            lString8 name( _props->getName(i) );
+            if ( name.startsWith( cs8("styles.") ) )
+                viewProps->setString( name.c_str(), _props->getValue(i) );
+        }
+        view->setStyleSheet( css );
+    }
+    // the page margins of the book, limited as LVDocView::updatePageMargins limits them
+    lvRect screen = _wm->getScreen()->getRect();
+    int maxH = screen.width() / 5;
+    int maxV = screen.height() / 5;
+    lvRect margins( _props->getIntDef( PROP_PAGE_MARGIN_LEFT, 8 ), _props->getIntDef( PROP_PAGE_MARGIN_TOP, 8 ),
+                    _props->getIntDef( PROP_PAGE_MARGIN_RIGHT, 8 ), _props->getIntDef( PROP_PAGE_MARGIN_BOTTOM, 8 ) );
+    if ( margins.left > maxH ) margins.left = maxH;
+    if ( margins.right > maxH ) margins.right = maxH;
+    if ( margins.top > maxV ) margins.top = maxV;
+    if ( margins.bottom > maxV ) margins.bottom = maxV;
+    view->setPageMargins( margins );
+    lString32 face = _props->getStringDef( PROP_FONT_FACE, "" );
+    if ( !face.empty() )
+        view->setDefaultFontFace( UnicodeToUtf8( face ) );
+    view->setDefaultInterlineSpace( _props->getIntDef( PROP_INTERLINE_SPACE, 100 ) );
 }
 
 void V3DocViewWin::showBookmarksMenu( bool goMode )
@@ -1555,7 +1593,13 @@ void V3DocViewWin::showAboutDialog()
     lString8 statusInfo;
 	addPropLine( statusInfo, _("Current page"), lString32::itoa(_docview->getCurPage()+1) );
 	addPropLine( statusInfo, _("Total pages"), lString32::itoa(_docview->getPageCount()) );
-    addPropLine( statusInfo, _("Battery state"), _docview->getBatteryState()==-1 ? lString32(_("charging...")) : lString32::itoa(_docview->getBatteryState()) + "%" );
+    // The charge of the reader, from the firmware as in the status line. getBatteryState() of
+    // CREngine 3.2 is the state (-3 discharging, -1 charging), not the percent it was in the old
+    // engine: a tester saw "-3%" with the battery at 84%.
+    int charge = 0;
+    bool charging = false;
+    if ( _wm->getBatteryStatus( charge, charging ) )
+        addPropLine( statusInfo, _("Battery state"), charging ? lString32(_("charging...")) : lString32::itoa(charge) + "%" );
 	addPropLine( statusInfo, _("Current Time"), _docview->getTimeString() );
 	// TODO:
 	if ( hist ) {
