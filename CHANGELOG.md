@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.0.8.5-opds (test versions)
+## 0.0.8.5-opds — 2026-12-05
 
-Test builds: `0.0.8.5-opds-alpha1`.
+The release: the code of `0.0.8.5-opds-alpha1` with the version of the release, nothing else changed.
 
 ### Remarks of a tester on 0.0.8.4-opds: the battery in "Book info", the look and the cover of the user manual (alpha1)
 
