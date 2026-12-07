@@ -200,12 +200,40 @@ public:
     \sa LVCssSelector
     \sa LVCssDeclaration
 */
+class LVStyleSheet;
+
+/** \brief a whole state of a stylesheet kept aside, ready to be put in place without parsing
+
+    Made by LVStyleSheet::copyTo(), put in place by LVStyleSheet::pushPrepared() until the matching pop().
+*/
+class LVStyleSheetPrepared {
+    friend class LVStyleSheet;
+    LVPtrVector <LVCssSelector> _selectors;
+    int _selector_count;
+    lUInt32 _version; // version of the state it holds; 0: holds nothing
+    bool _lent;       // its rules are in the stylesheet now
+public:
+    LVStyleSheetPrepared() : _selector_count(0), _version(0), _lent(false) { }
+    /// true when it holds a state that can be put in place
+    bool ready() const { return _version != 0 && !_lent; }
+    /// true while its rules are in use by the stylesheet
+    bool lent() const { return _lent; }
+};
+
 class LVStyleSheet {
     lxmlDocBase * _doc;
 
     int _selector_count;
     LVArray <int> _selector_count_stack;
     lString8 _charset;
+
+    // The version names the set of rules: it changes with every change of the rules, and pop()
+    // brings back the version saved by push(). Equal versions mean equal rules.
+    lUInt32 _version;
+    LVArray <lUInt32> _version_stack;
+    // for each saved state: the prepared state put in place by pushPrepared(), NULL after push()
+    LVArray <LVStyleSheetPrepared *> _prepared_stack;
+    static lUInt32 newVersion();
 
     LVPtrVector <LVCssSelector> _selectors;
     LVPtrVector <LVPtrVector <LVCssSelector> > _stack;
@@ -231,8 +259,42 @@ public:
     void push()
     {
         _selector_count_stack.add( _selector_count );
+        _version_stack.add( _version );
+        _prepared_stack.add( NULL );
         _stack.add( dup() );
     }
+    /// save current state of stylesheet and put a prepared state in place, until the matching pop();
+    /// nothing is copied. Returns false (and does nothing) when the prepared state is not ready.
+    bool pushPrepared( LVStyleSheetPrepared & prepared )
+    {
+        if ( !prepared.ready() )
+            return false;
+        _selector_count_stack.add( _selector_count );
+        _version_stack.add( _version );
+        _prepared_stack.add( &prepared );
+        LVPtrVector <LVCssSelector> * saved = new LVPtrVector <LVCssSelector>();
+        saved->swap( _selectors );
+        _stack.add( saved );
+        _selectors.swap( prepared._selectors );
+        _selector_count = prepared._selector_count;
+        _version = prepared._version;
+        prepared._lent = true;
+        return true;
+    }
+    /// copy of the current state, for pushPrepared()
+    void copyTo( LVStyleSheetPrepared & prepared )
+    {
+        if ( prepared._lent )
+            return;
+        LVPtrVector <LVCssSelector> * copy = dup();
+        prepared._selectors.clear();
+        prepared._selectors.swap( *copy );
+        delete copy;
+        prepared._selector_count = _selector_count;
+        prepared._version = _version;
+    }
+    /// version of the current rules: equal versions mean equal rules
+    lUInt32 getVersion() const { return _version; }
     // restore previously saved state
     bool pop()
     {
@@ -245,22 +307,47 @@ public:
         LVPtrVector <LVCssSelector> * v = _stack.pop();
         if ( !v )
             return false;
-        set( *v );
+        lUInt32 version = _version;
+        if ( !_version_stack.empty() )
+            version = _version_stack.remove( _version_stack.length()-1 );
+        LVStyleSheetPrepared * prepared = NULL;
+        if ( !_prepared_stack.empty() )
+            prepared = _prepared_stack.remove( _prepared_stack.length()-1 );
+        if ( prepared ) {
+            // the prepared rules go back to their owner, unless they were changed while in place
+            if ( _version == prepared->_version )
+                prepared->_selectors.swap( _selectors );
+            else
+                prepared->_version = 0;
+            prepared->_lent = false;
+        }
+        // the saved rules come back by exchange, the ones in place are deleted with v
+        _selectors.swap( *v );
+        _version = version;
         delete v;
         return true;
     }
 
     /// remove all rules from stylesheet
     void clear() {
+        for ( int i=0; i<_prepared_stack.length(); i++ ) {
+            if ( _prepared_stack[i] ) {
+                _prepared_stack[i]->_version = 0;
+                _prepared_stack[i]->_lent = false;
+            }
+        }
         _selector_count = 0;
         _selector_count_stack.clear();
+        _version_stack.clear();
+        _prepared_stack.clear();
         _selectors.clear();
         _stack.clear();
+        _version = newVersion();
     }
     /// set document to retrieve ID values from
     void setDocument( lxmlDocBase * doc ) { _doc = doc; }
     /// constructor
-    LVStyleSheet( lxmlDocBase * doc = NULL ) : _doc(doc), _selector_count(0) { }
+    LVStyleSheet( lxmlDocBase * doc = NULL ) : _doc(doc), _selector_count(0), _version(newVersion()) { }
     /// copy constructor
     LVStyleSheet( LVStyleSheet & sheet );
     /// parse stylesheet, compile and add found rules to sheet

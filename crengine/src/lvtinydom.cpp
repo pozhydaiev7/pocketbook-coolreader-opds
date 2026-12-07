@@ -4223,6 +4223,7 @@ ldomDocument::ldomDocument()
 , _warnings_seen_bitmap(0)
 , _doc_rendering_hash(0)
 #endif
+, _fragmentStyleSheetNext(0)
 , lists(100)
 {
     _docIndex = ldomNode::registerDocument(this);
@@ -4267,6 +4268,7 @@ ldomDocument::ldomDocument( ldomDocument & doc )
 , _page_width(doc._page_width)
 #endif
 , _container(doc._container)
+, _fragmentStyleSheetNext(0)
 , lists(100)
 {
     _docIndex = ldomNode::registerDocument(this);
@@ -5009,6 +5011,55 @@ bool ldomDocument::getStyleSheetFileText( const lString32 & cssFile, lString8 & 
     return true;
 }
 
+// A book rarely has more than a few different sets of style files; with more of them the oldest
+// kept one is replaced, and a book with its own rules in every fragment simply never finds one.
+#define FRAGMENT_STYLESHEETS_KEPT 6
+
+bool ldomDocument::pushFragmentStyleSheet( const lString32 & file, const lString32 & href, const lString32 & css )
+{
+    lUInt32 baseVersion = _stylesheet.getVersion();
+    for ( int i=0; i<_fragmentStyleSheets.length(); i++ ) {
+        FragmentStyleSheet * item = _fragmentStyleSheets[i];
+        if ( item->baseVersion == baseVersion && item->sheet.ready()
+                && item->file == file && item->href == href && item->css == css )
+            return _stylesheet.pushPrepared( item->sheet );
+    }
+    return false;
+}
+
+void ldomDocument::keepFragmentStyleSheet( lUInt32 baseVersion, const lString32 & file, const lString32 & href, const lString32 & css )
+{
+    FragmentStyleSheet * item = NULL;
+    if ( _fragmentStyleSheets.length() < FRAGMENT_STYLESHEETS_KEPT ) {
+        item = new FragmentStyleSheet();
+        _fragmentStyleSheets.add( item );
+    } else {
+        for ( int i=0; i<_fragmentStyleSheets.length() && !item; i++ ) {
+            if ( _fragmentStyleSheetNext >= _fragmentStyleSheets.length() )
+                _fragmentStyleSheetNext = 0;
+            FragmentStyleSheet * candidate = _fragmentStyleSheets[_fragmentStyleSheetNext++];
+            if ( !candidate->sheet.lent() )
+                item = candidate;
+        }
+        if ( !item )
+            return;
+    }
+    item->baseVersion = baseVersion;
+    item->file = file;
+    item->href = href;
+    item->css = css;
+    _stylesheet.copyTo( item->sheet );
+}
+
+void ldomDocument::clearFragmentStyleSheets()
+{
+    for ( int i=_fragmentStyleSheets.length()-1; i>=0; i-- ) {
+        if ( !_fragmentStyleSheets[i]->sheet.lent() )
+            delete _fragmentStyleSheets.remove( i );
+    }
+    _fragmentStyleSheetNext = 0;
+}
+
 class LVImportStylesheetParser
 {
 public:
@@ -5334,12 +5385,16 @@ bool ldomDocument::render( LVRendPageList * pages, LVDocViewCallback * callback,
 
         double perfDropped = perfNowMs();
         CRLog::trace("Save stylesheet...");
+        // the kept stylesheets of fragments live for one pass: the rules parsed from a style
+        // file depend on settings (the fonts of the book on or off) that may differ by now
+        clearFragmentStyleSheets();
         _stylesheet.push();
         CRLog::trace("Init node styles...");
         applyDocumentStyleSheet();
         getRootNode()->initNodeStyleRecursive( callback );
         CRLog::trace("Restoring stylesheet...");
         _stylesheet.pop();
+        clearFragmentStyleSheets();
         double perfStyled = perfNowMs();
 
         CRLog::trace("init render method...");
@@ -8035,27 +8090,47 @@ bool ldomNode::applyNodeStylesheet()
 
     bool stylesheetChanged = false;
 
-    if ( getNodeId() == el_DocFragment && hasAttribute(attr_StyleSheet) ) {
+    // what the fragment adds to the stylesheet: a style file and (or) the text of a child element
+    lString32 cssFile;
+    lString32 cssHref;
+    lString32 cssText;
+    bool hasFile = getNodeId() == el_DocFragment && hasAttribute(attr_StyleSheet);
+    if ( hasFile )
+        cssFile = getAttributeValue(attr_StyleSheet);
+    ldomNode *styleNode = getChildCount() > 0 ? getChildNode(0) : NULL;
+    if ( styleNode && styleNode->getNodeId()!=el_stylesheet )
+        styleNode = NULL;
+    if ( styleNode ) {
+        cssHref = styleNode->getAttributeValue(attr_href);
+        cssText = styleNode->getText();
+    }
+    if ( !hasFile && !styleNode )
+        return false;
+
+    // the same addition to the same stylesheet gives the same rules: when they are kept from
+    // an earlier fragment, they are put in place as they are, nothing is parsed or copied
+    lUInt32 baseVersion = getDocument()->_stylesheet.getVersion();
+    if ( getDocument()->pushFragmentStyleSheet( cssFile, cssHref, cssText ) )
+        return true;
+
+    if ( hasFile ) {
         getDocument()->_stylesheet.push();
-        stylesheetChanged = getDocument()->parseStyleSheet(getAttributeValue(attr_StyleSheet));
+        stylesheetChanged = getDocument()->parseStyleSheet(cssFile);
         if ( !stylesheetChanged )
             getDocument()->_stylesheet.pop();
     }
-    if ( getChildCount() > 0 ) {
-        ldomNode *styleNode = getChildNode(0);
-
-        if ( styleNode && styleNode->getNodeId()==el_stylesheet ) {
-            if ( false == stylesheetChanged) {
-                getDocument()->_stylesheet.push();
-            }
-            if ( getDocument()->parseStyleSheet(styleNode->getAttributeValue(attr_href),
-                                                styleNode->getText()) ) {
-                stylesheetChanged = true;
-            } else if (false == stylesheetChanged) {
-                getDocument()->_stylesheet.pop();
-            }
+    if ( styleNode ) {
+        if ( false == stylesheetChanged) {
+            getDocument()->_stylesheet.push();
+        }
+        if ( getDocument()->parseStyleSheet(cssHref, cssText) ) {
+            stylesheetChanged = true;
+        } else if (false == stylesheetChanged) {
+            getDocument()->_stylesheet.pop();
         }
     }
+    if ( stylesheetChanged )
+        getDocument()->keepFragmentStyleSheet( baseVersion, cssFile, cssHref, cssText );
     return stylesheetChanged;
 #endif
     return false;

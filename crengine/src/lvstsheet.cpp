@@ -4644,6 +4644,16 @@ LVStyleSheet::LVStyleSheet( LVStyleSheet & sheet )
     set( sheet._selectors );
     _selector_count = sheet._selector_count;
     _charset = sheet._charset;
+    _version = sheet._version;
+}
+
+lUInt32 LVStyleSheet::newVersion()
+{
+    // one counter for all the stylesheets: a version is never given twice (0 is "none")
+    static lUInt32 last = 0;
+    if ( ++last == 0 )
+        ++last;
+    return last;
 }
 
 void LVStyleSheet::apply( const ldomNode * node, css_style_rec_t * style )
@@ -4757,6 +4767,8 @@ bool LVStyleSheet::parse( const char * str, bool higher_importance, lString32 co
         // We can't parse anything if no _doc to get element name ids from
         return false;
     }
+    // the rules are about to change: a new name for the set
+    _version = newVersion();
     LVCssSelector * selector = NULL;
     LVCssSelector * prev_selector;
     int err_count = 0;

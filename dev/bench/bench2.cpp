@@ -11,7 +11,9 @@
 //                   program applies its settings file
 //   BENCH_RELAYOUT  1: the time of a layout after a font size change (size + 2, then back)
 //   BENCH_CACHE     folder of cache files; the book is saved to its cache file and opened from it
-//   BENCH_PROF      parse | load | relayout | draw: only that stage, BENCH_REPEAT times, no output
+//   BENCH_PROF      parse | load | relayout | draw | cacheopen: only that stage, BENCH_REPEAT times,
+//                   no output; cacheopen (with BENCH_CACHE): the book saved to its cache file is
+//                   opened by a new view, laid out, and its first page drawn
 //   BENCH_W, BENCH_H  size of the view in pixels (1404 x 1872 by default)
 //   BENCH_DIALOG    1: the view is set up as a text window of the program (CRViewDialog: the key
 //                   functions, the book information): the css file is the stylesheet of the window,
@@ -616,6 +618,33 @@ int main(int argc, char ** argv)
             v.swapToCache(infinite);
             tSave = nowMs() - a;
         }
+        // BENCH_PROF=cacheopen: the book is opened from its cache file BENCH_REPEAT times, each
+        // time by a new view, and its first page is drawn: what every start with a book read
+        // before does. The mean times are printed; the sampling profiler covers the loop.
+        if (prof != NULL && strcmp(prof, "cacheopen") == 0) {
+            double tO = 0, tL = 0, tD = 0;
+            unsigned long crc = 0;
+            benchSampleStart();
+            for (int r = 0; r < repeat; r++) {
+                LVDocView v(bpp);
+                setupView(v);
+                double a = nowMs();
+                if (!v.LoadDocument(book))
+                    return 4;
+                double b = nowMs();
+                v.checkRender();
+                double c = nowMs();
+                LVDocImageRef img = v.getPageImage(0);
+                double d = nowMs();
+                crc = bufCrc(img->getDrawBuf());
+                tO += b - a;
+                tL += c - b;
+                tD += d - c;
+            }
+            fprintf(stderr, "%-26s cache open x%d: open %6.2f ms, layout %5.2f ms, first page %6.2f ms, sum %6.2f ms, crc %08lx\n",
+                    name, repeat, tO / repeat, tL / repeat, tD / repeat, (tO + tL + tD) / repeat, crc);
+            return 0;
+        }
         {
             LVDocView v(bpp);
             setupView(v);
@@ -861,6 +890,7 @@ int main(int argc, char ** argv)
     int step = pages > count ? pages / count : 1;
     benchStage = "page drawing";
     if (prof != NULL && strcmp(prof, "draw") == 0) {
+        benchSampleStart();
         for (int r = 0; r < repeat; r++) {
             for (int i = 0; i < count; i++) {
                 view.goToPage(i * step);

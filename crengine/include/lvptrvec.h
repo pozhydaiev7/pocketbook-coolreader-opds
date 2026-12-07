@@ -224,6 +224,13 @@ public:
             _list[_count-1 - i] = tmp;
         }
     }
+    /// exchanges the items with another vector, nothing is copied
+    void swap( LVPtrVector & v )
+    {
+        T * * list = _list; _list = v._list; v._list = list;
+        int size = _size; _size = v._size; v._size = size;
+        int count = _count; _count = v._count; v._count = count;
+    }
     /// copy constructor
     LVPtrVector( const LVPtrVector & v )
         : _list(NULL), _size(0), _count(0)

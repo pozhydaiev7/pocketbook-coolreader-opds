@@ -69,6 +69,28 @@ public:
     }
 };
 
+// The elements of the package document that nodeFromXPath() gives for "path[1]", "path[2]"...,
+// collected in one walk over their parent. Asked one index at a time, every request walks the
+// children from the start: a book with a thousand items paid for half a million steps.
+static void epubListElements( ldomDocument * doc, const char * path, LVArray<ldomNode *> & list )
+{
+    ldomNode * first = doc->nodeFromXPath( lString32(path) << "[1]" );
+    if ( !first )
+        return;
+    ldomNode * parent = first->getParentNode();
+    if ( !parent ) {
+        list.add( first );
+        return;
+    }
+    lUInt16 id = first->getNodeId();
+    int count = parent->getChildCount();
+    for ( int i=first->getNodeIndex(); i<count && list.length()<(int)EPUB_ITEM_MAX_ITER; i++ ) {
+        ldomNode * child = parent->getChildNode( i );
+        if ( child && child->isElement() && child->getNodeId()==id )
+            list.add( child );
+    }
+}
+
 //static void dumpZip( LVContainerRef arc ) {
 //    lString32 arcName = LVExtractFilenameWithoutExtension( arc->GetName() );
 //    if ( arcName.empty() )
@@ -666,10 +688,10 @@ LVStreamRef GetEpubCoverpage(LVContainerRef arc)
         }
 
         // items
-        for ( size_t i=1; i<=EPUB_ITEM_MAX_ITER; i++ ) {
-            ldomNode * item = doc->nodeFromXPath(lString32("package/manifest/item[") << fmt::decimal(i) << "]");
-            if ( !item )
-                break;
+        LVArray<ldomNode *> manifestItems;
+        epubListElements( doc, "package/manifest/item", manifestItems );
+        for ( int i=0; i<manifestItems.length(); i++ ) {
+            ldomNode * item = manifestItems[i];
             lString32 href = item->getAttributeValue("href");
             lString32 id = item->getAttributeValue("id");
             if ( !href.empty() && !id.empty() ) {
@@ -1132,10 +1154,10 @@ bool ImportEpubDocument( LVStreamRef stream, ldomDocument * m_doc, LVDocViewCall
 
         // Fallback to the ePub 3 spec for cover-image, c.f. https://www.w3.org/publishing/epub3/epub-packages.html#sec-cover-image
         if (isEpub3 && coverId.empty()) {
-            for ( size_t i=1; i<=EPUB_ITEM_MAX_ITER; i++ ) {
-                ldomNode * item = doc->nodeFromXPath(lString32("package/manifest/item[") << fmt::decimal(i) << "]");
-                if ( !item )
-                    break;
+            LVArray<ldomNode *> manifestItems;
+            epubListElements( doc, "package/manifest/item", manifestItems );
+            for ( int i=0; i<manifestItems.length(); i++ ) {
+                ldomNode * item = manifestItems[i];
 
                 // NOTE: Yes, plural, not a typo... -_-"
                 lString32 props = item->getAttributeValue("properties");
@@ -1235,10 +1257,10 @@ bool ImportEpubDocument( LVStreamRef stream, ldomDocument * m_doc, LVDocViewCall
 
         // items
         CRLog::debug("opf: reading items");
-        for ( size_t i=1; i<=EPUB_ITEM_MAX_ITER; i++ ) {
-            ldomNode * item = doc->nodeFromXPath(lString32("package/manifest/item[") << fmt::decimal(i) << "]");
-            if ( !item )
-                break;
+        LVArray<ldomNode *> manifestItems;
+        epubListElements( doc, "package/manifest/item", manifestItems );
+        for ( int i=0; i<manifestItems.length(); i++ ) {
+            ldomNode * item = manifestItems[i];
             lString32 href = item->getAttributeValue("href");
             lString32 mediaType = item->getAttributeValue("media-type");
             lString32 id = item->getAttributeValue("id");
@@ -1320,10 +1342,10 @@ bool ImportEpubDocument( LVStreamRef stream, ldomDocument * m_doc, LVDocViewCall
                 if ( page_map!=NULL )
                     pageMapHref = LVCombinePaths(codeBase, page_map->href);
 
-                for ( size_t i=1; i<=EPUB_ITEM_MAX_ITER; i++ ) {
-                    ldomNode * item = doc->nodeFromXPath(lString32("package/spine/itemref[") << fmt::decimal(i) << "]");
-                    if ( !item )
-                        break;
+                LVArray<ldomNode *> spineRefs;
+                epubListElements( doc, "package/spine/itemref", spineRefs );
+                for ( int i=0; i<spineRefs.length(); i++ ) {
+                    ldomNode * item = spineRefs[i];
                     EpubItem * epubItem = epubItems.findById( item->getAttributeValue("idref") );
                     if ( epubItem ) {
                         epubItem->nonlinear = lString32(item->getAttributeValue("linear")).lowercase() == U"no";
@@ -1394,6 +1416,15 @@ bool ImportEpubDocument( LVStreamRef stream, ldomDocument * m_doc, LVDocViewCall
                 CRLog::debug("Checking fragment: %s", LCSTR(name));
                 LVStreamRef stream = m_arc->OpenStream(name.c_str(), LVOM_READ);
                 if ( !stream.isNull() ) {
+                    // The fragment is unpacked once, into memory: the parser rewinds its stream
+                    // several times while it checks the format and the encoding, and every
+                    // rewind of a packed item unpacks its start again. A fragment too large
+                    // for a memory stream is read from the archive as before.
+                    LVStreamRef unpacked = LVCreateMemoryStream( stream );
+                    if ( !unpacked.isNull() ) {
+                        unpacked->SetName( stream->GetName() );
+                        stream = unpacked;
+                    }
                     appender.setCodeBase( name );
                     lString32 base = name;
                     LVExtractLastPathElement(base);

@@ -2422,6 +2422,19 @@ private:
     lString32Collection _cssFileNames;
     lString8Collection _cssFileTexts;
 
+    // The stylesheet of a fragment of the book (the rules of the reader plus the rules of the
+    // book for that fragment), kept ready: the fragments of an EPUB mostly link the same files,
+    // and the same rules were parsed again for every fragment, at load and at every layout.
+    struct FragmentStyleSheet {
+        lUInt32 baseVersion; // version of the stylesheet the rules of the fragment were added to
+        lString32 file;      // the StyleSheet attribute of the fragment
+        lString32 href;      // code base of its <stylesheet> child
+        lString32 css;       // text of its <stylesheet> child
+        LVStyleSheetPrepared sheet;
+    };
+    LVPtrVector<FragmentStyleSheet> _fragmentStyleSheets;
+    int _fragmentStyleSheetNext;
+
     LVHashTable<lUInt32, ListNumberingPropsRef> lists;
 
     LVEmbeddedFontList _fontList;
@@ -2520,6 +2533,14 @@ public:
     void setContainer( LVContainerRef cont ) { _container = cont; _cssFileNames.clear(); _cssFileTexts.clear(); }
     /// text (UTF-8) of a style sheet file of the book; read from the container at the first request
     bool getStyleSheetFileText( const lString32 & cssFile, lString8 & css8 );
+#if BUILD_LITE!=1
+    /// puts the kept stylesheet of a fragment in place (until the pop() of the stylesheet); false: none is kept
+    bool pushFragmentStyleSheet( const lString32 & file, const lString32 & href, const lString32 & css );
+    /// keeps the current stylesheet as the one of a fragment; baseVersion: the version before its rules were added
+    void keepFragmentStyleSheet( lUInt32 baseVersion, const lString32 & file, const lString32 & href, const lString32 & css );
+    /// forgets the kept stylesheets of fragments (the ones in use stay until their pop())
+    void clearFragmentStyleSheets();
+#endif
 
 #if BUILD_LITE!=1
     void clearRendBlockCache() { _renderedBlockCache.clear(); }
