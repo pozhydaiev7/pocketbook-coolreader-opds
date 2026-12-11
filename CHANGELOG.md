@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.0.8.6-opds-alpha2 — 2026-12-11
+
+### Remarks of a tester on 0.0.8.6-opds-alpha1: the list of the bookmarks (alpha2)
+
+- **One empty place after the bookmarks.** The tester: the list opened with several screens of "Empty slot", which did nothing more than one. The list of an original (`PbPageWindow::showMarks`, `cr3gui/src/pb_pageview.cpp`) filled the screens with empty places, 32 at least; the list of a book (`CRBookmarkMenu`, `cr3gui/src/bmkdlg.cpp`) did the same (`MIN_BOOKMARK_ITEMS`). Now the places up to the last bookmark and one empty place after it; in a book the places are the numbers of the bookmarks, so an empty place left by a deleted bookmark stays where it is, up to 63 places (`MAX_SHORTCUT_BOOKMARKS` of `hist.cpp`).
+- **No row marked when the list opens on a touch screen.** The tester: the first row always had the triangle and a larger font, which on a touch screen misleads. `CRMenu::activated` marks a default row (the first one of a menu without settings); the list of an original also called `setCurItem`, which `activated` then replaced by the first row. `activated` of both lists now clears the mark when `QueryTouchpanel()` says there is a touch screen; the list still opens on the screen of the bookmark of the page shown. Without a touch screen the mark is where it was (the bookmark of the page shown, else the empty place) and the keys move it.
+- **The marked row keeps the font of the others.** The `#bookmarks` menu of every skin had no `selitem` of its own, so a marked row took the font of the main menu (54 regular against 50 bold in `pb740fw5`): the row grew when tapped. Its item now has the id `bookmarks-item`, and a `selitem` based on it has the marker of the main menu. The lists that are based on `#bookmarks` (recent books, citations) get the same.
+- **In the ribbon the bookmark goes to the page that takes more of the screen.** The tester: with parts of two pages on the screen the bookmark went to the page at the top, though most of the screen was the next one. New `PbPageWindow::markPage`: the page shown, and in the ribbon the page with the most rows on the screen (the upper one of two equal), counted as `drawRibbon` lays the strips out. Setting, removing, naming a bookmark, the mark of the bookmark icon and the row the list opens on use it.
+- **The user manual** (en, ru, uk): one empty row after the bookmarks, no marked row on a touch screen; for an original, that the bookmarks stand in the order of their pages (a new one takes the place of its page, so the named bookmarks make a contents of one's own), that "Set bookmark" on a row with a bookmark replaces it, and the page of a bookmark in the ribbon.
+- **Not checked on a reader.**
+
 ## 0.0.8.6-opds-alpha1 — 2026-12-07
 
 ### An EPUB opens and changes its font faster

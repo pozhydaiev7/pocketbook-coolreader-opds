@@ -115,8 +115,11 @@ public:
                && (_head->getPageHeaderInfo() & PGHDR_CLOCK) != 0;
     }
     // What the touch menu of the reader and the status line show of the file, as of a book:
-    /// True when the page shown has a bookmark.
-    bool isMarked() const;
+    /// The page a bookmark is set on and looked for: the page shown; in the ribbon, where two
+    /// pages share the screen, the one with the larger part of it (the upper one of two equal).
+    int markPage();
+    /// True when the page of a bookmark (markPage) has one.
+    bool isMarked();
     /// The heading of the contents the page lies under; "" when the file has no contents.
     lString32 chapterName(int page);
     /// Where the chapters start, in 1/10000 of the file, as LVDocView::getSectionBounds gives them.

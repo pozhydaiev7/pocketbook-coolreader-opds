@@ -413,9 +413,14 @@
         <value base="#menu-value">
             <text color="#000000" face="Liberation Sans, DejaVu Sans" size="24" bold="false" italic="true" valign="bottom" halign="left"/>
         </value>
-        <item base="#menu-item">
+        <item id="bookmarks-item" base="#menu-item">
             <text color="#000000" face="Liberation Sans, DejaVu Sans" size="28" bold="true" italic="false" valign="top" halign="left"/>
         </item>
+        <!-- the selected row keeps the font of the others, with the marker of the main menu -->
+        <selitem base="#bookmarks-item">
+            <background image="marker.png" color="#FFFFFF" pos="36,0" size="10,100%"/>
+            <background image="marker.png" color="#FFFFFF" pos="-18,0" size="10,100%"/>
+        </selitem>
   </menu>
   <menu id="bookmarks-rotated" base="#bookmarks" min-item-count="5" max-item-count="5" />
   <menu id="recent-books" base="#bookmarks"/>

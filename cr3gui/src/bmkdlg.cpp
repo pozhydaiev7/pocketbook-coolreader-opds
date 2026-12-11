@@ -144,6 +144,16 @@ static void handle_contextMenu(int index)
 	bmkDialog->handleContextMenu(index);
 }
 
+void CRBookmarkMenu::activated()
+{
+	CRFullScreenMenu::activated();
+	// A tester: on a touch screen the marked row (the triangle) of a list just opened says
+	// nothing and misleads; it is for the keys of the readers without one. A tap marks the row
+	// it chooses, as before. The list stays on the page of the bookmark of the page shown.
+	if ( QueryTouchpanel() != 0 )
+		_selectedItem = -1;
+}
+
 int CRBookmarkMenu::getDefaultSelectionIndex()
 {
 	if ( _goToMode )
@@ -212,7 +222,9 @@ void CRBookmarkMenu::handleContextMenu(int index)
 
 #endif
 
-#define MIN_BOOKMARK_ITEMS 32
+// The places of the list are the numbers of the bookmarks of a book, 1 to 63 (hist.cpp,
+// MAX_SHORTCUT_BOOKMARKS).
+#define MAX_BOOKMARK_ITEMS 63
 CRBookmarkMenu::CRBookmarkMenu(CRGUIWindowManager * wm, LVDocView * docview, int numItems, lvRect & rc, bool goToMode)
     : CRFullScreenMenu( wm, MCMD_BOOKMARK_LIST, lString32(_("Bookmarks")), numItems, rc )
     , _docview(docview)
@@ -226,11 +238,13 @@ CRBookmarkMenu::CRBookmarkMenu(CRGUIWindowManager * wm, LVDocView * docview, int
     int mc = getSkin()->getMinItemCount();
     if ( _pageItems < mc )
         _pageItems = mc;
-    int n = bookmarks->getLastShortcutBookmark()+1;
-    n = (n + _pageItems - 1) / _pageItems * _pageItems;
-    int minitems = (MIN_BOOKMARK_ITEMS + _pageItems - 1) / _pageItems * _pageItems;
-    if ( n<minitems )
-        n = minitems;
+    // The places up to the last bookmark and one empty place after it, to set the next one. A
+    // tester: there were pages of empty places (32 at least), which did nothing more than the one.
+    int n = bookmarks->getLastShortcutBookmark() + 1;
+    if ( n < 1 )
+        n = 1;
+    if ( n > MAX_BOOKMARK_ITEMS )
+        n = MAX_BOOKMARK_ITEMS;
     for ( int i=1; i<=n; i++ ) {
         CRBookmark * bm = bookmarks->getShortcutBookmark(i);
         int page = 0;

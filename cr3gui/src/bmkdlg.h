@@ -40,6 +40,8 @@ public:
     CRBookmarkMenu(CRGUIWindowManager * wm, LVDocView * docview, int numItems, lvRect & rc, bool goToMode=false);
 #ifdef CR_POCKETBOOK
     virtual int getDefaultSelectionIndex();
+    /// no row marked when the list opens on a touch screen
+    virtual void activated();
     void showContextMenu();
     void handleContextMenu(int index);
     void newBookmark();

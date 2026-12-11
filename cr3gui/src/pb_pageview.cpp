@@ -1352,7 +1352,7 @@ bool PbPageWindow::onCommand(int command, int params)
             const bool marked = isMarked();
             markCommand(PB_PAGEVIEW_CMD_MARK_SAVE, markNamePlace);
             if (!marked || !pbMarkNameClean(markNameText).empty())
-                setMarkName(_page, name);
+                setMarkName(markPage(), name);
             setDirty();
             return true;
         }
@@ -1500,28 +1500,58 @@ const std::vector<PbPageTocEntry> & PbPageWindow::toc()
     return _toc;
 }
 
-bool PbPageWindow::isMarked() const
+int PbPageWindow::markPage()
 {
+    if (_leafing != PB_PAGE_LEAF_RIBBON)
+        return _page;
+    // A tester: in the ribbon the bookmark went to the page whose part is at the top of the
+    // screen, though most of the screen was the next page. The rows of each page on the screen,
+    // as drawRibbon lays the strips out (see screenEnd).
+    const int H = _pageRc.height(), count = _doc->pageCount(), gap = ribbonGap();
+    int best = _page, bestRows = -1, y = 0;
+    for (int p = _page; p < count && y < H; p++) {
+        PbPageStrip strip;
+        stripOfPage(p, strip);
+        int from = p == _page ? _frame : 0;
+        if (from >= strip.height)
+            from = strip.height - 1;
+        if (from < 0)
+            from = 0;
+        const int rest = strip.height - from;
+        const int rows = rest < H - y ? rest : H - y;
+        if (rows > bestRows) {
+            best = p;
+            bestRows = rows;
+        }
+        y += rest + gap;
+    }
+    return best;
+}
+
+bool PbPageWindow::isMarked()
+{
+    const int page = markPage();
     for (size_t i = 0; i < _marks.size(); i++)
-        if (_marks[i] == _page)
+        if (_marks[i] == page)
             return true;
     return false;
 }
 
 void PbPageWindow::toggleMark()
 {
+    const int page = markPage();
     bool found = false;
     for (size_t i = 0; i < _marks.size(); i++)
-        if (_marks[i] == _page) {
+        if (_marks[i] == page) {
             _marks.erase(_marks.begin() + i);
             found = true;
             break;
         }
     if (!found) {
         size_t at = 0;
-        while (at < _marks.size() && _marks[at] < _page)
+        while (at < _marks.size() && _marks[at] < page)
             at++;
-        _marks.insert(_marks.begin() + at, _page);
+        _marks.insert(_marks.begin() + at, page);
     }
     saveState();
 }
@@ -2425,7 +2455,7 @@ bool PbPageWindow::searchTouch(int x, int y, CRGUITouchEventType evType)
 // ------------------------------------------------------------------------------------ bookmarks
 // The list of the bookmarks of the pages has the look and the ways of that of a book (bmkdlg.cpp,
 // CRBookmarkMenu): the skin "#bookmarks", a place for each bookmark with "Page 12 (7.45%)" and the
-// chapter, empty places after them, a tap that sets or goes as the mode of the list tells, a long
+// chapter, an empty place after them, a tap that sets or goes as the mode of the list tells, a long
 // press with the menu "Set, Go to, Delete". A tester: the list of the original "looks strange and
 // stands out of the interface"; it was a touch list of the OPDS kind. The bookmarks of a file are
 // kept as before: the pages, in their order.
@@ -2464,9 +2494,10 @@ static void marksContextChosen(int index);
 class PbPageMarksMenu : public CRFullScreenMenu
 {
     bool _goMode;
+    int _initial;   // the row marked when the list opens on a device without a touch screen
 public:
     PbPageMarksMenu(CRGUIWindowManager * wm, lvRect & rc, bool goMode)
-        : CRFullScreenMenu(wm, MCMD_BOOKMARK_LIST, lString32(_("Bookmarks")), 8, rc), _goMode(goMode)
+        : CRFullScreenMenu(wm, MCMD_BOOKMARK_LIST, lString32(_("Bookmarks")), 8, rc), _goMode(goMode), _initial(-1)
     {
         CRGUIAcceleratorTableRef acc = _wm->getAccTables().get("bookmarks");
         if (acc.isNull())
@@ -2484,6 +2515,19 @@ public:
             marksMenu = NULL;
     }
     int pageItems() const { return _pageItems; }
+    /// The row marked when the list opens: the bookmark of the page shown, or the empty place.
+    /// It was set with setCurItem and then lost: CRMenu::activated marked the first row.
+    void setInitial(int at) { _initial = at; }
+    virtual int getDefaultSelectionIndex() { return _initial < _items.length() ? _initial : -1; }
+    virtual void activated()
+    {
+        CRFullScreenMenu::activated();
+        // A tester: on a touch screen the marked row (the triangle) of a list just opened says
+        // nothing and misleads; it is for the keys of the readers without one. A tap marks the
+        // row it chooses, as before.
+        if (QueryTouchpanel() != 0)
+            _selectedItem = -1;
+    }
     /// the texts of the mode, as the list of a book has them
     void setMode()
     {
@@ -2608,6 +2652,7 @@ void PbPageWindow::showMarks(bool goMode)
     // the rows of a screen are known once the skin is laid out
     menu->reconfigure(0);
     const int count = _doc->pageCount();
+    const int shown = markPage();
     int current = -1;
     for (size_t i = 0; i < _marks.size(); i++) {
         const int page = _marks[i];
@@ -2626,23 +2671,20 @@ void PbPageWindow::showMarks(bool goMode)
         } else if (!chapter.empty())
             text << "  " << chapter;
         menu->addItem(new PbPageMarkItem(menu, (int)i + 1, page, text));
-        if (page == _page)
+        if (page == shown)
             current = (int)i;
     }
-    // empty places after the bookmarks, as many as fill the screens of the list, 32 at least
-    const int per = menu->pageItems() > 0 ? menu->pageItems() : 8;
-    int total = (int)_marks.size() + 1;
-    total = (total + per - 1) / per * per;
-    if (total < 32)
-        total = (32 + per - 1) / per * per;
-    for (int i = (int)_marks.size(); i < total; i++)
-        menu->addItem(new PbPageMarkItem(menu, i + 1, -1, lString32::empty_str));
+    // One empty place after the bookmarks, to set the next one. A tester: there were pages of
+    // empty places (32 at least), which did nothing more than the one; the bookmarks of a file
+    // stand in the order of their pages whatever place a new one is set in (pbMarkSet).
+    menu->addItem(new PbPageMarkItem(menu, (int)_marks.size() + 1, -1, lString32::empty_str));
     menu->setMode();
     menu->reconfigure(0);
-    // the bookmark of the page shown, or the first empty place to set one
+    // the page of the bookmark of the page shown, or of the empty place
+    const int per = menu->pageItems() > 0 ? menu->pageItems() : 8;
     const int at = current >= 0 ? current : (int)_marks.size();
     menu->setCurPage(at / per);
-    menu->setCurItem(at);
+    menu->setInitial(at);
     _wm->activateWindow(menu);
 }
 
@@ -2678,7 +2720,7 @@ void PbPageWindow::markCommand(int command, int index)
         if (!markNameNew || isMarked()) {
             if (!markNameNew && (index < 0 || index >= (int)_marks.size()))
                 return;
-            markNamePage = markNameNew ? _page : _marks[index];
+            markNamePage = markNameNew ? markPage() : _marks[index];
             std::map<int, std::string>::const_iterator named = _markNames.find(markNamePage);
             strncpy(markNameText, named != _markNames.end() ? named->second.c_str() : "", sizeof(markNameText) - 1);
             markNameText[sizeof(markNameText) - 1] = 0;
@@ -2692,7 +2734,7 @@ void PbPageWindow::markCommand(int command, int index)
     } else {
         // the page shown into the place: in place of the bookmark there, or a new one; a page that
         // has its bookmark keeps it, and the place is left as it is
-        pbMarkSet(_marks, index, _page);
+        pbMarkSet(_marks, index, markPage());
     }
     saveState();
     setDirty();

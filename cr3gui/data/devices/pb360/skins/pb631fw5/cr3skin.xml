@@ -243,9 +243,14 @@
   <menu id="settings-rotated" base="#settings" min-item-count="9" max-item-count="9"/>
 
   <menu id="bookmarks" base="#main">
-    <item base="#menu-item">
+    <item id="bookmarks-item" base="#menu-item">
       <text color="#000000" face="Liberation Sans, DejaVu Sans" size="35" bold="false" italic="false" valign="top" halign="left"/>
     </item>
+    <!-- the selected row keeps the font of the others, with the marker of the main menu -->
+    <selitem base="#bookmarks-item">
+      <size minvalue="14,25" maxvalue="14,25"/>
+      <background image="marker.png" color="#FFFFFF" pos="50,20" size="14,25"/>
+    </selitem>
     <value base="#menu-value">
       <text color="#000000" face="Liberation Sans, DejaVu Sans" size="28" bold="false" italic="true" valign="bottom" halign="left"/>
     </value>
