@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.0.8.6-opds-alpha2 — 2026-12-11
+## 0.0.8.6-opds — 2026-12-15
+
+The release: the code of `0.0.8.6-opds-alpha2` with the version of the release, nothing else changed. Test builds: `0.0.8.6-opds-alpha1` (2026-12-07), `0.0.8.6-opds-alpha2` (2026-12-11).
 
 ### Remarks of a tester on 0.0.8.6-opds-alpha1: the list of the bookmarks (alpha2)
 
@@ -11,9 +13,7 @@
 - **The user manual** (en, ru, uk): one empty row after the bookmarks, no marked row on a touch screen; for an original, that the bookmarks stand in the order of their pages (a new one takes the place of its page, so the named bookmarks make a contents of one's own), that "Set bookmark" on a row with a bookmark replaces it, and the page of a bookmark in the ribbon.
 - **Not checked on a reader.**
 
-## 0.0.8.6-opds-alpha1 — 2026-12-07
-
-### An EPUB opens and changes its font faster
+### An EPUB opens and changes its font faster (alpha1)
 
 Three places found with the sampling profiler of the PC bench (`dev/bench`) on the release 0.0.8.5. The fork of dderugin (github.com/dderugin/pocketbook-coolreader) was read first to see where he looked: the first place he fixed too (his commit `0327ebbb2`), the third he took from KOReader (his `a82ad4c36`), the second he did not touch. The code here is written for this fork, none of his is copied.
 
