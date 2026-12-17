@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.0.8.7-opds (test versions)
+
+Test builds: `0.0.8.7-opds-alpha1` (2026-12-17).
+
+### A frame of a PDF page left memory behind (alpha1)
+
+- **The cause** (`PbPdfDoc::render`, `cr3gui/src/pb_pagedoc.cpp`): the device that draws the kept copies of the pictures (`ImageDevice`) holds a reference of its own to the draw device of the library behind it, and the reference the draw device is made with was never dropped. Every frame drawn (a page turn, the frame prepared ahead, the small picture of the content box) left its draw device in memory until the program was closed. In the original view of a PDF since `0.0.8-opds-alpha3`, on every reader; DjVu and the books have no such device. Found when the code of the pages was read anew.
+- **Fixed**: the reference is dropped.
+- **Checked on the PC**: one frame of 400 x 500 drawn 4000 times: the process grew from 9.8 MB to 78.8 MB with `0.0.8.6-opds` (17 kB a frame) and stays at 9.9 MB now; a scan drawn 1000 times does not grow either. 43 pages of the sample PDF files, four frames each, are the frames of `0.0.8.6-opds`.
+- **Not checked on a reader.**
+
 ## 0.0.8.6-opds — 2026-12-15
 
 The release: the code of `0.0.8.6-opds-alpha2` with the version of the release, nothing else changed. Test builds: `0.0.8.6-opds-alpha1` (2026-12-07), `0.0.8.6-opds-alpha2` (2026-12-11).

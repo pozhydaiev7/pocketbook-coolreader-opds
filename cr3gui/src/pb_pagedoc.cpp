@@ -582,18 +582,22 @@ public:
             m = fz_concat(m, fz_rotate(view.angle));
         m = fz_concat(m, fz_translate(width * 0.5f, height * 0.5f));
         fz_pixmap * pix = NULL;
+        fz_device * draw = NULL;
         fz_device * dev = NULL;
         bool ok = true;
         fz_var(pix);
+        fz_var(draw);
         fz_var(dev);
         fz_try(_ctx) {
             // the pixmap is the buffer of the caller: the page is drawn where it will be shown from
             pix = fz_new_pixmap_with_data(_ctx, fz_device_gray(_ctx), width, height, NULL, 0, stride, dst);
             fz_clear_pixmap_with_value(_ctx, pix, 255);
-            // dropping the device of the pictures drops the draw device it passes to
+            // The device of the pictures keeps a reference of its own to the draw device it passes
+            // to: the one got here is dropped beside it. (It was not, and every frame left its draw
+            // device behind: 17 kB a frame on the PC.)
             // (the macro of the library for this names a variable "ctx"; the function is called itself)
-            ImageDevice * images = (ImageDevice *)fz_new_passthrough_device_of_size(
-                _ctx, fz_new_draw_device(_ctx, m, pix), sizeof(ImageDevice));
+            draw = fz_new_draw_device(_ctx, m, pix);
+            ImageDevice * images = (ImageDevice *)fz_new_passthrough_device_of_size(_ctx, draw, sizeof(ImageDevice));
             images->owner = this;
             images->boost = _detailZoom > view.zoom ? _detailZoom / view.zoom : 1.0f;
             images->toBuffer = m;
@@ -622,6 +626,7 @@ public:
         }
         fz_always(_ctx) {
             fz_drop_device(_ctx, dev);
+            fz_drop_device(_ctx, draw);
             fz_drop_pixmap(_ctx, pix);
         }
         fz_catch(_ctx) {
