@@ -30,6 +30,11 @@ enum PbDebugCommands {
     PB_DEBUG_CMD_LAST = 65109
 };
 
+/// Called before the log is started. In a package for a tester (PB_LOG_DEFAULT_ON) it writes
+/// crlog.ini when there is none, so the log is on from the first start. A crlog.ini that is there
+/// is left as it is; "Debugging" turned off leaves one with the level OFF in such a package.
+void pbLogByDefault();
+
 class PbDebug
 {
 public:

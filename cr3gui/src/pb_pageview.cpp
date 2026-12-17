@@ -335,6 +335,8 @@ bool PbPageWindow::open(CRGUIWindowManager * wm, const lString32 & path)
         CRLog::error("picture mode: %s: %s", file.c_str(), error.c_str());
         return false;
     }
+    // a colour screen: the pages with colour are drawn in colour (pb_color.h)
+    doc->setColorMode(pbColorModeOn());
     PbPageWindow * window = new PbPageWindow(wm, doc, path, stateFileOf(path));
     instance = window;
     wm->activateWindow(window);
@@ -593,9 +595,16 @@ void PbPageWindow::drawShot(Shot & shot, int page, int frame)
         frame = (int)frames.size() - 1;
     if (frame < 0)
         frame = 0;
-    shot.pixels.resize((size_t)W * H);
-    _doc->render(page, frames[frame], &shot.pixels[0], W, H, W);
-    toCanvasDepth(&shot.pixels[0], shot.pixels.size(), _wm->getScreen()->getCanvas()->GetBitsPerPixel());
+    // A colour screen: a page with colour is drawn in colour. It is asked after the frames are
+    // laid out: the page is read by then.
+    shot.comps = _doc->pageHasColor(page) ? 3 : 1;
+    shot.pixels.resize((size_t)W * H * shot.comps);
+    if (shot.comps == 3) {
+        _doc->renderColor(page, frames[frame], &shot.pixels[0], W, H, W * 3);
+    } else {
+        _doc->render(page, frames[frame], &shot.pixels[0], W, H, W);
+        toCanvasDepth(&shot.pixels[0], shot.pixels.size(), _wm->getScreen()->getCanvas()->GetBitsPerPixel());
+    }
     shot.page = page;
     shot.frame = frame;
     shot.stamp = _stamp;
@@ -678,9 +687,12 @@ void PbPageWindow::drawRibbon(Shot & shot, int page, int row)
 {
     const int W = _pageRc.width(), H = _pageRc.height();
     const int count = _doc->pageCount(), gap = ribbonGap();
+    shot.comps = 1;
     shot.pixels.resize((size_t)W * H);
     memset(&shot.pixels[0], 0xFF, shot.pixels.size());
     shot.angle = 0;
+    // a gray page beside one with colour (a colour screen): drawn in gray, then spread to three bytes
+    std::vector<unsigned char> grayRows;
     int y = 0, first = row;
     for (int p = page; y < H && p < count; p++) {
         PbPageStrip strip;
@@ -698,14 +710,36 @@ void PbPageWindow::drawRibbon(Shot & shot, int page, int row)
         int rows = strip.height - from;
         if (rows > H - y)
             rows = H - y;
-        _doc->renderStrip(p, strip, from, from + rows, &shot.pixels[(size_t)y * W], W, W);
+        const bool colour = rows > 0 && _doc->pageHasColor(p);
+        if (colour && shot.comps == 1) {
+            // the first page with colour on this screen: what is drawn so far goes to three bytes a pixel
+            std::vector<unsigned char> wide((size_t)W * H * 3);
+            for (size_t i = 0; i < (size_t)W * H; i++)
+                wide[i * 3] = wide[i * 3 + 1] = wide[i * 3 + 2] = shot.pixels[i];
+            shot.pixels.swap(wide);
+            shot.comps = 3;
+        }
+        if (shot.comps == 3 && rows > 0) {
+            unsigned char * to = &shot.pixels[(size_t)y * W * 3];
+            if (colour) {
+                _doc->renderStripColor(p, strip, from, from + rows, to, W, W * 3);
+            } else {
+                grayRows.resize((size_t)W * rows);
+                _doc->renderStrip(p, strip, from, from + rows, &grayRows[0], W, W);
+                for (size_t i = 0; i < grayRows.size(); i++)
+                    to[i * 3] = to[i * 3 + 1] = to[i * 3 + 2] = grayRows[i];
+            }
+        } else {
+            _doc->renderStrip(p, strip, from, from + rows, &shot.pixels[(size_t)y * W], W, W);
+        }
         y += rows;
         // the gap: white, with a thin gray line in its middle that tells two pages apart
         if (p + 1 < count && y + gap / 2 < H)
-            memset(&shot.pixels[(size_t)(y + gap / 2) * W], 0x80, W);
+            memset(&shot.pixels[(size_t)(y + gap / 2) * W * shot.comps], 0x80, (size_t)W * shot.comps);
         y += gap;
     }
-    toCanvasDepth(&shot.pixels[0], shot.pixels.size(), _wm->getScreen()->getCanvas()->GetBitsPerPixel());
+    if (shot.comps == 1)
+        toCanvasDepth(&shot.pixels[0], shot.pixels.size(), _wm->getScreen()->getCanvas()->GetBitsPerPixel());
     shot.page = page;
     shot.frame = first;
     shot.stamp = _stamp;
@@ -815,6 +849,8 @@ void PbPageWindow::draw()
         view.cy = _adjFrame.cy;
         view.zoom = _adjFrame.zoom;
         view.angle = _adjAngle;
+        // (in gray on a colour screen too: a step of setting a frame has to be fast)
+        _shown.comps = 1;
         _shown.pixels.resize((size_t)W * H);
         _doc->render(_page, view, &_shown.pixels[0], W, H, W);
         toCanvasDepth(&_shown.pixels[0], _shown.pixels.size(), _wm->getScreen()->getCanvas()->GetBitsPerPixel());
@@ -824,6 +860,7 @@ void PbPageWindow::draw()
         if (_ahead.ready && _ahead.page == _page && _ahead.frame == _frame && _ahead.stamp == _stamp) {
             // prepared while the frame before was read: the two buffers change places
             _shown.pixels.swap(_ahead.pixels);
+            std::swap(_shown.comps, _ahead.comps);
             _shown.page = _page;
             _shown.frame = _frame;
             _shown.stamp = _stamp;
@@ -841,7 +878,38 @@ void PbPageWindow::draw()
     double t1 = nowMs();
     LVDrawBuf * canvas = _wm->getScreen()->getCanvas().get();
     const int bpp = canvas->GetBitsPerPixel();
-    if (bpp == 2) {
+    if (_shown.comps == 3) {
+        // A frame in colour: the canvas is 32 bits, a pixel is 0x00RRGGBB. In the night mode the
+        // page goes out in gray: the window is inverted whole below, and a coloured page would be
+        // the negative of its colours (red shown as light blue). The frame kept stays in colour.
+        const bool night = pbNightMode();
+        lvRect clip;
+        canvas->GetClipRect(&clip);
+        int x0 = clip.left - _pageRc.left, x1 = clip.right - _pageRc.left;
+        if (x0 < 0)
+            x0 = 0;
+        if (x1 > W)
+            x1 = W;
+        if (x1 > canvas->GetWidth() - _pageRc.left)
+            x1 = canvas->GetWidth() - _pageRc.left;
+        // (a frame in colour is made on a canvas of 32 bits only; nothing to draw outside the clip)
+        for (int y = 0; bpp == 32 && x0 < x1 && y < H; y++) {
+            const int cy = _pageRc.top + y;
+            if (cy < clip.top || cy >= clip.bottom || cy < 0 || cy >= canvas->GetHeight())
+                continue;
+            const lUInt8 * from = &_shown.pixels[((size_t)y * W + x0) * 3];
+            lUInt32 * to = (lUInt32 *)canvas->GetScanLine(cy) + _pageRc.left;
+            if (night) {
+                for (int x = x0; x < x1; x++, from += 3) {
+                    const lUInt32 level = (from[0] * 77u + from[1] * 150u + from[2] * 29u) >> 8;
+                    to[x] = level * 0x010101;
+                }
+            } else {
+                for (int x = x0; x < x1; x++, from += 3)
+                    to[x] = ((lUInt32)from[0] << 16) | ((lUInt32)from[1] << 8) | from[2];
+            }
+        }
+    } else if (bpp == 2) {
         // four pixels to a byte, the first one in the high bits
         const int row = (W + 3) >> 2;
         std::vector<lUInt8> packed((size_t)row * H, 0);
@@ -854,8 +922,9 @@ void PbPageWindow::draw()
         LVGrayDrawBuf image(W, H, 2, &packed[0]);
         image.DrawTo(canvas, _pageRc.left, _pageRc.top, 0, NULL);
     } else {
-        // the pixels are in the depth of the canvas already (toCanvasDepth)
-        LVGrayDrawBuf image(W, H, bpp, &_shown.pixels[0]);
+        // the pixels are in the depth of the canvas already (toCanvasDepth); a canvas of 32 bits
+        // (a colour screen, pb_color.h) takes the 8 bits of gray the page is rendered in
+        LVGrayDrawBuf image(W, H, bpp == 32 ? 8 : bpp, &_shown.pixels[0]);
         image.DrawTo(canvas, _pageRc.left, _pageRc.top, 0, NULL);
     }
     // the places the search has found on this screen; the frame kept holds the page alone

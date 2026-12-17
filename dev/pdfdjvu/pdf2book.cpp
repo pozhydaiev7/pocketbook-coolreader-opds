@@ -4,9 +4,12 @@
  *   pdf2book <file.pdf> <book.fb2>      writes the book and prints what it has made and the times
  *   pdf2book --kind <file.pdf>...       tells for every file whether it is a text or pictures
  *
+ * PB_COLOR=1 makes the book of a colour screen: what has colour is packed in colour.
+ *
  * Built by build_pdf2book.sh with the MuPDF of the PC (build_mupdf.sh host).
  */
 #include "pb_pdftext.h"
+#include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/time.h>
@@ -36,7 +39,7 @@ int main(int argc, char ** argv)
     PbPdfTextStats s;
     std::string error;
     double t0 = now_ms();
-    if (!pbPdfToBook(argv[1], argv[2], NULL, NULL, &s, &error)) {
+    if (!pbPdfToBook(argv[1], argv[2], NULL, NULL, &s, &error, getenv("PB_COLOR") != NULL)) {
         fprintf(stderr, "%s: %s\n", argv[1], error.c_str());
         return 1;
     }

@@ -12,6 +12,7 @@
  * the library is a longjmp, which must not pass over a C++ object.
  */
 #include "pb_pdftext.h"
+#include "pb_color.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -364,9 +365,11 @@ public:
     float pageW, pageH;
     float pageTop;          // the top of the page in the units its blocks are given in
     fz_page * curPage;      // the page being read, for the pictures cut out of it
+    bool colour;            // a colour screen: what has colour is packed in colour
 
     Translator() : ctx(NULL), doc(NULL), cyrillic(0), latin(0), ukrainian(0), binaries(NULL), page(0), pageW(0), pageH(0),
-                   pageTop(0), curPage(NULL), mathFontAsked(NULL), mathFontIs(false), pageHanging(false), pageOut(0)
+                   pageTop(0), curPage(NULL), colour(false), mathFontAsked(NULL), mathFontIs(false), pageHanging(false),
+                   pageOut(0)
     {
         memset(&stats, 0, sizeof(stats));
     }
@@ -1558,7 +1561,23 @@ public:
         fz_try(ctx) {
             fz_matrix want = fz_scale((float)target, (float)targetH);
             pix = fz_get_pixmap_from_image(ctx, image, NULL, &want, NULL, NULL);
-            if (fz_pixmap_colorspace(ctx, pix) == fz_device_gray(ctx) && !fz_pixmap_alpha(ctx, pix))
+            if (colour && fz_pixmap_colorspace(ctx, pix) != fz_device_gray(ctx)) {
+                // a colour screen: R, G, B, kept when the picture has colour in it ("gray" holds
+                // the picture that is packed, whatever it is)
+                if (fz_pixmap_colorspace(ctx, pix) == fz_device_rgb(ctx) && !fz_pixmap_alpha(ctx, pix))
+                    gray = fz_keep_pixmap(ctx, pix);
+                else
+                    gray = fz_convert_pixmap(ctx, pix, fz_device_rgb(ctx), NULL, NULL, fz_default_color_params, 0);
+                if (fz_pixmap_components(ctx, gray) != 3
+                        || !pbColorFoundRgb(fz_pixmap_samples(ctx, gray), fz_pixmap_stride(ctx, gray),
+                                            fz_pixmap_width(ctx, gray), fz_pixmap_height(ctx, gray))) {
+                    fz_drop_pixmap(ctx, gray);
+                    gray = NULL;
+                }
+            }
+            if (gray != NULL)
+                ;
+            else if (fz_pixmap_colorspace(ctx, pix) == fz_device_gray(ctx) && !fz_pixmap_alpha(ctx, pix))
                 gray = fz_keep_pixmap(ctx, pix);
             else
                 gray = fz_convert_pixmap(ctx, pix, fz_device_gray(ctx), NULL, NULL, fz_default_color_params, 0);
@@ -1738,11 +1757,19 @@ public:
         fz_var(length);
         fz_try(ctx) {
             const fz_matrix m = fz_scale(zoom, zoom);
-            pix = fz_new_pixmap_with_bbox(ctx, fz_device_gray(ctx), fz_round_rect(fz_transform_rect(region, m)), NULL, 0);
+            // a colour screen: drawn in colour, and packed so when the drawing has any
+            pix = fz_new_pixmap_with_bbox(ctx, colour ? fz_device_rgb(ctx) : fz_device_gray(ctx),
+                                          fz_round_rect(fz_transform_rect(region, m)), NULL, 0);
             fz_clear_pixmap_with_value(ctx, pix, 255);
             dev = fz_new_draw_device(ctx, m, pix);
             fz_run_page(ctx, p, dev, fz_identity, NULL);
             fz_close_device(ctx, dev);
+            if (colour && !pbColorFoundRgb(fz_pixmap_samples(ctx, pix), fz_pixmap_stride(ctx, pix),
+                                           fz_pixmap_width(ctx, pix), fz_pixmap_height(ctx, pix))) {
+                fz_pixmap * plain = fz_convert_pixmap(ctx, pix, fz_device_gray(ctx), NULL, NULL, fz_default_color_params, 0);
+                fz_drop_pixmap(ctx, pix);
+                pix = plain;
+            }
             packed = fz_new_buffer_from_pixmap_as_jpeg(ctx, pix, fz_default_color_params, 85, 0);
             fz_md5_buffer(ctx, packed, digest);
             length = fz_buffer_storage(ctx, packed, &data);
@@ -2959,7 +2986,14 @@ public:
             p = fz_load_page(ctx, doc, 0);
             const fz_rect box = fz_bound_page(ctx, p);
             const float zoom = 600.0f / (box.x1 - box.x0 > 1 ? box.x1 - box.x0 : 1);
-            pix = fz_new_pixmap_from_page(ctx, p, fz_scale(zoom, zoom), fz_device_gray(ctx), 0);
+            // a colour screen: drawn in colour, and packed so when the page has any
+            pix = fz_new_pixmap_from_page(ctx, p, fz_scale(zoom, zoom), colour ? fz_device_rgb(ctx) : fz_device_gray(ctx), 0);
+            if (colour && !pbColorFoundRgb(fz_pixmap_samples(ctx, pix), fz_pixmap_stride(ctx, pix),
+                                           fz_pixmap_width(ctx, pix), fz_pixmap_height(ctx, pix))) {
+                fz_pixmap * plain = fz_convert_pixmap(ctx, pix, fz_device_gray(ctx), NULL, NULL, fz_default_color_params, 0);
+                fz_drop_pixmap(ctx, pix);
+                pix = plain;
+            }
             packed = fz_new_buffer_from_pixmap_as_jpeg(ctx, pix, fz_default_color_params, 75, 0);
             length = fz_buffer_storage(ctx, packed, &data);
         }
@@ -3128,9 +3162,10 @@ PbPdfKind pbPdfKind(const char * path)
 }
 
 bool pbPdfToBook(const char * pdfPath, const char * bookPath, PbPdfTextProgress progress, void * context,
-                 PbPdfTextStats * stats, std::string * error)
+                 PbPdfTextStats * stats, std::string * error, bool colour)
 {
     Translator t;
+    t.colour = colour;
     t.ctx = newContext();
     if (!t.ctx) {
         if (error)

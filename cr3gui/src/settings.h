@@ -117,6 +117,7 @@ enum MainMenuItems_t {
     mm_TouchTOC,
 #ifdef CR_POCKETBOOK
     mm_pagePrepare,
+    mm_colorScreen,
     mm_tocCollapsed,
     mm_mainMenuItems,
     // "PDF view settings" and "DjVu view settings": the picture mode (pb_pageview.h)

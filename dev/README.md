@@ -17,6 +17,7 @@ package target is `pro5` (firmware 5 and 6, toolchain `SDK_481`).
 | Line | Branch | Versions | State |
 |---|---|---|---|
 | current | `master` | `0.0.8.x-opds`, test builds `-alphaN` | released: `0.0.8.6-opds` |
+| colour screens | `color` | `0.0.8.x_color`, test builds `-alpha0.N` | in test, from `0.0.8.6-opds`; `cr3gui/src/pb_color.h`; build tree `color` |
 
 The version is `CR_PB_VERSION` and `CR_PB_BUILD_DATE` in `cr3gui/src/cr3pocketbook.h`. A test build
 is a GitHub pre-release; the update screen of the program offers pre-releases only with *Test

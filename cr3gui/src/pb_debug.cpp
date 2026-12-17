@@ -94,6 +94,10 @@ void turnOff()
         unlink(named.c_str());
     unlink(PB_LOG_FILE);
     unlink(PB_LOG_FILE_PREV);
+#if PB_LOG_DEFAULT_ON
+    // without the file the next start would turn the log on again (pbLogByDefault)
+    writeLogConfig(lString32("OFF"));
+#endif
 }
 
 // "24 KB" of the log file; empty when there is no file
@@ -112,6 +116,14 @@ lString32 logFileSize()
 }
 
 } // namespace
+
+void pbLogByDefault()
+{
+#if PB_LOG_DEFAULT_ON
+    if (access(PB_LOG_CONFIG_FILE, F_OK) != 0)
+        writeLogConfig(lString32("INFO"));
+#endif
+}
 
 PbDebug & PbDebug::instance()
 {

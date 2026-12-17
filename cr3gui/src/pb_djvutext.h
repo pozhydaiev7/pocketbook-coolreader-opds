@@ -55,8 +55,10 @@ PbDjvuKind pbDjvuKind(const char * path);
 
 /// Writes the book. False and the reason in error when the file cannot be read or written, or
 /// when the progress function stopped the work.
+/// colour: for a colour screen (pb_color.h). What is cut out of a page with colour in it is
+/// packed in colour; without it every picture is gray.
 bool pbDjvuToBook(const char * djvuPath, const char * bookPath, PbDjvuTextProgress progress, void * context,
-                  PbDjvuTextStats * stats, std::string * error);
+                  PbDjvuTextStats * stats, std::string * error, bool colour = false);
 
 /// Changes with what the translator writes: part of the name of a kept book, so that a new
 /// version of the program makes the books anew. (1: alpha3. 2: alpha4, the clouds of stray marks.)

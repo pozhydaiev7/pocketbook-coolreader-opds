@@ -50,8 +50,10 @@ PbPdfKind pbPdfKind(const char * path);
 
 /// Writes the book. False and the reason in error when the file cannot be read or written, or
 /// when the progress function stopped the work.
+/// colour: for a colour screen (pb_color.h). A picture and a drawing with colour in it are packed
+/// in colour; without it everything that is packed here is gray.
 bool pbPdfToBook(const char * pdfPath, const char * bookPath, PbPdfTextProgress progress, void * context,
-                 PbPdfTextStats * stats, std::string * error);
+                 PbPdfTextStats * stats, std::string * error, bool colour = false);
 
 /// Changes with what the translator writes: part of the name of a kept book, so that a new
 /// version of the program makes the books anew.

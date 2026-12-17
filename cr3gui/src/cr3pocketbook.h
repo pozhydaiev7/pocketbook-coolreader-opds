@@ -130,6 +130,12 @@ enum CRPbCommands {
 #define PROP_POCKETBOOK_ROTATE_MODE "cr3.pocketbook.rotate_mode"
 #define PROP_POCKETBOOK_ROTATE_ANGLE "cr3.pocketbook.rotate_angle"
 #define PROP_POCKETBOOK_GRAYBUFFER_BPP "cr3.pocketbook.buffer.bpp"
+// A colour screen (pb_color.h). 0: the program works on it as on a gray one (Display settings:
+// Color on a color screen; the row is there only on a reader with a colour screen). Read at the
+// start, with the depth of the buffers of the screen.
+#define PROP_POCKETBOOK_COLOR "cr3.pocketbook.color"
+// "bgr": the bytes of a pixel go to the firmware as B, G, R (no menu item, cr3.ini only)
+#define PROP_POCKETBOOK_COLOR_ORDER "cr3.pocketbook.color.order"
 // the contents open with the first level seen and the branch of the page read (1, the default),
 // or with every level (0); a branch opens and closes by its triangle (pb_toctree.h)
 #define PROP_POCKETBOOK_TOC_COLLAPSED "cr3.pocketbook.toc.collapsed"
@@ -158,8 +164,17 @@ enum CRPbCommands {
 
 #define PB_CR3_CACHE_SIZE (0x100000 * 64)
 
-#define CR_PB_VERSION "0.0.8.6-opds"
-#define CR_PB_BUILD_DATE "2026-12-15"
+#define CR_PB_VERSION "0.0.8.7_color-alpha0.2"
+#define CR_PB_BUILD_DATE "2026-12-17"
+
+// The two switches of a package handed to a tester. Both go back (1 and 0) when the branch is
+// merged into master.
+// 0: the program update over the network is not in the program: no item in the settings, no
+// action for a key or a tap zone, no check at the start, no request and no download, whatever
+// cr3.ini says. (The releases on GitHub are gray: an update would take the colour away.)
+#define PB_OTA_ENABLED 0
+// 1: the log is on from the first start (pbLogByDefault, pb_debug.h); "Debugging" turns it off.
+#define PB_LOG_DEFAULT_ON 1
 
 #define PB_ROTATE_MODE_360 0
 #define PB_ROTATE_MODE_180 1
@@ -312,6 +327,12 @@ bool pbNightMode();
 
 // True when the contents open with their branches closed (PROP_POCKETBOOK_TOC_COLLAPSED).
 bool pbTocCollapsed();
+
+// True on a reader with a colour screen, whether the colour is turned on or not (pb_color.h).
+bool pbColorScreenFound();
+// True when the program shows colour: a colour screen and the colour not turned off. The buffers
+// of the screen are 32 bits then (a pixel is 0x00RRGGBB).
+bool pbColorModeOn();
 
 #ifdef POCKETBOOK_PRO
 void toggleSystemPanel();

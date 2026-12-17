@@ -1494,7 +1494,7 @@ void LVGrayDrawBuf::drawRescaledFrom32(LVDrawBuf * src, int x, int y, int dx, in
                               ((cl10 & 0xFF) * nshx + (cl11 & 0xFF) * shx) * shy) >> 8) & 0xFF;
                 lUInt32 cl = (a << 24) | (r << 16) | (g << 8) | b;
                 lUInt8 * dst = dst0 + xx;
-                lUInt32 dithered = _bpp < 8 ? DitherNBitColor(cl, xx, yy, _bpp) : cl;
+                lUInt32 dithered = _bpp < 8 ? DitherNBitColor(cl, xx, yy, _bpp) : rgbToGray(cl);
                 if (a < 16)
                     *dst = (lUInt8)dithered;
                 else if (a < 240) {
@@ -1554,7 +1554,7 @@ void LVGrayDrawBuf::drawRescaledFrom32(LVDrawBuf * src, int x, int y, int dx, in
                     if (s != 0)
                         cl = (((rs / s) & 0xFF) << 16) | (((gs / s) & 0xFF) << 8) | ((bs / s) & 0xFF);
                 }
-                lUInt32 dithered = _bpp < 8 ? DitherNBitColor(cl, xx, yy, _bpp) : cl;
+                lUInt32 dithered = _bpp < 8 ? DitherNBitColor(cl, xx, yy, _bpp) : rgbToGray(cl);
                 dst0[xx] = (lUInt8)dithered;
             }
         }
@@ -1622,7 +1622,7 @@ void LVGrayDrawBuf::DrawRescaled(LVDrawBuf * src, int x, int y, int dx, int dy, 
                             if (_bpp<8)
                                 dithered = DitherNBitColor(cl, xx, yy, _bpp); // << (8 - _bpp);
                             else
-                                dithered = cl;
+                                dithered = rgbToGray(cl);
                             if (alpha < 16)
                                 *dst = (lUInt8)dithered;
                             else if (alpha < 240) {
@@ -1682,7 +1682,7 @@ void LVGrayDrawBuf::DrawRescaled(LVDrawBuf * src, int x, int y, int dx, int dy, 
                             if (_bpp < 8)
                                 dithered = DitherNBitColor(cl, xx, yy, _bpp);// << (8 - _bpp);
                             else
-                                dithered = cl;
+                                dithered = rgbToGray(cl);
                             *dst = (lUInt8)dithered;
                         }
                     }

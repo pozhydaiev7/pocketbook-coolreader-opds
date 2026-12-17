@@ -39,6 +39,18 @@ elseif(CMAKE_COMPILER_IS_GNUCC OR CMAKE_COMPILER_IS_GNUCXX)
   endif(DPOCKETBOOK_PRO_FW5)
 endif()
 
+# The registers d8-d15 are kept out of the code of the program on a reader: the firmware of a
+# colour reader does not give them back as it got them. The why and the how are in
+# cr3gui/src/pb_vfp_reserve.h, which the compiler includes into every source file before
+# anything else. ("-ffixed-d8" does not do it: gcc 4.8 takes the option and uses the registers
+# as before.) libjpeg-turbo has compiler flags of its own and is built without the header, as
+# the libraries of PDF and DjVu are (dev/pdfdjvu): no call of the firmware is made under them.
+if(POCKETBOOK_PRO_FW5 AND CMAKE_SYSTEM_PROCESSOR STREQUAL "arm")
+  set(PB_VFP_RESERVE "-include ${CMAKE_SOURCE_DIR}/cr3gui/src/pb_vfp_reserve.h")
+  set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} ${PB_VFP_RESERVE}")
+  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${PB_VFP_RESERVE}")
+endif()
+
 if (NOT DEFINED GUI)
   SET(GUI QT5)
   message("GUI type is not specified!\n")

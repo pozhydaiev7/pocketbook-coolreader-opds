@@ -51,9 +51,11 @@ lString8 bookOf(const lString8 & file, const lString32 & path, bool djvu)
     struct stat st;
     memset(&st, 0, sizeof(st));
     stat(file.c_str(), &st);
+    // (a book made for a colour screen has pictures in colour: it is another book than the gray
+    // one of the same file, which keeps its name)
     char key[96];
-    snprintf(key, sizeof(key), "|%ld|%ld|%d", (long)st.st_size, (long)st.st_mtime,
-             djvu ? 1000 + PB_DJVUTEXT_VERSION : PB_PDFTEXT_VERSION);
+    snprintf(key, sizeof(key), "|%ld|%ld|%d%s", (long)st.st_size, (long)st.st_mtime,
+             djvu ? 1000 + PB_DJVUTEXT_VERSION : PB_PDFTEXT_VERSION, pbColorModeOn() ? "|colour" : "");
     const lString8 full = UnicodeToUtf8(path) + key;
     unsigned h = 2166136261u; // FNV-1a
     for (int i = 0; i < full.length(); i++)
@@ -167,8 +169,8 @@ lString8 ensureBook(const lString32 & path, const lString8 & file)
     memset(&stats, 0, sizeof(stats));
     memset(&djvuStats, 0, sizeof(djvuStats));
     std::string error;
-    const bool made = djvu ? pbDjvuToBook(file.c_str(), book.c_str(), progress, &p, &djvuStats, &error)
-                           : pbPdfToBook(file.c_str(), book.c_str(), progress, &p, &stats, &error);
+    const bool made = djvu ? pbDjvuToBook(file.c_str(), book.c_str(), progress, &p, &djvuStats, &error, pbColorModeOn())
+                           : pbPdfToBook(file.c_str(), book.c_str(), progress, &p, &stats, &error, pbColorModeOn());
     if (!made) {
         CRLog::error("%s as a book: %s: %s", djvu ? "DjVu" : "PDF", file.c_str(), error.c_str());
         return lString8::empty_str;

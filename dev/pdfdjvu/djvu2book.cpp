@@ -5,8 +5,10 @@
  *   djvu2book --kind <file.djvu>...     tells for every file whether it has a text to read
  *
  * PB_DJVUTEXT_DUMP=1 prints the items of the book to stderr.
+ * PB_COLOR=1 makes the book of a colour screen: what has colour is packed in colour.
  * Built by build_djvu2book.sh with the libraries of the PC (build_djvu.sh host, build_mupdf.sh host).
  */
+#include <stdlib.h>
 #include "pb_djvutext.h"
 #include <stdio.h>
 #include <string.h>
@@ -37,7 +39,7 @@ int main(int argc, char ** argv)
     PbDjvuTextStats s;
     std::string error;
     double t0 = now_ms();
-    if (!pbDjvuToBook(argv[1], argv[2], NULL, NULL, &s, &error)) {
+    if (!pbDjvuToBook(argv[1], argv[2], NULL, NULL, &s, &error, getenv("PB_COLOR") != NULL)) {
         fprintf(stderr, "%s: %s\n", argv[1], error.c_str());
         return 1;
     }

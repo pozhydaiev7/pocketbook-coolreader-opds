@@ -7,6 +7,7 @@
  * not read the page again.
  */
 #include "pb_pagedoc.h"
+#include "pb_color.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -176,6 +177,113 @@ void pbBlitGray(const unsigned char * src, int srcW, int srcH, int srcStride,
     }
 }
 
+void pbBlitColor(const unsigned char * src, int srcW, int srcH, int srcStride, int srcComps,
+                 float ox, float oy, float ax, float ay, float bx, float by,
+                 unsigned char * dst, int dstW, int dstH, int dstStride, int dstComps, bool whiteOutside)
+{
+    if (srcW < 1 || srcH < 1 || dstW < 1 || dstH < 1 || (srcComps != 1 && srcComps != 3)
+            || (dstComps != 1 && dstComps != 3))
+        return;
+    // the positions, the rows and the mean of a large step are those of pbBlitGray
+    const int stepX = (int)lrintf(ax * 65536.0f);
+    const int stepY = (int)lrintf(ay * 65536.0f);
+    const unsigned maxX = (unsigned)(srcW - 1), maxY = (unsigned)(srcH - 1);
+    const float stepA = sqrtf(ax * ax + ay * ay), stepB = sqrtf(bx * bx + by * by);
+    const float step = stepA > stepB ? stepA : stepB;
+    const int n = step < 2.0f ? 1 : step >= 7.0f ? 4 : (int)ceilf(step * 0.5f);
+    int offX[16], offY[16];
+    for (int j = 0; j < n; j++)
+        for (int i = 0; i < n; i++) {
+            offX[j * n + i] = (int)lrintf(((2 * i + 1) / (2.0f * n) - 0.5f) * step * 65536.0f);
+            offY[j * n + i] = (int)lrintf(((2 * j + 1) / (2.0f * n) - 0.5f) * step * 65536.0f);
+        }
+    const int recip = 65536 / (n * n);
+    const float loU = -0.5f, hiU = srcW - 0.5f, loV = -0.5f, hiV = srcH - 0.5f;
+    for (int y = 0; y < dstH; y++) {
+        unsigned char * d = dst + (size_t)y * dstStride;
+        const float u0 = ox + bx * y, v0 = oy + by * y;
+        float xa = 0, xb = (float)(dstW - 1);
+        bool any = true;
+        if (fabsf(ax) < 1e-7f) {
+            any = u0 >= loU && u0 <= hiU;
+        } else {
+            float t0 = (loU - u0) / ax, t1 = (hiU - u0) / ax;
+            if (t0 > t1) { float t = t0; t0 = t1; t1 = t; }
+            if (t0 > xa) xa = t0;
+            if (t1 < xb) xb = t1;
+        }
+        if (any && fabsf(ay) < 1e-7f) {
+            any = v0 >= loV && v0 <= hiV;
+        } else if (any) {
+            float t0 = (loV - v0) / ay, t1 = (hiV - v0) / ay;
+            if (t0 > t1) { float t = t0; t0 = t1; t1 = t; }
+            if (t0 > xa) xa = t0;
+            if (t1 < xb) xb = t1;
+        }
+        int x0 = (int)ceilf(xa), x1 = (int)floorf(xb);
+        if (!any || x1 < x0) {
+            if (whiteOutside)
+                memset(d, 255, (size_t)dstW * dstComps);
+            continue;
+        }
+        if (whiteOutside) {
+            if (x0 > 0)
+                memset(d, 255, (size_t)x0 * dstComps);
+            if (x1 + 1 < dstW)
+                memset(d + (size_t)(x1 + 1) * dstComps, 255, (size_t)(dstW - x1 - 1) * dstComps);
+        }
+        int fx = (int)lrintf((u0 + ax * x0) * 65536.0f);
+        int fy = (int)lrintf((v0 + ay * x0) * 65536.0f);
+        unsigned char * o = d + (size_t)x0 * dstComps;
+        for (int x = x0; x <= x1; x++, fx += stepX, fy += stepY, o += dstComps) {
+            int c[3] = { 0, 0, 0 };
+            if (n == 1) {
+                const int ix = fx >> 16, iy = fy >> 16;
+                if ((unsigned)ix < maxX && (unsigned)iy < maxY) {
+                    const unsigned char * p = src + (size_t)iy * srcStride + (size_t)ix * srcComps;
+                    const int wx = (fx >> 8) & 0xFF, wy = (fy >> 8) & 0xFF;
+                    for (int k = 0; k < srcComps; k++) {
+                        const int top = (p[k] << 8) + (p[k + srcComps] - p[k]) * wx;
+                        const int bottom = (p[srcStride + k] << 8) + (p[srcStride + k + srcComps] - p[srcStride + k]) * wx;
+                        c[k] = ((top << 8) + (bottom - top) * wy) >> 16;
+                    }
+                } else {
+                    // at the edge: the nearest pixel of the source
+                    const int cx = ix < 0 ? 0 : ix > (int)maxX ? (int)maxX : ix;
+                    const int cy = iy < 0 ? 0 : iy > (int)maxY ? (int)maxY : iy;
+                    const unsigned char * p = src + (size_t)cy * srcStride + (size_t)cx * srcComps;
+                    for (int k = 0; k < srcComps; k++)
+                        c[k] = p[k];
+                }
+            } else {
+                for (int k = 0; k < n * n; k++) {
+                    int ix = (fx + offX[k] + 32768) >> 16, iy = (fy + offY[k] + 32768) >> 16;
+                    if ((unsigned)ix > maxX)
+                        ix = ix < 0 ? 0 : (int)maxX;
+                    if ((unsigned)iy > maxY)
+                        iy = iy < 0 ? 0 : (int)maxY;
+                    const unsigned char * p = src + (size_t)iy * srcStride + (size_t)ix * srcComps;
+                    for (int j = 0; j < srcComps; j++)
+                        c[j] += p[j];
+                }
+                for (int j = 0; j < srcComps; j++)
+                    c[j] = (c[j] * recip) >> 16;
+            }
+            if (dstComps == 3) {
+                if (srcComps == 3) {
+                    o[0] = (unsigned char)c[0];
+                    o[1] = (unsigned char)c[1];
+                    o[2] = (unsigned char)c[2];
+                } else {
+                    o[0] = o[1] = o[2] = (unsigned char)c[0];
+                }
+            } else {
+                o[0] = (unsigned char)(srcComps == 3 ? (c[0] * 77 + c[1] * 150 + c[2] * 29) >> 8 : c[0]);
+            }
+        }
+    }
+}
+
 void pbRotateGray(const unsigned char * src, int srcW, int srcH, int srcStride, float scx, float scy,
                   unsigned char * dst, int dstW, int dstH, int dstStride, float dcx, float dcy, float angle)
 {
@@ -187,6 +295,26 @@ void pbRotateGray(const unsigned char * src, int srcW, int srcH, int srcStride, 
 
 // ------------------------------------------------------------------------------------ PDF
 static void pbMupdfQuiet(void *, const char *) { }
+
+/// A picture of three bytes a pixel (R, G, B, no alpha) with half the pixels each way: a pixel
+/// is the mean of two by two. The picture is at least two pixels wide and high.
+static fz_pixmap * pbHalfRgb(fz_context * ctx, fz_pixmap * src)
+{
+    const int w = fz_pixmap_width(ctx, src) / 2, h = fz_pixmap_height(ctx, src) / 2;
+    fz_pixmap * dst = fz_new_pixmap(ctx, fz_device_rgb(ctx), w, h, NULL, 0);
+    const unsigned char * from = fz_pixmap_samples(ctx, src);
+    unsigned char * to = fz_pixmap_samples(ctx, dst);
+    const ptrdiff_t fromStride = fz_pixmap_stride(ctx, src), toStride = fz_pixmap_stride(ctx, dst);
+    for (int y = 0; y < h; y++) {
+        const unsigned char * a = from + (ptrdiff_t)(2 * y) * fromStride;
+        const unsigned char * b = a + fromStride;
+        unsigned char * o = to + (ptrdiff_t)y * toStride;
+        for (int x = 0; x < w; x++, a += 6, b += 6, o += 3)
+            for (int k = 0; k < 3; k++)
+                o[k] = (unsigned char)((a[k] + a[3 + k] + b[k] + b[3 + k] + 2) >> 2);
+    }
+    return dst;
+}
 
 class PbPdfDoc : public PbPageDoc {
     fz_context * _ctx;
@@ -202,7 +330,17 @@ class PbPdfDoc : public PbPageDoc {
         std::vector<fz_image *> sources;    // pictures of the page ...
         std::vector<fz_image *> decoded;    // ... and their decoded gray copies (NULL: left as it is)
         std::vector<int> reduced;           // a copy holds every 2^n-th pixel of its picture
-        Slot() : page(-1), used(0), list(NULL) { }
+        // A colour screen: -1 not looked at; 0 the page has no colour; 2 it has (a fill, a
+        // stroke, a text or a shading that is not gray); 1 it may have: none of those, but
+        // pictures in a colour space, which decide themselves (tint). A copy of a picture of a
+        // page with 1 or 2 is kept in colour when the picture has any.
+        int colour;
+        // By the picture, as sources: 0 not in a colour space; 1 colour found in it; 2 in a
+        // colour space, looked through, no colour (a gray scan saved as a colour JPEG); -1 in a
+        // colour space, not looked through (a small picture, one with a mask).
+        std::vector<signed char> tint;
+        bool walked;                        // the commands of the page were drawn once: tint is whole
+        Slot() : page(-1), used(0), list(NULL), colour(-1), walked(false) { }
     };
     // two pages: the one on the screen and the one prepared ahead, so that going back to the
     // first one, or another frame of it, reads and decodes nothing
@@ -220,8 +358,58 @@ class PbPdfDoc : public PbPageDoc {
         slot.decoded.clear();
         slot.sources.clear();
         slot.reduced.clear();
+        slot.tint.clear();
+        slot.walked = false;
         slot.list = NULL;
         slot.page = -1;
+        slot.colour = -1;
+    }
+    /// The device in front of the colour test of the library (colourOfList): it keeps the
+    /// pictures to itself and notes whether one of them is in a colour space.
+    struct ProbeDevice {
+        fz_device super;
+        bool pictures;
+    };
+    static void probeFillImage(fz_context * ctx, fz_device * dev, fz_image * image, fz_matrix, float, fz_color_params) {
+        if (image->colorspace != NULL && !fz_colorspace_is_gray(ctx, image->colorspace))
+            ((ProbeDevice *)dev)->pictures = true;
+    }
+    /// Colour in the commands of a page: 2 for a fill, a stroke, a text or a shading of a colour
+    /// that is not gray; 1 when there is none of those but a picture in a colour space (its
+    /// pixels are not read here: decodedOf looks at them when it decodes the picture); 0 for none.
+    /// The library has a device for this question, but it takes a picture in a colour space for
+    /// colour and looks no further: what is drawn after such a picture (a coloured heading, the
+    /// marks made over a scan) would not be seen. So the pictures do not reach it.
+    int colourOfList(fz_display_list * list) {
+        int found = 0;
+        bool pictures = false;
+        fz_device * test = NULL;
+        fz_device * dev = NULL;
+        fz_var(found);
+        fz_var(pictures);
+        fz_var(test);
+        fz_var(dev);
+        fz_try(_ctx) {
+            // (a shading is looked through by its colours: the page is not stopped at it)
+            test = fz_new_test_device(_ctx, &found, 0.02f, FZ_TEST_OPT_SHADINGS, NULL);
+            // (the device in front keeps a reference of its own to the one behind it)
+            ProbeDevice * probe = (ProbeDevice *)fz_new_passthrough_device_of_size(_ctx, test, sizeof(ProbeDevice));
+            dev = &probe->super;
+            probe->pictures = false;
+            probe->super.fill_image = probeFillImage;
+            fz_run_display_list(_ctx, list, dev, fz_identity, fz_infinite_rect, NULL);
+            fz_close_device(_ctx, dev);
+            pictures = probe->pictures;
+        }
+        fz_always(_ctx) {
+            fz_drop_device(_ctx, dev);
+            fz_drop_device(_ctx, test);
+        }
+        fz_catch(_ctx) {
+            // (the test stops the page as soon as it is sure of colour; the library takes that
+            // stop for the end of the page, so what comes here is a page that cannot be read)
+        }
+        return found != 0 ? 2 : pictures ? 1 : 0;
     }
     /// The commands of the page, kept; _cur is its slot.
     bool loadList(int page) {
@@ -258,6 +446,8 @@ class PbPdfDoc : public PbPageDoc {
         slot.list = list;
         slot.page = page;
         slot.used = _turn;
+        // known before the first picture of the page is decoded: its copy is kept gray or in colour
+        slot.colour = _colorMode ? colourOfList(list) : -1;
         _cur = &slot;
         _sizes[page].width = box.x1 - box.x0;
         _sizes[page].height = box.y1 - box.y0;
@@ -290,6 +480,7 @@ class PbPdfDoc : public PbPageDoc {
         bool upright;                       // ... with no turn but quarter turns
         unsigned char * dst;
         int width, height, stride;
+        int comps;                          // bytes a pixel of the buffer: 1 gray, 3 colour
         enum { MAX_CLIPS = 24 };
         int depth;                          // clips, masks, groups and patterns open
         int notRect;                        // of them, those that are not a rectangle
@@ -366,29 +557,51 @@ class PbPdfDoc : public PbPageDoc {
         popClip((ImageDevice *)dev);
         fz_end_tile(ctx, dev->passthrough);
     }
-    enum { PB_KEPT_SIDE = 3400, PB_KEPT_MIN_PIXELS = 1500000 };
+    // (a copy in colour is three bytes a pixel: it is kept with fewer pixels, 24 MB at most)
+    enum { PB_KEPT_SIDE = 3400, PB_KEPT_MIN_PIXELS = 1500000, PB_KEPT_RGB_PIXELS = 8000000 };
     /// wanted: the width in pixels the picture is needed at.
     fz_image * decodedOf(fz_image * image, float wanted) {
         Slot & slot = *_cur;
+        // a colour screen and a page with colour: the copy of a coloured picture keeps its colours
+        const bool inColour = _colorMode && slot.colour > 0 && image->colorspace != NULL
+                && !fz_colorspace_is_gray(_ctx, image->colorspace);
         int reduce = 0;
         while (reduce < 3 && (float)(image->w >> (reduce + 1)) >= wanted)
             reduce++;
         while (reduce < 3 && ((image->w > image->h ? image->w : image->h) >> reduce) > PB_KEPT_SIDE)
             reduce++;
+        // The reduction of a copy that is kept in colour (PB_KEPT_RGB_PIXELS). Whether a picture
+        // has colour is known once it is decoded: it is decoded with the pixels a gray copy has,
+        // so a gray scan saved as a colour JPEG gets the copy it has on a gray screen, and a
+        // copy that stays in colour is brought down after that (pbHalfRgb).
+        int colourReduce = reduce;
+        while (inColour && colourReduce < 3
+               && (long)(image->w >> colourReduce) * (image->h >> colourReduce) > PB_KEPT_RGB_PIXELS)
+            colourReduce++;
         size_t at = slot.sources.size();
+        bool hasColour = false;     // known from the copy kept so far
         for (size_t i = 0; i < slot.sources.size(); i++)
             if (slot.sources[i] == image) {
-                if (slot.decoded[i] == NULL || slot.reduced[i] <= reduce)
+                hasColour = slot.tint[i] == 1;
+                if (slot.decoded[i] == NULL || slot.reduced[i] <= (hasColour ? colourReduce : reduce))
                     return slot.decoded[i];
                 at = i;     // kept with fewer pixels than this frame needs
                 break;
             }
+        // (a picture known to have colour is decoded at once with the pixels its copy will have)
+        if (hasColour)
+            reduce = colourReduce;
         fz_image * result = NULL;
         fz_pixmap * pix = NULL;
         fz_pixmap * gray = NULL;
+        fz_pixmap * rgb = NULL;
+        // for Slot::tint
+        int tint = image->colorspace == NULL || fz_colorspace_is_gray(_ctx, image->colorspace) ? 0 : -1;
         fz_var(result);
         fz_var(pix);
         fz_var(gray);
+        fz_var(rgb);
+        fz_var(tint);
         if (!image->imagemask && image->mask == NULL && image->colorspace != NULL
                 && (long)image->w * image->h >= PB_KEPT_MIN_PIXELS) {
             fz_try(_ctx) {
@@ -399,28 +612,61 @@ class PbPdfDoc : public PbPageDoc {
                 } else {
                     pix = fz_get_unscaled_pixmap_from_image(_ctx, image);
                 }
-                if (fz_pixmap_colorspace(_ctx, pix) == fz_device_gray(_ctx))
-                    gray = fz_keep_pixmap(_ctx, pix);
-                else
-                    gray = fz_convert_pixmap(_ctx, pix, fz_device_gray(_ctx), NULL, NULL, fz_default_color_params, 1);
-                result = fz_new_image_from_pixmap(_ctx, gray, NULL);
+                if (inColour) {
+                    if (fz_pixmap_colorspace(_ctx, pix) == fz_device_rgb(_ctx))
+                        rgb = fz_keep_pixmap(_ctx, pix);
+                    else
+                        rgb = fz_convert_pixmap(_ctx, pix, fz_device_rgb(_ctx), NULL, NULL, fz_default_color_params, 1);
+                    // a picture kept in a colour space with no colour in it (a gray scan saved as
+                    // a colour JPEG) is kept gray as on a gray screen: a third of the memory
+                    if (fz_pixmap_components(_ctx, rgb) != 3
+                            || !pbColorFoundRgb(fz_pixmap_samples(_ctx, rgb), fz_pixmap_stride(_ctx, rgb),
+                                                fz_pixmap_width(_ctx, rgb), fz_pixmap_height(_ctx, rgb))) {
+                        fz_drop_pixmap(_ctx, rgb);
+                        rgb = NULL;
+                    }
+                    tint = rgb != NULL ? 1 : 2;
+                    // it stays in colour: with no more pixels than such a copy may have
+                    while (rgb != NULL && fz_pixmap_width(_ctx, rgb) >= 2 && fz_pixmap_height(_ctx, rgb) >= 2
+                           && (long)fz_pixmap_width(_ctx, rgb) * fz_pixmap_height(_ctx, rgb) > PB_KEPT_RGB_PIXELS) {
+                        fz_pixmap * half = pbHalfRgb(_ctx, rgb);
+                        fz_drop_pixmap(_ctx, rgb);
+                        rgb = half;
+                    }
+                }
+                if (rgb != NULL) {
+                    result = fz_new_image_from_pixmap(_ctx, rgb, NULL);
+                } else {
+                    if (fz_pixmap_colorspace(_ctx, pix) == fz_device_gray(_ctx))
+                        gray = fz_keep_pixmap(_ctx, pix);
+                    else
+                        gray = fz_convert_pixmap(_ctx, pix, fz_device_gray(_ctx), NULL, NULL, fz_default_color_params, 1);
+                    result = fz_new_image_from_pixmap(_ctx, gray, NULL);
+                }
             }
             fz_always(_ctx) {
                 fz_drop_pixmap(_ctx, pix);
                 fz_drop_pixmap(_ctx, gray);
+                fz_drop_pixmap(_ctx, rgb);
             }
             fz_catch(_ctx) {
                 result = NULL;
             }
         }
+        // (a copy in colour counts as reduced by what such a copy is allowed: the next frame of
+        // the same size compares with that and does not decode the picture again)
+        if (tint == 1)
+            reduce = colourReduce;
         if (at == slot.sources.size()) {
             slot.sources.push_back(fz_keep_image(_ctx, image));
             slot.decoded.push_back(result);
             slot.reduced.push_back(reduce);
+            slot.tint.push_back((signed char)tint);
         } else {
             fz_drop_image(_ctx, slot.decoded[at]);
             slot.decoded[at] = result;
             slot.reduced[at] = reduce;
+            slot.tint[at] = (signed char)tint;
         }
         return result;
     }
@@ -454,16 +700,25 @@ class PbPdfDoc : public PbPageDoc {
         fz_try(ctx) {
             gray = fz_get_pixmap_from_image(ctx, decoded, NULL, NULL, NULL, NULL);
             const int w = fz_pixmap_width(ctx, gray), h = fz_pixmap_height(ctx, gray);
-            if (fz_pixmap_components(ctx, gray) == 1 && w > 0 && h > 0 && w <= 32000 && h <= 32000) {
+            // (a copy is gray, or R, G, B when decodedOf kept it in colour; the name is the older one)
+            const int comps = fz_pixmap_components(ctx, gray);
+            if ((comps == 1 || (comps == 3 && fz_pixmap_colorspace(ctx, gray) == fz_device_rgb(ctx)))
+                    && w > 0 && h > 0 && w <= 32000 && h <= 32000) {
                 // pixel of the copy -> unit square -> page -> buffer, and back
                 fz_matrix m = fz_concat(fz_concat(fz_scale(1.0f / w, 1.0f / h), ctm), self->toBuffer);
                 const float det = m.a * m.d - m.b * m.c;
                 if (fabsf(det) > 1e-9f) {
                     const fz_matrix inv = fz_invert_matrix(m);
                     // the middle of a pixel of the buffer, to the pixels of the copy counted from the middle of its first one
-                    pbBlitGray(fz_pixmap_samples(ctx, gray), w, h, fz_pixmap_stride(ctx, gray),
-                               0.5f * inv.a + 0.5f * inv.c + inv.e - 0.5f, 0.5f * inv.b + 0.5f * inv.d + inv.f - 0.5f,
-                               inv.a, inv.b, inv.c, inv.d, self->dst, self->width, self->height, self->stride, false);
+                    if (comps == 1 && self->comps == 1)
+                        pbBlitGray(fz_pixmap_samples(ctx, gray), w, h, fz_pixmap_stride(ctx, gray),
+                                   0.5f * inv.a + 0.5f * inv.c + inv.e - 0.5f, 0.5f * inv.b + 0.5f * inv.d + inv.f - 0.5f,
+                                   inv.a, inv.b, inv.c, inv.d, self->dst, self->width, self->height, self->stride, false);
+                    else
+                        pbBlitColor(fz_pixmap_samples(ctx, gray), w, h, fz_pixmap_stride(ctx, gray), comps,
+                                    0.5f * inv.a + 0.5f * inv.c + inv.e - 0.5f, 0.5f * inv.b + 0.5f * inv.d + inv.f - 0.5f,
+                                    inv.a, inv.b, inv.c, inv.d, self->dst, self->width, self->height, self->stride,
+                                    self->comps, false);
                     drawn = true;
                 }
             }
@@ -570,9 +825,41 @@ public:
         return size.width > 0 && size.height > 0;
     }
     virtual bool render(int page, const PbPageView & view, unsigned char * dst, int width, int height, int stride) {
+        return renderComps(page, view, dst, width, height, stride, 1);
+    }
+    virtual bool renderColor(int page, const PbPageView & view, unsigned char * dst, int width, int height, int stride) {
+        return renderComps(page, view, dst, width, height, stride, 3);
+    }
+    virtual bool pageHasColor(int page) {
+        if (!_colorMode || !loadList(page))
+            return false;
+        Slot & slot = *_cur;
+        if (slot.colour < 0)
+            slot.colour = colourOfList(slot.list);
+        if (slot.colour != 1)
+            return slot.colour > 1;
+        // No colour but, it may be, in pictures kept in a colour space. Before the page is drawn
+        // the first time it is taken for a coloured one. After that it is gray when each of
+        // those pictures was looked through and none has colour: a book of gray scans saved as
+        // colour JPEGs is then drawn the gray way, as on a gray screen. (A frame is drawn before
+        // this is asked whenever the window looks for the content of the page first.)
+        if (!slot.walked)
+            return true;
+        bool scans = false;
+        for (size_t i = 0; i < slot.tint.size(); i++) {
+            if (slot.tint[i] == 1 || slot.tint[i] < 0)
+                return true;
+            if (slot.tint[i] == 2)
+                scans = true;
+        }
+        return !scans;
+    }
+    /// comps: the bytes a pixel of the buffer, 1 gray or 3 R, G, B
+    bool renderComps(int page, const PbPageView & view, unsigned char * dst, int width, int height, int stride,
+                     int comps) {
         if (!loadList(page)) {
             for (int y = 0; y < height; y++)
-                memset(dst + (size_t)y * stride, 255, width);
+                memset(dst + (size_t)y * stride, 255, (size_t)width * comps);
             return false;
         }
         // page point (cx, cy) -> zoom -> turn -> the middle of the buffer
@@ -582,18 +869,23 @@ public:
             m = fz_concat(m, fz_rotate(view.angle));
         m = fz_concat(m, fz_translate(width * 0.5f, height * 0.5f));
         fz_pixmap * pix = NULL;
+        fz_device * draw = NULL;
         fz_device * dev = NULL;
         bool ok = true;
         fz_var(pix);
+        fz_var(draw);
         fz_var(dev);
         fz_try(_ctx) {
             // the pixmap is the buffer of the caller: the page is drawn where it will be shown from
-            pix = fz_new_pixmap_with_data(_ctx, fz_device_gray(_ctx), width, height, NULL, 0, stride, dst);
+            pix = fz_new_pixmap_with_data(_ctx, comps == 3 ? fz_device_rgb(_ctx) : fz_device_gray(_ctx),
+                                          width, height, NULL, 0, stride, dst);
             fz_clear_pixmap_with_value(_ctx, pix, 255);
-            // dropping the device of the pictures drops the draw device it passes to
+            // The device of the pictures keeps a reference of its own to the draw device it passes
+            // to: the one got here is dropped beside it. (It was not, and every frame left its draw
+            // device behind: 17 kB a frame on the PC, found on 2026-11-22.)
             // (the macro of the library for this names a variable "ctx"; the function is called itself)
-            ImageDevice * images = (ImageDevice *)fz_new_passthrough_device_of_size(
-                _ctx, fz_new_draw_device(_ctx, m, pix), sizeof(ImageDevice));
+            draw = fz_new_draw_device(_ctx, m, pix);
+            ImageDevice * images = (ImageDevice *)fz_new_passthrough_device_of_size(_ctx, draw, sizeof(ImageDevice));
             images->owner = this;
             images->boost = _detailZoom > view.zoom ? _detailZoom / view.zoom : 1.0f;
             images->toBuffer = m;
@@ -602,6 +894,7 @@ public:
             images->width = width;
             images->height = height;
             images->stride = stride;
+            images->comps = comps;
             images->depth = 0;
             images->notRect = 0;
             images->super.fill_image = fillImage;
@@ -619,9 +912,12 @@ public:
             dev = &images->super;
             fz_run_display_list(_ctx, _cur->list, dev, fz_identity, fz_infinite_rect, NULL);
             fz_close_device(_ctx, dev);
+            // every picture of the page went through decodedOf
+            _cur->walked = true;
         }
         fz_always(_ctx) {
             fz_drop_device(_ctx, dev);
+            fz_drop_device(_ctx, draw);
             fz_drop_pixmap(_ctx, pix);
         }
         fz_catch(_ctx) {
@@ -757,8 +1053,10 @@ class PbDjvuDoc : public PbPageDoc {
     ddjvu_context_t * _ctx;
     ddjvu_document_t * _doc;
     ddjvu_format_t * _format;
+    ddjvu_format_t * _formatRgb;        // a colour screen: three bytes a pixel, R, G, B
     int _count;
     std::vector<PbPageSize> _sizes;     // width < 0: not asked yet
+    std::vector<signed char> _colour;   // pageHasColor(): -1 not looked at, 0 no colour, 1 colour
     int _pageNo;
     ddjvu_page_t * _page;               // the decoded page, kept until another page is asked for
     // The page that will be asked for next (hintNext): its decoding runs in a thread of the
@@ -774,6 +1072,7 @@ class PbDjvuDoc : public PbPageDoc {
     // A page with more pixels than PB_PIC_PIXELS at the reduction a frame needs (a frame zoomed
     // in on a page of 600 dpi) is kept as a part: the frame with a margin around it.
     int _picPage, _picRed, _picQuarters, _picW, _picH;
+    int _picComps;                      // bytes a pixel of the picture: 1 gray, 3 R, G, B
     int _picX, _picY;                   // the corner of the part, in pixels of the reduced page
     enum { PB_PIC_PIXELS = 13000000 };
     // The zoom of the last frame drawn for the reader. The picture made for the content box of
@@ -822,9 +1121,12 @@ class PbDjvuDoc : public PbPageDoc {
     /// The picture of the decoded page, turned by quarters (clockwise), with at least `zoom`
     /// pixels for a unit of the page when the page has them. x0..y1: the part of the turned page
     /// the frame needs, in units of the page.
-    void ensurePicture(const PbPageSize & size, float zoom, int quarters, float x0, float y0, float x1, float y1) {
+    void ensurePicture(const PbPageSize & size, float zoom, int quarters, float x0, float y0, float x1, float y1,
+                       int comps) {
         const int pw = (int)((quarters & 1) ? size.height : size.width);
         const int ph = (int)((quarters & 1) ? size.width : size.height);
+        // (a picture in colour is three bytes a pixel: it is kept with half the pixels, 19 MB at most)
+        const long maxPixels = comps == 3 ? PB_PIC_PIXELS / 2 : PB_PIC_PIXELS;
         // the largest whole reduction that still gives the pixels asked for; a picture enlarged
         // by up to an eighth is taken rather than one with four times the pixels
         int red = zoom > 0 ? (int)floorf(1.125f / zoom + 0.001f) : 12;
@@ -838,7 +1140,7 @@ class PbDjvuDoc : public PbPageDoc {
             fw = (pw + red - 1) / red;
             fh = (ph + red - 1) / red;
             rx = 0; ry = 0; rw = fw; rh = fh;
-            if ((long)fw * fh <= PB_PIC_PIXELS || red >= 12)
+            if ((long)fw * fh <= maxPixels || red >= 12)
                 break;
             // too many pixels to keep the page whole: the part the frame needs ...
             int nx0 = (int)floorf(x0 / red) - 2, ny0 = (int)floorf(y0 / red) - 2;
@@ -855,17 +1157,17 @@ class PbDjvuDoc : public PbPageDoc {
             ry = ny0 - my > 0 ? ny0 - my : 0;
             rw = (nx1 + mx < fw ? nx1 + mx : fw) - rx;
             rh = (ny1 + my < fh ? ny1 + my : fh) - ry;
-            if ((long)rw * rh <= PB_PIC_PIXELS)
+            if ((long)rw * rh <= maxPixels)
                 break;
             rx = nx0; ry = ny0; rw = nx1 - nx0; rh = ny1 - ny0;
-            if ((long)rw * rh <= PB_PIC_PIXELS)
+            if ((long)rw * rh <= maxPixels)
                 break;
             // a frame that large is far from the pixels of the page: a coarser picture does
         }
         if (rw < 1 || rh < 1) {
             rx = 0; ry = 0; rw = fw > 0 ? fw : 1; rh = fh > 0 ? fh : 1;
         }
-        if (_picPage == _pageNo && _picQuarters == quarters && _picRed <= red) {
+        if (_picPage == _pageNo && _picQuarters == quarters && _picRed <= red && _picComps == comps) {
             // kept with the pixels a new picture would have: does it hold the part the frame needs?
             // (in units of the page)
             const float kx0 = (float)_picX * _picRed, ky0 = (float)_picY * _picRed;
@@ -881,7 +1183,8 @@ class PbDjvuDoc : public PbPageDoc {
         _picY = ry;
         _picW = rw;
         _picH = rh;
-        _pic.assign((size_t)rw * rh, 255);
+        _picComps = comps;
+        _pic.assign((size_t)rw * rh * comps, 255);
         // DjVu counts quarter turns counter-clockwise
         const int initial = (int)ddjvu_page_get_initial_rotation(_page);
         ddjvu_page_set_rotation(_page, (ddjvu_page_rotation_t)((initial + 4 - quarters) & 3));
@@ -894,7 +1197,30 @@ class PbDjvuDoc : public PbPageDoc {
         part.y = ry;
         part.w = (unsigned)rw;
         part.h = (unsigned)rh;
-        ddjvu_page_render(_page, DDJVU_RENDER_COLOR, &whole, &part, _format, rw, (char *)&_pic[0]);
+        ddjvu_page_render(_page, DDJVU_RENDER_COLOR, &whole, &part, comps == 3 ? _formatRgb : _format,
+                          (unsigned long)rw * comps, (char *)&_pic[0]);
+    }
+    /// Colour on the decoded page: a page of two colours has none; another kind of page is drawn
+    /// small, a twelfth of its size (the fast way of the decoder), and looked through.
+    bool colourOfPage(const PbPageSize & size) {
+        if (ddjvu_page_get_type(_page) == DDJVU_PAGETYPE_BITONAL)
+            return false;
+        const int initial = (int)ddjvu_page_get_initial_rotation(_page);
+        ddjvu_page_set_rotation(_page, (ddjvu_page_rotation_t)initial);
+        const int fw = ((int)size.width + 11) / 12, fh = ((int)size.height + 11) / 12;
+        if (fw < 8 || fh < 8)
+            return false;
+        std::vector<unsigned char> small((size_t)fw * fh * 3, 255);
+        ddjvu_rect_t whole;
+        whole.x = 0;
+        whole.y = 0;
+        whole.w = (unsigned)fw;
+        whole.h = (unsigned)fh;
+        if (!ddjvu_page_render(_page, DDJVU_RENDER_COLOR, &whole, &whole, _formatRgb, (unsigned long)fw * 3,
+                               (char *)&small[0]))
+            return false;
+        // (a pixel of the small picture is 144 of the page: fewer of them make a coloured page)
+        return pbColorFoundRgb(&small[0], fw * 3, fw, fh, PB_COLOR_SPREAD, 16);
     }
     void walk(miniexp_t list, int level, std::vector<PbPageTocEntry> & entries) {
         for (; miniexp_consp(list); list = miniexp_cdr(list)) {
@@ -924,8 +1250,9 @@ class PbDjvuDoc : public PbPageDoc {
     }
 
 public:
-    PbDjvuDoc() : _ctx(NULL), _doc(NULL), _format(NULL), _count(0), _pageNo(-1), _page(NULL), _deckNo(-1), _deck(NULL),
-                  _picPage(-1), _picRed(0), _picQuarters(0), _picW(0), _picH(0), _picX(0), _picY(0), _lastZoom(0) { }
+    PbDjvuDoc() : _ctx(NULL), _doc(NULL), _format(NULL), _formatRgb(NULL), _count(0), _pageNo(-1), _page(NULL),
+                  _deckNo(-1), _deck(NULL), _picPage(-1), _picRed(0), _picQuarters(0), _picW(0), _picH(0),
+                  _picComps(1), _picX(0), _picY(0), _lastZoom(0) { }
     virtual ~PbDjvuDoc() {
         if (_deck)
             ddjvu_page_release(_deck);
@@ -933,6 +1260,8 @@ public:
             ddjvu_page_release(_page);
         if (_format)
             ddjvu_format_release(_format);
+        if (_formatRgb)
+            ddjvu_format_release(_formatRgb);
         if (_doc)
             ddjvu_document_release(_doc);
         if (_ctx)
@@ -957,9 +1286,13 @@ public:
         _format = ddjvu_format_create(DDJVU_FORMAT_GREY8, 0, NULL);
         ddjvu_format_set_row_order(_format, 1);
         ddjvu_format_set_y_direction(_format, 1);
+        _formatRgb = ddjvu_format_create(DDJVU_FORMAT_RGB24, 0, NULL);
+        ddjvu_format_set_row_order(_formatRgb, 1);
+        ddjvu_format_set_y_direction(_formatRgb, 1);
         PbPageSize unknown;
         unknown.width = -1;
         _sizes.assign(_count, unknown);
+        _colour.assign(_count, -1);
         return _count > 0;
     }
     virtual PbPageDocKind kind() const { return PB_PAGEDOC_DJVU; }
@@ -984,10 +1317,29 @@ public:
         return size.width > 0 && size.height > 0;
     }
     virtual bool render(int page, const PbPageView & view, unsigned char * dst, int width, int height, int stride) {
+        return renderComps(page, view, dst, width, height, stride, 1);
+    }
+    virtual bool renderColor(int page, const PbPageView & view, unsigned char * dst, int width, int height, int stride) {
+        return renderComps(page, view, dst, width, height, stride, 3);
+    }
+    virtual bool pageHasColor(int page) {
+        PbPageSize size;
+        if (!_colorMode || page < 0 || page >= _count)
+            return false;
+        if (_colour[page] < 0) {
+            if (!pageSize(page, size) || !loadPage(page))
+                return false;
+            _colour[page] = colourOfPage(size) ? 1 : 0;
+        }
+        return _colour[page] > 0;
+    }
+    /// comps: the bytes a pixel of the buffer, 1 gray or 3 R, G, B
+    bool renderComps(int page, const PbPageView & view, unsigned char * dst, int width, int height, int stride,
+                     int comps) {
         PbPageSize size;
         if (!pageSize(page, size) || !loadPage(page)) {
             for (int y = 0; y < height; y++)
-                memset(dst + (size_t)y * stride, 255, width);
+                memset(dst + (size_t)y * stride, 255, (size_t)width * comps);
             return false;
         }
         // a turn is quarter turns, which the decoder makes itself, and the rest, a small angle
@@ -996,7 +1348,7 @@ public:
         quarters = ((quarters % 4) + 4) % 4;
         if (view.zoom <= 0) {
             for (int y = 0; y < height; y++)
-                memset(dst + (size_t)y * stride, 255, width);
+                memset(dst + (size_t)y * stride, 255, (size_t)width * comps);
             return true;
         }
         // the middle of the frame on the page turned by quarters
@@ -1022,14 +1374,23 @@ public:
         } else {
             _lastZoom = view.zoom;
         }
-        ensurePicture(size, pixels, quarters, x - hw, y - hh, x + hw, y + hh);
+        // A page with colour on a colour screen has its picture in colour for a gray frame too
+        // (the small picture of the content box, the steps of setting a frame): the frames in
+        // colour come next and take it from the same picture.
+        const int picComps = (comps == 3 || pageHasColor(page)) ? 3 : 1;
+        ensurePicture(size, pixels, quarters, x - hw, y - hh, x + hw, y + hh, picComps);
         // a pixel of the buffer -> the page (back by the small angle, by the zoom) -> the picture
         const float k = 1.0f / (view.zoom * _picRed);
         const float c = ca * k, s = sa * k;
         const float dx = 0.5f - width * 0.5f, dy = 0.5f - height * 0.5f;
-        pbBlitGray(&_pic[0], _picW, _picH, _picW,
-                   x / _picRed - 0.5f - _picX + dx * c + dy * s, y / _picRed - 0.5f - _picY - dx * s + dy * c,
-                   c, -s, s, c, dst, width, height, stride, true);
+        if (picComps == 1 && comps == 1)
+            pbBlitGray(&_pic[0], _picW, _picH, _picW,
+                       x / _picRed - 0.5f - _picX + dx * c + dy * s, y / _picRed - 0.5f - _picY - dx * s + dy * c,
+                       c, -s, s, c, dst, width, height, stride, true);
+        else
+            pbBlitColor(&_pic[0], _picW, _picH, _picW * picComps, picComps,
+                        x / _picRed - 0.5f - _picX + dx * c + dy * s, y / _picRed - 0.5f - _picY - dx * s + dy * c,
+                        c, -s, s, c, dst, width, height, stride, comps, true);
         return true;
     }
     virtual void hintNext(int page) {
@@ -1328,12 +1689,9 @@ bool PbPageDoc::stripOf(int page, int scale, float angle, const PbPageOwnFrame &
     return true;
 }
 
-bool PbPageDoc::renderStrip(int page, const PbPageStrip & strip, int from, int to, unsigned char * dst, int width,
-                            int stride)
+// the frame whose middle is the middle of the rows from..to of a strip; the rows of two parts lie on one grid
+static PbPageView pbViewOfStripRows(const PbPageStrip & strip, int from, int to)
 {
-    if (to <= from)
-        return true;
-    // the frame whose middle is the middle of these rows; the rows of two parts lie on one grid
     const float a = strip.angle * PB_PI / 180.0f;
     const float c = cosf(a), s = sinf(a);
     const float qy = strip.qy0 + (from + to) * 0.5f / strip.zoom;
@@ -1342,7 +1700,23 @@ bool PbPageDoc::renderStrip(int page, const PbPageStrip & strip, int from, int t
     view.cy = -strip.qcx * s + qy * c;
     view.zoom = strip.zoom;
     view.angle = strip.angle;
-    return render(page, view, dst, width, to - from, stride);
+    return view;
+}
+
+bool PbPageDoc::renderStrip(int page, const PbPageStrip & strip, int from, int to, unsigned char * dst, int width,
+                            int stride)
+{
+    if (to <= from)
+        return true;
+    return render(page, pbViewOfStripRows(strip, from, to), dst, width, to - from, stride);
+}
+
+bool PbPageDoc::renderStripColor(int page, const PbPageStrip & strip, int from, int to, unsigned char * dst, int width,
+                                 int stride)
+{
+    if (to <= from)
+        return true;
+    return renderColor(page, pbViewOfStripRows(strip, from, to), dst, width, to - from, stride);
 }
 
 void PbPageDoc::framesOf(int page, int scale, int leafing, float angle, const PbPageOwnFrame & own,
