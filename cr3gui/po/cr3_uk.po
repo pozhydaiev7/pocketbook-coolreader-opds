@@ -2551,6 +2551,10 @@ msgstr "Чуєш їх, доцю, га? Кумедна ж ти, прощайся 
 msgid "Prepare next page"
 msgstr "Готувати наступну сторінку"
 
+#: ../src/settings.cpp
+msgid "Color on a color screen (needs restart)"
+msgstr "Колір на кольоровому екрані (треба перезапуск)"
+
 #: ../src/pb_fontpick.cpp
 msgid "size"
 msgstr "розмір"

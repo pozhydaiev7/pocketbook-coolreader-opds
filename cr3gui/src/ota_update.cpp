@@ -315,11 +315,19 @@ PbOta & PbOta::instance()
 
 bool PbOta::supported()
 {
+#if PB_OTA_ENABLED
     return isNetworkSupported();
+#else
+    return false;
+#endif
 }
 
 void PbOta::setDefaults(CRPropRef p)
 {
+#if !PB_OTA_ENABLED
+    // the settings of the update are left as they are: a later version with the update sets them
+    return;
+#endif
     p->setIntDef(PROP_POCKETBOOK_OTA_AUTO, 1);
     // a test build gets test versions, a release gets releases
     p->setIntDef(PROP_POCKETBOOK_OTA_TEST, installedVersion().test() ? 1 : 0);
@@ -365,6 +373,9 @@ void PbOta::started()
 bool PbOta::fetch(bool connect, lString32 & error)
 {
     error.clear();
+#if !PB_OTA_ENABLED
+    return false;
+#endif
     std::string url = utf8(props()->getStringDef(PROP_POCKETBOOK_OTA_URL, ""));
     if (url.empty())
         url = OTA_RELEASES_URL;
@@ -426,6 +437,8 @@ std::vector<ota::Release> PbOta::offered()
 
 void PbOta::open(CRGUIWindowManager * wm, bool fromSettings)
 {
+    if (!supported())
+        return;
     _fromSettings = fromSettings;
     _error.clear();
     showMenu(wm);
@@ -716,7 +729,7 @@ void PbOta::check(CRGUIWindowManager * wm)
 
 void PbOta::autoCheck()
 {
-    if (!main_win || !autoCheckOn())
+    if (!supported() || !main_win || !autoCheckOn())
         return;
     lString32 error;
     if (!fetch(false, error)) {
@@ -802,6 +815,9 @@ void PbOta::installAnswered(int button)
 
 void PbOta::download()
 {
+#if !PB_OTA_ENABLED
+    return;
+#endif
     if (GetBatteryPower() < 20 && IsCharging() <= 0) {
         message(ICON_WARNING, tr("The battery is low. Charge the device to 20% and try again."), 5000);
         return;
@@ -881,6 +897,8 @@ void PbOta::download()
 bool PbOta::onCommand(CRGUIWindowManager * wm, int command, int params)
 {
     (void)params;
+    if (!supported())
+        return true;
     CRLog::info("OTA: command %d", command);
     switch (command) {
     case PB_OTA_CMD_MENU:

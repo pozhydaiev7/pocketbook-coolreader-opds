@@ -168,8 +168,11 @@ private:
         unsigned stamp;     // of the settings it was drawn with
         bool ready;
         float angle;        // the turn it was drawn with, for the log
+        // Bytes a pixel: 1, gray in the depth of the canvas; 3, R, G, B: a page with colour on a
+        // colour screen (pb_color.h), where the canvas is 32 bits.
+        int comps;
         std::vector<unsigned char> pixels;
-        Shot() : page(-1), frame(-1), stamp(0), ready(false), angle(0) { }
+        Shot() : page(-1), frame(-1), stamp(0), ready(false), angle(0), comps(1) { }
     };
     /// The own frame of the reader for the odd or for the even pages.
     typedef PbPageOwnFrame OwnFrame;

@@ -2575,6 +2575,10 @@ msgstr "Съешь же ещё этих мягких французских бу
 msgid "Prepare next page"
 msgstr "Готовить следующую страницу"
 
+#: ../src/settings.cpp
+msgid "Color on a color screen (needs restart)"
+msgstr "Цвет на цветном экране (нужен перезапуск)"
+
 #: ../src/pb_fontpick.cpp
 msgid "size"
 msgstr "размер"

@@ -148,7 +148,9 @@ static const action_def_t availableActions[] = {
     { CR3_ACTION_PB_SYSTEM_PANEL, PB_CMD_SYSTEM_PANEL, 0 },
     #endif
     { CR3_ACTION_PB_LOCK_DEVICE, PB_CMD_LOCK_DEVICE, 0 },
+    #if PB_OTA_ENABLED
     { CR3_ACTION_PB_OTA_UPDATE, PB_CMD_OTA_UPDATE, 0 },
+    #endif
     { CR3_ACTION_PB_KOSYNC_PUSH, PB_CMD_KOSYNC_PUSH, 0 },
     { CR3_ACTION_PB_KOSYNC_PULL, PB_CMD_KOSYNC_PULL, 0 },
     // { CR3_ACTION_PB_OTA_UPDATE_DEV, PB_CMD_OTA_UPDATE_DEV, 0 },
@@ -2066,6 +2068,12 @@ CRSettingsMenu::CRSettingsMenu( CRGUIWindowManager * wm, CRPropRef newProps, int
     createSettingsMenuItem(displaySettingsMenu, mm_grayBufferMode, _("Gray buffer depth (needs restart)"),
                            "cr3_option_display_buffer_depth", valueFont, PROP_POCKETBOOK_GRAYBUFFER_BPP,
                            gray_buffer_bpp);
+    // A colour screen (pb_color.h): the row is there only on a reader that has one. With the
+    // colour on, the buffers are 32 bits of colour and the depth above is not used.
+    if (pbColorScreenFound())
+        createSettingsMenuItem(displaySettingsMenu, mm_colorScreen, _("Color on a color screen (needs restart)"),
+                               "cr3_option_display_buffer_depth", valueFont, PROP_POCKETBOOK_COLOR,
+                               on_off_option);
 #endif
 #ifdef POCKETBOOK_PRO
     if( canUseNewTouchToc() ) {
@@ -2337,7 +2345,7 @@ CRSettingsMenu::CRSettingsMenu( CRGUIWindowManager * wm, CRPropRef newProps, int
 
     // PROGRAM UPDATE: the screen that checks the releases of the repository (ota_update.h)
     #ifdef POCKETBOOK_PRO
-    if( isNetworkSupported() ) {
+    if( PbOta::supported() ) {
         mainMenu->addItem( new CRSettingsScreenItem( mainMenu, PB_CMD_OTA_UPDATE, _("Program update") ) );
     }
     #endif

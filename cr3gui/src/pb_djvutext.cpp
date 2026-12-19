@@ -9,6 +9,7 @@
  * out as a picture; the paragraphs cut by a page break are joined; the book is written.
  */
 #include "pb_djvutext.h"
+#include "pb_color.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -716,11 +717,14 @@ struct Djvu {
     ddjvu_context_t * ctx;
     ddjvu_document_t * doc;
     ddjvu_format_t * format;
+    ddjvu_format_t * formatRgb;     // a colour screen: three bytes a pixel, R, G, B
     int count;
-    Djvu() : ctx(NULL), doc(NULL), format(NULL), count(0) { }
+    Djvu() : ctx(NULL), doc(NULL), format(NULL), formatRgb(NULL), count(0) { }
     ~Djvu() {
         if (format)
             ddjvu_format_release(format);
+        if (formatRgb)
+            ddjvu_format_release(formatRgb);
         if (doc)
             ddjvu_document_release(doc);
         if (ctx)
@@ -747,6 +751,9 @@ struct Djvu {
         format = ddjvu_format_create(DDJVU_FORMAT_GREY8, 0, NULL);
         ddjvu_format_set_row_order(format, 1);
         ddjvu_format_set_y_direction(format, 1);
+        formatRgb = ddjvu_format_create(DDJVU_FORMAT_RGB24, 0, NULL);
+        ddjvu_format_set_row_order(formatRgb, 1);
+        ddjvu_format_set_y_direction(formatRgb, 1);
         return count > 0;
     }
     /// The text layer of a page: read from the file without decoding the page. inlines: where
@@ -894,9 +901,11 @@ public:
     ddjvu_page_t * deck;    // the page being decoded ahead
     int deckNo;
     bool dumping;
+    bool colour;            // a colour screen: what has colour is packed in colour
 
     Translator() : binaries(NULL), fz(NULL), body(0), leading(0), blockTop(0), blockBottom(0), cover(false),
-                   pictures(0), formulas(0), deck(NULL), deckNo(-1), dumping(getenv("PB_DJVUTEXT_DUMP") != NULL)
+                   pictures(0), formulas(0), deck(NULL), deckNo(-1), dumping(getenv("PB_DJVUTEXT_DUMP") != NULL),
+                   colour(false)
     {
         memset(&stats, 0, sizeof(stats));
     }
@@ -1413,8 +1422,35 @@ public:
         return true;
     }
 
-    /// Packs a gray picture as a JPEG into the binaries of the book.
-    bool writePicture(const char * id, const unsigned char * gray, int w, int h, int quality)
+    /// The picture of a part of the page that renderPart() has given in gray. On a colour screen
+    /// the part of a page that is not of two colours is drawn once more, in colour, and packed
+    /// so when it has colour in it: what is looked for on the page is looked for on the gray
+    /// picture as before.
+    bool writePart(const char * id, ddjvu_page_t * page, int reduction, int width, int height, int x, int y, int w,
+                   int h, const std::vector<unsigned char> & gray, int quality)
+    {
+        if (colour && ddjvu_page_get_type(page) != DDJVU_PAGETYPE_BITONAL) {
+            ddjvu_rect_t whole, part;
+            whole.x = 0;
+            whole.y = 0;
+            whole.w = (unsigned)((width + reduction - 1) / reduction);
+            whole.h = (unsigned)((height + reduction - 1) / reduction);
+            part.x = x;
+            part.y = y;
+            part.w = (unsigned)w;
+            part.h = (unsigned)h;
+            std::vector<unsigned char> rgb((size_t)w * h * 3, 255);
+            if (ddjvu_page_render(page, DDJVU_RENDER_COLOR, &whole, &part, djvu.formatRgb, (unsigned long)w * 3,
+                                  (char *)&rgb[0])
+                    && pbColorFoundRgb(&rgb[0], w * 3, w, h))
+                return writePicture(id, &rgb[0], w, h, quality, 3);
+        }
+        return writePicture(id, &gray[0], w, h, quality);
+    }
+
+    /// Packs a picture as a JPEG into the binaries of the book: comps bytes a pixel, 1 gray or
+    /// 3 R, G, B.
+    bool writePicture(const char * id, const unsigned char * gray, int w, int h, int quality, int comps = 1)
     {
         if (!binaries)
             return false;
@@ -1434,7 +1470,8 @@ public:
         fz_var(data);
         fz_var(length);
         fz_try(fz) {
-            pix = fz_new_pixmap_with_data(fz, fz_device_gray(fz), w, h, NULL, 0, w, (unsigned char *)gray);
+            pix = fz_new_pixmap_with_data(fz, comps == 3 ? fz_device_rgb(fz) : fz_device_gray(fz), w, h, NULL, 0,
+                                          w * comps, (unsigned char *)gray);
             packed = fz_new_buffer_from_pixmap_as_jpeg(fz, pix, fz_default_color_params, quality, 0);
             length = fz_buffer_storage(fz, packed, &data);
         }
@@ -1483,7 +1520,7 @@ public:
             const int reduction = std::min(12, std::max(1, (width + 599) / 600));
             const int w = (width + reduction - 1) / reduction, h = (height + reduction - 1) / reduction;
             if (renderPart(page, reduction, width, height, 0, 0, w, h, pixels))
-                cover = writePicture("cover", &pixels[0], w, h, 75);
+                cover = writePart("cover", page, reduction, width, height, 0, 0, w, h, pixels, 75);
         }
         // the text layer counts in the pixels of the page as it lies in the file; a page the file
         // tells to show turned is left alone
@@ -1555,7 +1592,7 @@ public:
                 memset(&cut, 0, sizeof(cut));
                 cut.from = ftell(binaries);
                 if (pw >= 4 && ph >= 4 && renderPart(page, fine, width, height, px, py, pw, ph, pixels)
-                        && writePicture(id, &pixels[0], pw, ph, 80)) {
+                        && writePart(id, page, fine, width, height, px, py, pw, ph, pixels, 80)) {
                     cut.to = ftell(binaries);
                     cuts.push_back(cut);
                     inlines[place.inlined].picture = pictures++;
@@ -1844,7 +1881,7 @@ public:
             snprintf(id, sizeof(id), "pic%d", pictures);
             Cut cut;
             cut.from = ftell(binaries);
-            const bool written = writePicture(id, &pixels[0], pw, ph, 70);
+            const bool written = writePart(id, page, fine, width, height, px, py, pw, ph, pixels, 70);
             stats.cutMs += nowMs() - t1;
             if (!written)
                 continue;
@@ -2362,9 +2399,10 @@ PbDjvuKind pbDjvuKind(const char * path)
 }
 
 bool pbDjvuToBook(const char * djvuPath, const char * bookPath, PbDjvuTextProgress progress, void * context,
-                  PbDjvuTextStats * stats, std::string * error)
+                  PbDjvuTextStats * stats, std::string * error, bool colour)
 {
     Translator t;
+    t.colour = colour;
     const char * reason = NULL;
     if (!t.djvu.open(djvuPath))
         reason = "the file is not a DjVu document or is damaged";

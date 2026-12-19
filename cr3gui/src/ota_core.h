@@ -1,5 +1,6 @@
 // Core of the program update (OTA). No firmware and no engine calls here, so the PC bench runs it:
-//  - versions: "0.0.6-17-67-opds-alpha18", "v0.0.7-opds-alpha1", "0.0.7-opds"
+//  - versions: "0.0.6-17-67-opds-alpha18", "v0.0.7-opds-alpha1", "0.0.7-opds",
+//    "0.0.8.7_color-alpha0.1" (the line for colour screens)
 //  - the answer of the GitHub "list releases" request (JSON, read with cJSON of thirdparty/cjson)
 //    and the choice of the releases
 //  - the text of the release notes
@@ -23,12 +24,15 @@ namespace ota {
 enum Stage { STAGE_ALPHA, STAGE_BETA, STAGE_RC, STAGE_RELEASE };
 
 // "0.0.6-17-67-opds-alpha18": the numbers at the left, then the stage with its number.
-// A version without a stage word is a release.
+// A version without a stage word is a release. The word "color" names the line for colour
+// screens; its test builds are numbered "alpha0.1", "alpha0.2".
 struct Version {
     std::vector<int> numbers;
+    bool color;
     int stage;
     int stageNumber;
-    Version() : stage(STAGE_RELEASE), stageNumber(0) {}
+    int stageMinor;
+    Version() : color(false), stage(STAGE_RELEASE), stageNumber(0), stageMinor(0) {}
     bool valid() const { return !numbers.empty(); }
     // alpha, beta or release candidate
     bool test() const { return stage != STAGE_RELEASE; }
@@ -61,6 +65,7 @@ inline Version parseVersion(const std::string & text)
     std::string rest;
     for (; i < n; i++)
         rest += (char)(text[i] >= 'A' && text[i] <= 'Z' ? text[i] - 'A' + 'a' : text[i]);
+    v.color = rest.compare(0, 6, "_color") == 0 || rest.compare(0, 6, "-color") == 0;
     static const char * const names[] = { "alpha", "beta", "rc" };
     for (int k = 0; k < 3; k++) {
         size_t len = strlen(names[k]);
@@ -86,12 +91,22 @@ inline Version parseVersion(const std::string & text)
             j++;
         }
         v.stageNumber = (int)number;
+        // "alpha0.2": the number after the point
+        if (j + 1 < rest.size() && rest[j] == '.' && isDigit(rest[j + 1])) {
+            number = 0;
+            for (j++; j < rest.size() && isDigit(rest[j]); j++)
+                if (number < 100000000)
+                    number = number * 10 + (rest[j] - '0');
+            v.stageMinor = (int)number;
+        }
         break;
     }
     return v;
 }
 
-// -1: a is older than b, 0: the same, 1: a is newer
+// -1: a is older than b, 0: the same, 1: a is newer. Of two versions with the same numbers the
+// one of the colour line is the newer: a reader that has it is not offered the gray release of
+// these numbers, which would take the colour away. A gray version of higher numbers is offered.
 inline int compareVersions(const Version & a, const Version & b)
 {
     size_t n = a.numbers.size() > b.numbers.size() ? a.numbers.size() : b.numbers.size();
@@ -101,10 +116,14 @@ inline int compareVersions(const Version & a, const Version & b)
         if (x != y)
             return x < y ? -1 : 1;
     }
+    if (a.color != b.color)
+        return a.color ? 1 : -1;
     if (a.stage != b.stage)
         return a.stage < b.stage ? -1 : 1;
     if (a.stageNumber != b.stageNumber)
         return a.stageNumber < b.stageNumber ? -1 : 1;
+    if (a.stageMinor != b.stageMinor)
+        return a.stageMinor < b.stageMinor ? -1 : 1;
     return 0;
 }
 

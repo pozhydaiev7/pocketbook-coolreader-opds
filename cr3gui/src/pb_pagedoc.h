@@ -102,7 +102,7 @@ public:
     /// Opens the file; NULL and the reason in error when it cannot be opened.
     static PbPageDoc * open(const char * path, std::string * error = NULL);
 
-    PbPageDoc() : readMs(0), boxMs(0), levelMs(0), _detailZoom(0), _detailLow(0) { }
+    PbPageDoc() : readMs(0), boxMs(0), levelMs(0), _detailZoom(0), _detailLow(0), _colorMode(false) { }
     virtual ~PbPageDoc() { }
     /// For the log of the caller, who clears them: the time of reading and decoding pages, and of
     /// finding content boxes without the page read for them. Only added to here.
@@ -114,6 +114,18 @@ public:
     /// Draws the frame into an 8-bit gray buffer of width x height pixels, top row first, white
     /// where the page is not. The buffer is written whole.
     virtual bool render(int page, const PbPageView & view, unsigned char * dst, int width, int height, int stride) = 0;
+    /// A colour screen (pb_color.h). Off, the document knows of no colour: pageHasColor() is
+    /// false for every page and nothing is decoded in colour. Set before the first page is asked for.
+    void setColorMode(bool on) { _colorMode = on; }
+    /// True when the page is to be drawn in colour: the colour mode is on and the page has colour
+    /// (PDF: by the commands of the page, a picture counts by its colour space; DjVu: by a small
+    /// picture of the page). Kept per page.
+    virtual bool pageHasColor(int page) { (void)page; return false; }
+    /// As render(), three bytes a pixel: R, G, B. stride is in bytes.
+    virtual bool renderColor(int page, const PbPageView & view, unsigned char * dst, int width, int height, int stride) {
+        (void)page; (void)view; (void)dst; (void)width; (void)height; (void)stride;
+        return false;
+    }
     /// The contents of the file, empty when it has none.
     virtual void contents(std::vector<PbPageTocEntry> & entries) = 0;
     /// The title and the author the file names for itself (UTF-8); empty when it names none.
@@ -179,6 +191,9 @@ public:
     /// width pixels. A row outside of the page is white.
     bool renderStrip(int page, const PbPageStrip & strip, int from, int to, unsigned char * dst, int width,
                      int stride);
+    /// The same in colour: three bytes a pixel, stride in bytes.
+    bool renderStripColor(int page, const PbPageStrip & strip, int from, int to, unsigned char * dst, int width,
+                          int stride);
 
 protected:
     /// What the scale takes of a page, as it lies on the page turned by the angle: q = R(angle) * p.
@@ -194,6 +209,8 @@ protected:
     /// frame): for a document whose picture of a page costs by its size (DjVu), which makes it
     /// no larger than needed. _detailZoom allows for the content being larger than the page.
     float _detailLow;
+    /// setColorMode()
+    bool _colorMode;
 
     struct KeptBox {
         int page;
@@ -229,6 +246,14 @@ protected:
 void pbBlitGray(const unsigned char * src, int srcW, int srcH, int srcStride,
                 float ox, float oy, float ax, float ay, float bx, float by,
                 unsigned char * dst, int dstW, int dstH, int dstStride, bool whiteOutside);
+
+/// The same for pictures with colour. src has srcComps bytes a pixel and dst dstComps: 1 is gray,
+/// 3 is R, G, B; the strides are in bytes. A gray source gives its gray to the three channels, a
+/// coloured source gives a gray buffer its brightness. Plainer than pbBlitGray (no pass by rows
+/// for an upright frame): the pages with colour are the few.
+void pbBlitColor(const unsigned char * src, int srcW, int srcH, int srcStride, int srcComps,
+                 float ox, float oy, float ax, float ay, float bx, float by,
+                 unsigned char * dst, int dstW, int dstH, int dstStride, int dstComps, bool whiteOutside);
 
 /// Turns an 8-bit gray picture about a point: dst pixel (x, y) takes the source at
 /// R(-angle) * (x - dcx, y - dcy) + (scx, scy), bilinear, white outside of the source.

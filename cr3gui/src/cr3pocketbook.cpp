@@ -44,7 +44,10 @@
 #include "pb_singlecopy.h"
 #include "pb_marknames.h"
 #include "pb_lightswipe.h"
+#include "pb_color.h"
+#include "pb_vfpguard.h"
 #include <stdarg.h>
+#include <vector>
 
 #ifdef PB_DB_STATE_SUPPORTED
 #include <dlfcn.h>
@@ -423,6 +426,7 @@ static void pbCoverMake();
 static void pbCoverArm();
 #ifdef POCKETBOOK_PRO
 static void pbInstanceWithdraw();
+static void pbTasksToLog(const char * when);
 #endif
 static void pbCoverForStandBy();
 // The moment the program went to the background; 0 while it is on the screen
@@ -818,7 +822,22 @@ void CRPocketBookGlobals::saveState(int cpage, int npages)
         if (pbPerfOn())
             CRLog::info("perf: book state of the firmware: associated file %.1f ms", PB_PERF_MS(pbPerfNow() - perfAssoc));
     #ifdef PB_DB_STATE_SUPPORTED
-        if (proStateSaver.isSaveStateSupported())
+        // A reader with a colour screen: the book database of the firmware is not written. In the
+        // logs of a PocketBook 700 Era Color bsSave of libbookstate took 5125 and 5127 ms, the
+        // same to a few ms: the firmware waits its own 5 seconds in that call every time (a save
+        // takes about 0.35 s on InkPad 4). The library of that firmware does not open after some
+        // exits of the program, with the call cut short and with the call waited for alike, and
+        // this is the only call into the firmware at the exit that goes wrong there. The cost:
+        // the shelf of the firmware does not show the page read in this program. The place
+        // itself is kept by the program (.cr3hist).
+        if (pbColorScreenFound()) {
+            static bool told = false;
+            if (!told) {
+                told = true;
+                CRLog::info("book state of the firmware: not written on a reader with a colour screen, "
+                            "libbookstate is not called");
+            }
+        } else if (proStateSaver.isSaveStateSupported())
             proStateSaver.saveState((char *)cf.c_str(), cpage, npages);
     #endif
     }
@@ -841,6 +860,102 @@ char key_buffer[KEY_BUFFER_LEN];
 
 #include <cri18n.h>
 
+// ---- A colour screen, see pb_color.h ----
+// The reader has one: the screen canvas of the firmware holds 24 bits a pixel.
+static bool pbColorScreen = false;
+// The buffers of the screen are 32 bits of colour: a colour screen and "cr3.pocketbook.color"
+// not 0. Chosen once at the start, with the depth of the buffers.
+static bool pbColorMode = false;
+// "cr3.pocketbook.color.order=bgr" (cr3.ini only): the three bytes of a pixel go to the firmware
+// as B, G, R. R, G, B is what KOReader writes to the screen of these readers; the format IMAGE_RGB
+// of Stretch() and a bitmap of 24 bits are taken to be the same, which nobody of the authors has
+// seen on a reader.
+static bool pbColorBgr = false;
+// Functions of newer firmware, looked up in its library: the SDK the program is built with (4.81)
+// has no adjustAreaDefault, and the program must start on firmware that has none of the three.
+static void (*inkview_adjustAreaDefault)(unsigned char * data, int scanline, int width, int height) = NULL;
+static void (*inkview_FullUpdateHQ)(void) = NULL;
+static void (*inkview_PartialUpdateHQ)(int x, int y, int w, int h) = NULL;
+
+bool pbColorScreenFound()
+{
+    return pbColorScreen;
+}
+
+bool pbColorModeOn()
+{
+    return pbColorMode;
+}
+
+// Called once at the start, before the buffers of the screen are made: bpp is their depth on a
+// gray screen, the depth to make them with is returned. The line of the log is written on every
+// reader: it tells what the firmware of a colour reader gives, which the authors cannot look up.
+//
+// The only place that turns the colour on. On a gray screen it returns before the settings are
+// read: "cr3.pocketbook.color=1" written into cr3.ini by hand, or brought with the settings of a
+// colour reader, does nothing there (the word of the owner). Everything else that has to do with
+// colour asks pbColorModeOn() or the depth of the buffers chosen here.
+// The own NEON code of the screen of the firmware (epdc_neon_* of libhwconfig.so, run by the
+// updates of the screen) does not keep the registers d8-d15. KOReader found it and turns its
+// compiler off around the screen calls of such a firmware (_hasNeonEpdc in koreader-base,
+// ffi/framebuffer_pocketbook.lua); this program keeps the registers out of its code on every
+// reader (pb_vfp_reserve.h). Whether this firmware has that code, for the log only: the library
+// is looked at when it is loaded already, nothing is loaded or started for it.
+static void pbLogNeonEpdc()
+{
+    if (!pbPerfOn())
+        return;
+    void * lib = dlopen("libhwconfig.so", RTLD_LAZY | RTLD_NOLOAD);
+    if (lib == NULL) {
+        CRLog::info("registers: libhwconfig.so is not loaded, its NEON code of the screen is not looked for");
+        return;
+    }
+    const bool found = dlsym(lib, "epdc_neon_0_step") != NULL;
+    dlclose(lib);
+    CRLog::info("registers: the NEON code of the screen of the firmware that does not keep d8-d15 "
+                "(epdc_neon_0_step of libhwconfig.so): %s", found ? "there" : "not there");
+}
+
+static int pbColorSetup(CRPropRef props, int bpp)
+{
+    pbLogNeonEpdc();
+    pbColorScreen = false;
+    pbColorMode = false;
+    icanvas * cv = GetCanvas();
+    if (cv == NULL || cv->depth != 24) {
+        const char * name = GetDeviceModel();
+        CRLog::info("colour: off, a gray screen; model %s, canvas depth %d", name != NULL ? name : "?",
+                    cv != NULL ? cv->depth : -1);
+        return bpp;
+    }
+    pbColorScreen = true;
+    ibitmap * probe = NewBitmap(1, 1);
+    const int bitmapDepth = probe != NULL ? probe->depth : -1;
+    free(probe);
+    void * lib = dlopen("libinkview.so", RTLD_LAZY);
+    if (lib != NULL) {
+        *(void **)(&inkview_adjustAreaDefault) = dlsym(lib, "adjustAreaDefault");
+        *(void **)(&inkview_FullUpdateHQ) = dlsym(lib, "FullUpdateHQ");
+        *(void **)(&inkview_PartialUpdateHQ) = dlsym(lib, "PartialUpdateHQ");
+    }
+    lString32 order = props->getStringDef(PROP_POCKETBOOK_COLOR_ORDER, "rgb");
+    order.lowercase();
+    pbColorBgr = (order == U"bgr");
+    pbColorMode = props->getIntDef(PROP_POCKETBOOK_COLOR, 1) != 0;
+    const char * model = GetDeviceModel();
+    const char * firmware = GetSoftwareVersion();
+    CRLog::info("colour: %s; model %s, firmware %s, hardware depth %d, canvas %d x %d, scanline %d, "
+                "depth %d, bitmap depth %d, adjustAreaDefault %s, FullUpdateHQ %s, PartialUpdateHQ %s, "
+                "byte order %s",
+                pbColorMode ? "on, the buffers of the screen are 32 bits" : "off in the settings",
+                model != NULL ? model : "?", firmware != NULL ? firmware : "?", GetHardwareDepth(),
+                cv->width, cv->height, cv->scanline, cv->depth, bitmapDepth,
+                inkview_adjustAreaDefault != NULL ? "found" : "not found",
+                inkview_FullUpdateHQ != NULL ? "found" : "not found",
+                inkview_PartialUpdateHQ != NULL ? "found" : "not found", pbColorBgr ? "B, G, R" : "R, G, B");
+    return pbColorMode ? 32 : bpp;
+}
+
 class CRPocketBookScreen : public CRGUIScreenBase {
 private:
     bool _forceSoft;
@@ -857,6 +972,16 @@ private:
     int _shiftState;             // shiftCanvasUp(): 0 not checked yet, 1 direct, -1 firmware calls
     // the frame of the program was cleared when it left the screen: see blankFrame()
     bool _frameBlank;
+    // A colour screen (m_bpp 32, pb_color.h)
+    std::vector<unsigned char> _rgb;    // the area going to the firmware, three bytes a pixel
+    bool _areaHasColor;                 // the area of the update being made has colour in it
+    bool _panelHasColor;                // the screen shows colour since the last update of a page
+    bool _adjustTold;                   // the log has the line about the canvas that is not adjusted
+    std::vector<unsigned char> _rawCanvas;  // the canvas as it was drawn, kept while it is adjusted
+    unsigned char * _rawAddr;           // ... and the canvas it was taken from
+    bool colourUpdate(int top, int rows);
+    bool adjustColour(bool keep);
+    void restoreCanvas();
     void drawStretch(int x, int y, int w, int h);
     bool directUsable(icanvas * & cv);
     void checkDirect(icanvas * cv, int x, int y, int w, int h);
@@ -885,6 +1010,10 @@ public:
         _directOrientation = -1;
         _shiftState = 0;
         _frameBlank = false;
+        _areaHasColor = false;
+        _panelHasColor = false;
+        _adjustTold = false;
+        _rawAddr = NULL;
         if (m_bpp == 4) {
             if (width > height)
                 _buf4bpp = new lUInt8[ (width + 1)/2 * width ];
@@ -928,6 +1057,11 @@ public:
     {
         ClearScreen();
         draw(0, 0, _front->GetWidth(), _front->GetHeight());
+        // A colour screen: the rows are as the program has drawn them, and pale without this.
+        // The canvas stays adjusted here: it is the firmware that sends it to the screen, with
+        // the menu over it, and the next update of the program draws its rows anew.
+        if (colourUpdate(0, _front->GetHeight()))
+            adjustColour(false);
         _frameBlank = false;
     }
     bool setForceSoftUpdate(bool force)
@@ -940,6 +1074,10 @@ public:
     /// creates compatible canvas of specified size
     virtual LVDrawBuf * createCanvas( int dx, int dy )
     {
+        // a colour screen: 32 bits of colour, and the page buffers of the engine follow the depth
+        // of the canvas (CRDocViewWindow, LVDocView::createPageImageBuf)
+        if (m_bpp == 32)
+            return new LVColorDrawBuf( dx, dy, 32 );
         LVDrawBuf * buf = new LVGrayDrawBuf( dx, dy, m_bpp );
         return buf;
     }
@@ -1328,22 +1466,93 @@ void Draw4Bits(LVDrawBuf & src, lUInt8 *dest, int x, int y, int w, int h)
     }
 }
 
+// A picture drawn by the engine as a bitmap of the firmware. NewBitmap() gives the bitmap in the
+// depth of the reader, 4 or 8 bits of gray on the readers the authors have: the picture is drawn
+// into a gray buffer of that depth (grayDepth names another one: the cover for the screen of the
+// reader turned off has always been drawn in the depth of the hardware). A bitmap of 24 bits (a
+// colour reader may give one: the line "colour:" of the log tells) is filled from a colour
+// buffer, three bytes a pixel as for the screen, with the gray of the picture when the colour is
+// turned off.
+class PbBitmapBuf {
+    ibitmap * _bmp;
+    LVDrawBuf * _buf;
+    PbBitmapBuf(const PbBitmapBuf &);
+    PbBitmapBuf & operator=(const PbBitmapBuf &);
+public:
+    PbBitmapBuf(int w, int h, int grayDepth = 0) : _bmp(NewBitmap(w, h)), _buf(NULL)
+    {
+        if (_bmp == NULL)
+            return;
+        if (_bmp->depth == 24)
+            _buf = new LVColorDrawBuf(w, h, 32);
+        else if (_bmp->depth >= 1 && _bmp->depth <= 8)
+            _buf = new LVGrayDrawBuf(w, h, grayDepth >= 1 && grayDepth <= 8 ? grayDepth : _bmp->depth);
+        else
+            // A depth that is not known here (16, 32): the picture is drawn into a buffer that
+            // is not copied, and the bitmap is left white (take()). Its rows were copied from a
+            // buffer of a byte a pixel before, two to four times past the end of that buffer.
+            _buf = new LVGrayDrawBuf(w, h, 8);
+    }
+    ~PbBitmapBuf()
+    {
+        delete _buf;
+        // (not taken: a bitmap of the firmware is a block of malloc, as everywhere in this file)
+        free(_bmp);
+    }
+    bool ok() const { return _bmp != NULL; }
+    /// what the picture is drawn into
+    LVDrawBuf & buf() { return *_buf; }
+    /// The bitmap with what was drawn into buf(). The caller owns it.
+    ibitmap * take()
+    {
+        ibitmap * bmp = _bmp;
+        _bmp = NULL;
+        if (bmp == NULL)
+            return NULL;
+        if (bmp->depth == 24) {
+            if (bmp->scanline < bmp->width * 3) {
+                // not three bytes a pixel after all: left white
+                memset(bmp->data, 0xFF, (size_t)bmp->height * bmp->scanline);
+                return bmp;
+            }
+            pbColorPack(_buf->GetScanLine(0), _buf->GetRowSize(), bmp->width, bmp->height,
+                        bmp->data, bmp->scanline, pbColorBgr);
+            if (!pbColorMode) {
+                // the colour is turned off: the gray of the picture in the three bytes
+                for (int y = 0; y < bmp->height; y++) {
+                    unsigned char * px = bmp->data + (size_t)y * bmp->scanline;
+                    for (int x = 0; x < bmp->width; x++, px += 3) {
+                        // (the order of the bytes does not matter much for a gray: G is the middle one)
+                        const unsigned char level = (unsigned char)((px[0] * 54 + px[1] * 150 + px[2] * 52) >> 8);
+                        px[0] = px[1] = px[2] = level;
+                    }
+                }
+            }
+        } else if (bmp->depth == 4) {
+            Draw4Bits(*_buf, bmp->data, 0, 0, bmp->width, bmp->height);
+        } else if (bmp->depth >= 1 && bmp->depth <= 8) {
+            // Row by row, no more of a row than the buffer and the bitmap both have. (The rows
+            // of a bitmap may be longer than those of the buffer; they were copied in one piece
+            // before, past the end of the buffer.)
+            const int rowBytes = _buf->GetRowSize() < bmp->scanline ? _buf->GetRowSize() : bmp->scanline;
+            for (int y = 0; y < bmp->height; y++)
+                memcpy(bmp->data + (size_t)y * bmp->scanline, _buf->GetScanLine(y), rowBytes);
+        } else {
+            CRLog::info("colour: a bitmap of %d bits is left white", bmp->depth);
+            memset(bmp->data, 0xFF, (size_t)bmp->height * bmp->scanline);
+        }
+        return bmp;
+    }
+};
+
 ibitmap* LVImageSourceRef_to_ibitmab(LVImageSourceRef &img) {
 
     if( !img.isNull() ) {
-
-        ibitmap *bmp = NewBitmap(img->GetWidth(), img->GetHeight());
-        LVGrayDrawBuf tmpBufLock( img->GetWidth(), img->GetHeight(), bmp->depth );
-
-        tmpBufLock.Draw(img, 0, 0, img->GetWidth(), img->GetHeight(), true);
-
-        if(4 == bmp->depth) {
-            Draw4Bits(tmpBufLock, bmp->data, 0, 0, img->GetWidth(), img->GetHeight());
-        } else {
-            memcpy(bmp->data, tmpBufLock.GetScanLine(0), bmp->height * bmp->scanline);
-        }
-
-        return bmp;
+        PbBitmapBuf bitmap(img->GetWidth(), img->GetHeight());
+        if (!bitmap.ok())
+            return NULL;
+        bitmap.buf().Draw(img, 0, 0, img->GetWidth(), img->GetHeight(), true);
+        return bitmap.take();
     }
 
     return NULL;
@@ -1370,13 +1579,68 @@ static inline lUInt8 pbCanvasGray(lUInt8 v, int bpp)
     return v;
 }
 
+// The calls of the firmware that show the canvas, each under a watch of the registers d8-d15
+// (pb_vfpguard.h): the firmware of a colour reader changes them, the watch puts them back and
+// the log tells which call it was.
+static void pbFwFullUpdate()
+{
+    PbVfpGuard guard("FullUpdate");
+    FullUpdate();
+}
+
+static void pbFwSoftUpdate()
+{
+    PbVfpGuard guard("SoftUpdate");
+    SoftUpdate();
+}
+
+static void pbFwPartialUpdate(int x, int y, int w, int h)
+{
+    PbVfpGuard guard("PartialUpdate");
+    PartialUpdate(x, y, w, h);
+}
+
+static void pbFwPartialUpdateBW(int x, int y, int w, int h)
+{
+    PbVfpGuard guard("PartialUpdateBW");
+    PartialUpdateBW(x, y, w, h);
+}
+
+// (the two below: only after the caller has seen that the firmware has the function)
+static void pbFwFullUpdateHQ()
+{
+    PbVfpGuard guard("FullUpdateHQ");
+    inkview_FullUpdateHQ();
+}
+
+static void pbFwPartialUpdateHQ(int x, int y, int w, int h)
+{
+    PbVfpGuard guard("PartialUpdateHQ");
+    inkview_PartialUpdateHQ(x, y, w, h);
+}
+
 void CRPocketBookScreen::drawStretch(int x, int y, int w, int h)
 {
+    if (m_bpp == 32) {
+        // A colour screen: the area as three bytes a pixel; the firmware brings them to what its
+        // canvas holds. (The direct copy and the shift of the canvas are for a canvas of one byte
+        // a pixel: directUsable() refuses any other depth of the buffer.)
+        if (x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > _front->GetWidth() || y + h > _front->GetHeight())
+            return;
+        _rgb.resize((size_t)w * 3 * h);
+        pbColorPack(_front->GetScanLine(y) + x * 4, _front->GetRowSize(), w, h, &_rgb[0], w * 3, pbColorBgr);
+        PbVfpGuard guard("Stretch of three bytes a pixel");
+        Stretch(&_rgb[0], IMAGE_RGB, w, h, w * 3, x, y, w, h, 0);
+        return;
+    }
     if (m_bpp == 4) {
         Draw4Bits(*_front, _buf4bpp, x, y, w, h);
+        PbVfpGuard guard("Stretch of 4 bits of gray");
         Stretch(_buf4bpp, IMAGE_GRAY4, w, h, (w + 1)/2, x, y, w, h, 0);
-    } else
+    } else {
+        PbVfpGuard guard("Stretch of gray");
         Stretch(_front->GetScanLine(y), m_bpp, w, h, _front->GetRowSize(), x, y, w, h, 0);
+    }
 }
 
 // The checks of the direct copy and of the canvas shift compare our bytes with those of the
@@ -1964,6 +2228,16 @@ void CRPocketBookScreen::flush( bool full )
                             if (_update_gray)
                                 CRLog::trace("gray(%d) at [%d, %d]", line1[i], i, y);
                         }
+                    } else if (m_bpp == 32) {
+                        // the same rule as for 8 bits, by the green of the pixel
+                        const lUInt32 * px1 = (const lUInt32 *)line1;
+                        const lUInt32 * px2 = (const lUInt32 *)line2;
+                        for (int i = 0; !_update_gray && i < sz / 4; i++) {
+                            if (px1[i] != px2[i]) {
+                                const lUInt32 level = (px1[i] >> 8) & 0xFF;
+                                _update_gray = level > 64 && level < 192;
+                            }
+                        }
                     }
                     // line content is different
                     lineRect.top = y;
@@ -1993,6 +2267,78 @@ void CRPocketBookScreen::flush( bool full )
     _updateRect.clear();
 }
 
+// A colour screen, before an area goes to it: true when the area gets the colour update of the
+// firmware. The rule is that of KOReader (_shouldUseColorRefresh in framebuffer_pocketbook.lua):
+// an area with colour, and any area while the screen shows colour, which lasts until an update of
+// half the screen or more has none (the first gray page after a coloured one takes the coloured
+// traces off the panel).
+bool CRPocketBookScreen::colourUpdate(int top, int rows)
+{
+    _areaHasColor = false;
+    if (m_bpp != 32)
+        return false;
+    if (top < 0) {
+        rows += top;
+        top = 0;
+    }
+    if (rows > _front->GetHeight() - top)
+        rows = _front->GetHeight() - top;
+    if (rows <= 0)
+        return false;
+    _areaHasColor = pbColorFound(_front->GetScanLine(top), _front->GetRowSize(), _front->GetWidth(), rows);
+    const bool use = _areaHasColor || _panelHasColor;
+    if (rows * 2 >= _front->GetHeight())
+        _panelHasColor = _areaHasColor;
+    else if (_areaHasColor)
+        _panelHasColor = true;
+    return use;
+}
+
+// The colour adjustment of the firmware: without it the panel shows the colours pale. Done the
+// way KOReader does it (_adjustAreaColours, _updatePartial, _updateFull in
+// framebuffer_pocketbook.lua): the whole canvas is adjusted, the update is made, and the canvas
+// is put back as it was drawn (restoreCanvas). The function changes the canvas in place: rows
+// left adjusted and not drawn anew before the next update would be adjusted twice. Only for an
+// area with colour.
+// keep: the canvas is saved for restoreCanvas(). True when it was saved and adjusted.
+bool CRPocketBookScreen::adjustColour(bool keep)
+{
+    if (!_areaHasColor || inkview_adjustAreaDefault == NULL)
+        return false;
+    icanvas * cv = GetCanvas();
+    if (cv == NULL || cv->addr == NULL || cv->depth != 24 || cv->width <= 0 || cv->height <= 0
+            || cv->scanline < cv->width * 3) {
+        // not a canvas of three bytes a pixel: left as the firmware has drawn it
+        if (!_adjustTold) {
+            _adjustTold = true;
+            CRLog::info("colour: the canvas is not adjusted: %d x %d, scanline %d, depth %d for a buffer of %d x %d",
+                        cv != NULL ? cv->width : -1, cv != NULL ? cv->height : -1, cv != NULL ? cv->scanline : -1,
+                        cv != NULL ? cv->depth : -1, _front->GetWidth(), _front->GetHeight());
+        }
+        return false;
+    }
+    if (keep) {
+        _rawCanvas.resize((size_t)cv->height * cv->scanline);
+        memcpy(&_rawCanvas[0], cv->addr, _rawCanvas.size());
+        _rawAddr = cv->addr;
+    }
+    {
+        PbVfpGuard guard("adjustAreaDefault");
+        inkview_adjustAreaDefault(cv->addr, cv->scanline, cv->width, cv->height);
+    }
+    return keep;
+}
+
+// The canvas as it was before adjustColour(true): called after the update that needed it adjusted.
+void CRPocketBookScreen::restoreCanvas()
+{
+    icanvas * cv = GetCanvas();
+    // (the same canvas, of the same size: the firmware gives another one after a turn of the screen)
+    if (cv != NULL && cv->addr != NULL && cv->addr == _rawAddr && !_rawCanvas.empty()
+            && (size_t)cv->height * cv->scanline == _rawCanvas.size())
+        memcpy(cv->addr, &_rawCanvas[0], _rawCanvas.size());
+}
+
 void CRPocketBookScreen::update( const lvRect & rc2, bool full )
 {
     // the frame was cleared when the program left the screen (blankFrame): all of it is copied
@@ -2019,10 +2365,22 @@ void CRPocketBookScreen::update( const lvRect & rc2, bool full )
     // screen are not a status line: they go the usual way.
     if (pbClockTick && !full && rc.height() <= _front->GetHeight() / 4) {
         draw(0, rc.top, _front->GetWidth(), rc.height());
+        // A colour screen: a status line with colour in it gets the colour update, as any area
+        // with colour; one without colour keeps the update of the clock. (No colour is found on
+        // a gray screen and with the colour turned off.)
+        colourUpdate(rc.top, rc.height());
+        if (_areaHasColor && inkview_PartialUpdateHQ != NULL) {
+            const bool adjustedRows = adjustColour(true);
+            pbFwPartialUpdateHQ(0, rc.top, _front->GetWidth(), rc.height());
+            if (adjustedRows)
+                restoreCanvas();
+            pbPerf.mode = "PartialUpdateHQ";
+            return;
+        }
         if (forcePartialBwUpdates)
-            PartialUpdateBW(0, rc.top, _front->GetWidth(), rc.height());
+            pbFwPartialUpdateBW(0, rc.top, _front->GetWidth(), rc.height());
         else
-            PartialUpdate(0, rc.top, _front->GetWidth(), rc.height());
+            pbFwPartialUpdate(0, rc.top, _front->GetWidth(), rc.height());
         pbPerf.mode = forcePartialBwUpdates ? "PartialUpdateBW" : "PartialUpdate";
         return;
     }
@@ -2040,34 +2398,58 @@ void CRPocketBookScreen::update( const lvRect & rc2, bool full )
 
     long long perfT0 = pbPerfNow();
     long long perfT1;
-    if ( full || forceFullUpdates ) {
+    const bool whole = full || forceFullUpdates;
+    // A colour screen (pb_color.h): the colour update of the firmware for an area with colour.
+    // Always false on a gray screen and with the colour turned off.
+    bool colour = colourUpdate(whole ? 0 : rc.top, whole ? _front->GetHeight() : rc.height());
+    // A small area of a window where only black and white changed (a key of the keyboard, the
+    // mark of a list) keeps its fast update while it has no colour itself: the colour update
+    // flashes, and KOReader leaves its fast updates out of it as well.
+    if (colour && !_areaHasColor && !whole && !isDocWnd && rc.height() < 300
+            && !(_update_gray && !forcePartialBwUpdates))
+        colour = false;
+    // the canvas is adjusted for the update and put back after it (adjustColour)
+    bool adjusted = false;
+    if ( whole ) {
         draw(0, 0, _front->GetWidth(), _front->GetHeight());
+        adjusted = colour && adjustColour(true);
         perfT1 = pbPerfNow();
-        FullUpdate();
-        pbPerf.mode = "FullUpdate";
+        if (colour && inkview_FullUpdateHQ != NULL) {
+            pbFwFullUpdateHQ();
+            pbPerf.mode = "FullUpdateHQ";
+        } else {
+            pbFwFullUpdate();
+            pbPerf.mode = "FullUpdate";
+        }
         resetFullUpdateCounter();
     } else {
         draw(0, rc.top, _front->GetWidth(), rc.height());
+        adjusted = colour && adjustColour(true);
         perfT1 = pbPerfNow();
-        if (!isDocWnd && rc.height() < 300) {
+        if (colour && inkview_PartialUpdateHQ != NULL) {
+            pbFwPartialUpdateHQ(0, rc.top, _front->GetWidth(), rc.height());
+            pbPerf.mode = "PartialUpdateHQ";
+        } else if (!isDocWnd && rc.height() < 300) {
             if (_update_gray && !forcePartialBwUpdates) {
-                PartialUpdate(rc.left, rc.top, rc.right, rc.bottom);
+                pbFwPartialUpdate(rc.left, rc.top, rc.right, rc.bottom);
                 pbPerf.mode = "PartialUpdate";
                 CRLog::trace("PartialUpdate(%d, %d, %d, %d)", rc.left, rc.top, rc.right, rc.bottom);
             } else {
-                PartialUpdateBW(rc.left, rc.top, rc.right, rc.bottom);
+                pbFwPartialUpdateBW(rc.left, rc.top, rc.right, rc.bottom);
                 pbPerf.mode = "PartialUpdateBW";
                 CRLog::trace("PartialUpdateBW(%d, %d, %d, %d)", rc.left, rc.top, rc.right, rc.bottom);
             }
         } else if( !forcePartialBwUpdates ) {
-            SoftUpdate();
+            pbFwSoftUpdate();
             pbPerf.mode = "SoftUpdate";
         }
         else {
-            PartialUpdateBW(0, 0, ScreenWidth(), ScreenHeight());
+            pbFwPartialUpdateBW(0, 0, ScreenWidth(), ScreenHeight());
             pbPerf.mode = "PartialUpdateBW";
         }
     }
+    if (adjusted)
+        restoreCanvas();
     if (pbPerf.updates == 0)
         pbPerf.toScreen = perfT1 - pbPerf.start;
     pbPerf.blit += perfT1 - perfT0;
@@ -3623,15 +4005,7 @@ protected:
         if (_bm3x3 == NULL) {
             LVImageSourceRef img = getQuickMenuImage();
             if ( !img.isNull() ) {
-                _bm3x3 = NewBitmap(img->GetWidth(), img->GetHeight());
-                LVGrayDrawBuf tmpBuf( img->GetWidth(), img->GetHeight(), _bm3x3->depth );
-
-                tmpBuf.Draw(img, 0, 0, img->GetWidth(), img->GetHeight(), true);
-                if(4 == _bm3x3->depth) {
-                    Draw4Bits(tmpBuf, _bm3x3->data, 0, 0, img->GetWidth(), img->GetHeight());
-                } else {
-                    memcpy(_bm3x3->data, tmpBuf.GetScanLine(0), _bm3x3->height * _bm3x3->scanline);
-                }
+                _bm3x3 = LVImageSourceRef_to_ibitmab(img);
                 m_bmFromSkin = true;
             } else
                 _bm3x3 = GetResource(const_cast<char*>(PB_QUICK_MENU_BMP_ID), NULL);
@@ -7719,6 +8093,7 @@ int InitDoc(const char *exename, char *fileName)
     CRLog::setStdoutLogger();
     CRLog::setLogLevel(CRLog::LL_TRACE);
 #else
+    pbLogByDefault();
     InitCREngineLog(USERDATA"/share/cr3/crlog.ini");
 #endif
 
@@ -7846,6 +8221,8 @@ int InitDoc(const char *exename, char *fileName)
                 #endif
             }
         }
+        // a colour screen: 32 bits of colour (pb_color.h)
+        bpp = pbColorSetup(props, bpp);
         CRLog::debug("settings at %s", UnicodeToUtf8(ini).c_str() );
         CRLog::trace("creating window manager...");
         CRPocketBookWindowManager * wm = new CRPocketBookWindowManager(ScreenWidth(), ScreenHeight(), bpp);
@@ -8024,6 +8401,8 @@ int InitDoc(const char *exename, char *fileName)
         main_win->getProps()->setIntDef(PROP_POCKETBOOK_ROTATE_MODE, PB_ROTATE_MODE_360);
         main_win->getProps()->setIntDef(PROP_POCKETBOOK_PAGE_PREPARE, 1);
         main_win->getProps()->setIntDef(PROP_POCKETBOOK_TOC_COLLAPSED, 1);
+        if (pbColorScreenFound())
+            main_win->getProps()->setIntDef(PROP_POCKETBOOK_COLOR, 1);
 #ifdef CR3_PAGEDOC
         // the picture mode: a new file starts with every page levelled by itself and its content
         // in the screen (the owner's word: a scan is crooked more often than not), and a page turn
@@ -8272,6 +8651,12 @@ static void pbQuitEnd()
     if (pbQuitStage != 3)
         return;
     CRLog::info("Close book: done %.1f ms after the command, the program ends", PB_PERF_MS(pbPerfNow() - pbQuitAt));
+#ifdef POCKETBOOK_PRO
+    // what the firmware lists as the program leaves: a tester of a colour reader tells that the
+    // library does not open after it
+    pbTasksToLog("as the program ends after \"Close book\"");
+#endif
+    pbVfpReport();
     CloseApp();
 }
 
@@ -8316,6 +8701,20 @@ bool pbQuitViaBackground()
 {
     if (pbQuitStage != 0)
         return true; // a second command while the first is at work
+    // A reader with a colour screen closes its book on the screen, as every version before
+    // 0.0.8-opds did. On a PocketBook 700 Era Color (PB700K3, firmware 6.10) the library of the
+    // firmware did not open after "Close book" until the reader was restarted, and the way the
+    // program ends is what it does differently from other programs there. Whether that is the
+    // cause is not known yet. (The screen, not the colour setting: the hang was seen with the
+    // release 0.0.8.6-opds, which has no colour.) Gray readers keep the fast way.
+    if (pbColorScreenFound()) {
+        static bool told = false;
+        if (!told) {
+            told = true;
+            CRLog::info("Close book: a reader with a colour screen, the book is closed on the screen");
+        }
+        return false;
+    }
     if (exiting || CRPocketBookDocView::instance == NULL || !MultitaskingSupported())
         return false;
     static void (*goToBackground)() = NULL;
@@ -8723,19 +9122,8 @@ static void pbCoverMake()
                     );
 
                 // Convert to ibitmap
-                if( !cachedFile.isNull() ) {
-
-                    cover = NewBitmap(cachedFile->GetWidth(), cachedFile->GetHeight());
-                    LVGrayDrawBuf tmpBuf( cachedFile->GetWidth(), cachedFile->GetHeight(), cover->depth );
-
-                    tmpBuf.Draw(cachedFile, 0, 0, cachedFile->GetWidth(), cachedFile->GetHeight(), true);
-
-                    if(4 == cover->depth) {
-                        Draw4Bits(tmpBuf, cover->data, 0, 0, cachedFile->GetWidth(), cachedFile->GetHeight());
-                    } else {
-                        memcpy(cover->data, tmpBuf.GetScanLine(0), cover->height * cover->scanline);
-                    }
-                }
+                if( !cachedFile.isNull() )
+                    cover = LVImageSourceRef_to_ibitmab(cachedFile);
             }
         }
     }
@@ -8745,7 +9133,7 @@ static void pbCoverMake()
     // If none worked - generate an ugly ass cover
     if( !cover ) {
 
-        LVGrayDrawBuf tmpBufCover( ScreenWidth(), ScreenHeight(), GetHardwareDepth() );
+        PbBitmapBuf coverBuf( ScreenWidth(), ScreenHeight(), GetHardwareDepth() );
 
         lString32 authors = main_win->getDocView()->getAuthors();
         lString32 title = main_win->getDocView()->getTitle();
@@ -8753,8 +9141,9 @@ static void pbCoverMake()
         if (title.empty())
             title = _("Untitled");
 
+        if (coverBuf.ok())
         LVDrawBookCover(
-            tmpBufCover,
+            coverBuf.buf(),
             main_win->getDocView()->getCoverPageImage(),
             true,
             lString8(DEFAULTFONT),
@@ -8764,12 +9153,7 @@ static void pbCoverMake()
             0
             );
 
-        cover = NewBitmap(ScreenWidth(), ScreenHeight());
-        if(4 == cover->depth) {
-            Draw4Bits(tmpBufCover, cover->data, 0, 0, ScreenWidth(), ScreenHeight());
-        } else {
-            memcpy(cover->data, tmpBufCover.GetScanLine(0), cover->height * cover->scanline);
-        }
+        cover = coverBuf.take();
     }
 
     // If somehow there is a cover
@@ -9008,6 +9392,16 @@ static std::vector<PbTaskRow> pbTaskRows(bool toLog, int ownTask)
     return rows;
 }
 
+// The tasks of the firmware to the log, at a moment named by `when`. The firmware is asked only
+// while the log is on: the log must not change what the program does.
+static void pbTasksToLog(const char * when)
+{
+    if (!pbPerfOn() || !MultitaskingSupported())
+        return;
+    CRLog::info("one copy: the tasks of the firmware %s:", when);
+    pbTaskRows(true, GetCurrentTask());
+}
+
 // This copy shows its first page: it can be given books now. The log gets the tasks of the
 // firmware and the number of other copies of the program that run (none is expected).
 static void pbInstancePublish()
@@ -9020,6 +9414,16 @@ static void pbInstancePublish()
     const int own = GetCurrentTask();
     const std::vector<PbTaskRow> rows = pbTaskRows(true, own);
     const size_t others = PbSingleCopy::others(rows, own, pid, (int)getppid()).size();
+    // A reader with a colour screen: the copy does not name itself, so nothing is handed over
+    // and every start opens its book itself, as before the rule of one copy. It is one of the
+    // two things the program does with the tasks of the firmware; on a PocketBook 700 Era Color
+    // the library of the firmware did not open after a book was closed (see pbQuitViaBackground),
+    // and until the cause is known the program leaves the tasks alone there.
+    if (pbColorScreenFound()) {
+        CRLog::info("one copy: process %d is the task %d of the firmware; other copies of the program running: %d; "
+                    "off on a reader with a colour screen: a later start opens its book itself", pid, own, (int)others);
+        return;
+    }
     const bool written = own > 0 && pbSmallFileWrite(PB_INSTANCE_FILE, PbSingleCopy::instanceText(own, pid));
     CRLog::info("one copy: process %d is the task %d of the firmware; other copies of the program running: %d; %s", pid,
                 own, (int)others, written ? "a later start of the program gives its book to this copy ("
@@ -9171,6 +9575,10 @@ int main_handler(int type, int par1, int par2)
         return 0;
     }
 
+    // The registers d8-d15 leave the event as they came. The calls of the firmware that show the
+    // canvas have a watch of their own (CRPocketBookScreen::update); a change found here was made
+    // by another call of the firmware within the event.
+    PbVfpGuard eventGuard("a call that is not watched, in the event", type);
     if( isStandByMode ) switch (type) {
 
         // Events that restore the normal mode
@@ -9415,9 +9823,13 @@ int main_handler(int type, int par1, int par2)
 #endif
     case EVT_EXIT:
         exiting = true;
+        pbVfpReport();
 #ifdef POCKETBOOK_PRO
         // one copy of the program: this one ends and takes no more books
         pbInstanceWithdraw();
+        // (after "Close book" behind the home screen the list is in the log already: pbQuitEnd)
+        if (pbQuitStage == 0)
+            pbTasksToLog("as the program ends on the screen");
 #endif
         stopStandByTimer();
 #ifdef POCKETBOOK_PRO

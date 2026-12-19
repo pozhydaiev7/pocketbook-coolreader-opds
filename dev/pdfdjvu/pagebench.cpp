@@ -19,11 +19,18 @@
  *
  * What a page costs without the levelling and with it, by parts: run once each way.
  *
+ *   pagebench color <file> <first page from 0> <pages> <width> <height> <out prefix>
+ *
+ * A colour screen (cr3gui/src/pb_color.h): for each page, whether it is taken for a coloured one,
+ * its frame "content" in gray as on a gray screen and in colour, with the times, and whether the
+ * coloured frame has colour in it. <prefix>-p<N>-gray.pgm, <prefix>-p<N>-color.ppm.
+ *
  *   pagebench cost <file> <page from 0> <max degrees>
  *
  * What levelling costs: ours, a turned frame against an upright one, and the amount of work of k2pdfopt.
  */
 #include "pb_pagedoc.h"
+#include "pb_color.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -496,8 +503,107 @@ static int wordsMode(int argc, char ** argv)
     return 0;
 }
 
+// pagebench color <file> <first page from 0> <pages> <width> <height> <out prefix>
+// What the window does on a colour screen (PbPageWindow::drawShot): the document is told of the
+// colour mode, the frames of a page are laid out (which draws the small gray picture of the content
+// box), the page is asked for its colour and the frame is drawn in colour or in gray. Beside it
+// the same frame by a second document that knows of no colour: the gray screen of today.
+static int colorMode(int argc, char ** argv)
+{
+    if (argc < 8) {
+        fprintf(stderr, "usage: pagebench color <file> <first page> <pages> <width> <height> <out prefix>\n");
+        return 2;
+    }
+    const int first = atoi(argv[3]), count = atoi(argv[4]), w = atoi(argv[5]), h = atoi(argv[6]);
+    const char * prefix = argv[7];
+    std::string error;
+    PbPageDoc * doc = PbPageDoc::open(argv[2], &error);
+    PbPageDoc * plain = PbPageDoc::open(argv[2], &error);
+    if (!doc || !plain) {
+        fprintf(stderr, "%s: %s\n", argv[2], error.c_str());
+        return 1;
+    }
+    doc->setColorMode(true);
+    printf("%s: %s, %d pages\n", argv[2], doc->kind() == PB_PAGEDOC_PDF ? "PDF" : "DjVu", doc->pageCount());
+    std::vector<unsigned char> gray((size_t)w * h), rgb((size_t)w * h * 3), same((size_t)w * h);
+    for (int p = first; p < first + count && p < doc->pageCount(); p++) {
+        std::vector<PbPageView> frames, plainFrames;
+        double t0 = now_ms();
+        plain->framesOf(p, PB_PAGE_SCALE_CONTENT, PB_PAGE_LEAF_PAGE, 0, PbPageOwnFrame(), w, h, plainFrames);
+        if (plainFrames.empty()) {
+            printf("page %d: no frames\n", p);
+            continue;
+        }
+        plain->render(p, plainFrames[0], &gray[0], w, h, w);
+        const double tPlain = now_ms() - t0;
+        t0 = now_ms();
+        plain->render(p, plainFrames[0], &gray[0], w, h, w);
+        const double tPlainAgain = now_ms() - t0;
+
+        t0 = now_ms();
+        doc->framesOf(p, PB_PAGE_SCALE_CONTENT, PB_PAGE_LEAF_PAGE, 0, PbPageOwnFrame(), w, h, frames);
+        if (frames.empty()) {
+            printf("page %d: no frames\n", p);
+            continue;
+        }
+        const bool colour = doc->pageHasColor(p);
+        const double tAsk = now_ms() - t0;
+        bool ok;
+        if (colour)
+            ok = doc->renderColor(p, frames[0], &rgb[0], w, h, w * 3);
+        else
+            ok = doc->render(p, frames[0], &same[0], w, h, w);
+        const double tFirst = now_ms() - t0;
+        t0 = now_ms();
+        if (colour)
+            doc->renderColor(p, frames[0], &rgb[0], w, h, w * 3);
+        else
+            doc->render(p, frames[0], &same[0], w, h, w);
+        const double tAgain = now_ms() - t0;
+
+        char name[64];
+        snprintf(name, sizeof(name), "p%d-gray", p);
+        save(prefix, name, gray, w, h);
+        if (colour) {
+            // the brightness of the coloured frame against the gray frame of the same page
+            long differs = 0;
+            for (size_t i = 0; i < gray.size(); i++) {
+                const int luma = (rgb[i * 3] * 77 + rgb[i * 3 + 1] * 150 + rgb[i * 3 + 2] * 29) >> 8;
+                if (abs(luma - (int)gray[i]) > 24)
+                    differs++;
+            }
+            char path[1024];
+            snprintf(path, sizeof(path), "%s-p%d-color.ppm", prefix, p);
+            FILE * f = fopen(path, "wb");
+            if (f) {
+                fprintf(f, "P6\n%d %d\n255\n", w, h);
+                fwrite(&rgb[0], 1, rgb.size(), f);
+                fclose(f);
+            }
+            printf("page %d: COLOUR (asked in %.1f ms), %s; frame has colour: %s; brightness far from the gray frame "
+                   "in %ld pixels of %ld; first %.1f ms, again %.1f ms (gray screen: %.1f, %.1f)\n",
+                   p, tAsk, ok ? "ok" : "FAILED",
+                   pbColorFoundRgb(&rgb[0], w * 3, w, h) ? "yes" : "no", differs, (long)gray.size(),
+                   tFirst, tAgain, tPlain, tPlainAgain);
+        } else {
+            long differs = 0;
+            for (size_t i = 0; i < gray.size(); i++)
+                if (gray[i] != same[i])
+                    differs++;
+            printf("page %d: gray (asked in %.1f ms), %s; differs from the gray screen in %ld pixels; first %.1f ms, "
+                   "again %.1f ms (gray screen: %.1f, %.1f)\n",
+                   p, tAsk, ok ? "ok" : "FAILED", differs, tFirst, tAgain, tPlain, tPlainAgain);
+        }
+    }
+    delete doc;
+    delete plain;
+    return 0;
+}
+
 int main(int argc, char ** argv)
 {
+    if (argc > 1 && strcmp(argv[1], "color") == 0)
+        return colorMode(argc, argv);
     if (argc > 1 && strcmp(argv[1], "words") == 0)
         return wordsMode(argc, argv);
     if (argc > 1 && strcmp(argv[1], "ribbon") == 0)

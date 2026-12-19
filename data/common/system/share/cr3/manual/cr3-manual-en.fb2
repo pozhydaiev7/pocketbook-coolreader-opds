@@ -542,6 +542,10 @@
      <p>The number of gray shades of the page buffer.</p>
      <p><emphasis>Value:</emphasis> auto / 2 / 3 / 4 / 8 bits per pixel</p>
      <image l:href="#i_026.png"/>
+     <subtitle>Color on a color screen (needs restart)</subtitle>
+     <p>The item is there only on a reader with a color screen. Covers, the pictures of books, colored text and the pages of PDF and DjVu files are shown in color; the pictures of a PDF or a DjVu read as a book are in color too. A page with color is refreshed more slowly than a page of text. In the night mode the pages of PDF and DjVu files are shown without color. With the item off everything is gray. A PDF or a DjVu read as a book is made anew when the item is changed, and its reading place is kept for each of the two ways.</p>
+     <p><emphasis>Value:</emphasis> on / off</p>
+     <image l:href="#i_026.png"/>
      <subtitle>Use new TOC menu</subtitle>
      <p>Show the table of contents in the new style; otherwise show a plain list of chapters with indents and page numbers.</p>
      <p><emphasis>Value:</emphasis> on / off</p>
