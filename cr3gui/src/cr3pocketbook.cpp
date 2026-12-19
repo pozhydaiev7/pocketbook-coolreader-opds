@@ -822,7 +822,22 @@ void CRPocketBookGlobals::saveState(int cpage, int npages)
         if (pbPerfOn())
             CRLog::info("perf: book state of the firmware: associated file %.1f ms", PB_PERF_MS(pbPerfNow() - perfAssoc));
     #ifdef PB_DB_STATE_SUPPORTED
-        if (proStateSaver.isSaveStateSupported())
+        // A reader with a colour screen: the book database of the firmware is not written. In the
+        // logs of a PocketBook 700 Era Color bsSave of libbookstate took 5125 and 5127 ms, the
+        // same to a few ms: the firmware waits its own 5 seconds in that call every time (a save
+        // takes about 0.35 s on InkPad 4). The library of that firmware does not open after some
+        // exits of the program, with the call cut short and with the call waited for alike, and
+        // this is the only call into the firmware at the exit that goes wrong there. The cost:
+        // the shelf of the firmware does not show the page read in this program. The place
+        // itself is kept by the program (.cr3hist).
+        if (pbColorScreenFound()) {
+            static bool told = false;
+            if (!told) {
+                told = true;
+                CRLog::info("book state of the firmware: not written on a reader with a colour screen, "
+                            "libbookstate is not called");
+            }
+        } else if (proStateSaver.isSaveStateSupported())
             proStateSaver.saveState((char *)cf.c_str(), cpage, npages);
     #endif
     }

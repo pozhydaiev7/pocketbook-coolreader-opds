@@ -2,7 +2,27 @@
 
 ## 0.0.8.7_color (test versions)
 
-The line for readers with a colour screen: the branch `color`, made from the release `0.0.8.6-opds`. Test builds: `0.0.8.7_color-alpha0.1` (2026-12-17), `0.0.8.7_color-alpha0.2` (2026-12-17).
+The line for readers with a colour screen: the branch `color`, made from the release `0.0.8.6-opds`. Test builds: `0.0.8.7_color-alpha0.1` (2026-12-17), `0.0.8.7_color-alpha0.2` (2026-12-17), `0.0.8.7_color-alpha0.3` (2026-12-18), `0.0.8.7_color-alpha0.4` (2026-12-18).
+
+### A reader with a colour screen: the book database of the firmware is not written (alpha0.4)
+
+- **The tester about alpha0.3** (PB700K3): the library of the firmware still does not open after some exits, and the program became slower: "Close book" answers after several seconds. With alpha0.2 put back it is quick again. The colour pictures are right.
+- **His two logs of alpha0.3**: `bsSave` of libbookstate took 5125.4 and 5127.2 ms (`bsLoad` 52.3 and 27.0 ms) and said "saved" both times; "Close book" waited 5185.1 and 5164.7 ms for it and the program ended properly (`EVT_HIDE`, `EVT_EXIT`). The tasks of the firmware are the same nine at the start and at the end of each run. The reader was restarted between the two runs (other process numbers of the tasks of the firmware). The book information window opened in 344 ms; slow menus are not in these logs.
+- **What the times say**: the same time to a few ms in both runs is a wait of the firmware that runs out, 5 seconds, in every save on that reader. On InkPad 4 a save takes 0.34-0.36 s, and 5 s only when the book is left right after its cache file was written. A call cut short is not the cause of the hang: the library hangs with the call waited for too. The call itself is the only one into the firmware at the exit that goes wrong on that reader, and it writes the database the library of the firmware lives on.
+- **Changed** (`cr3pocketbook.cpp`, `CRPocketBookGlobals::saveState`): on a reader with a colour screen libbookstate is not called at all, one line of the log says so. The wait of alpha0.3 is taken out (`waitJobs`, `stateSaved`, `PB_STATE_WAIT_MS`, the block in `closing`): with no call there is nothing to wait for. The associated file, `BookReady` and `AddLastOpen` are as they were. The rest is alpha0.2: the book is closed on the screen, one copy of the program is off. Gray readers are as they were.
+- **The cost on a colour reader**: the shelf of the firmware does not show the page read in this program. The place in the book is kept by the program itself.
+- **A log of the release `0.0.6-17-63` from the same reader** (the tester put that release back to compare: "hangs all the time, often does not answer a tap"): one run of 13 s with a proper "Close book". That release has no log switch; it wrote the log because `crlog.ini` of the test build was still on the reader, and it keeps the last run only. It has no guard of the registers and tells the firmware the page in the thread of the program before `CloseApp()`.
+- **That this removes the hang is not known.** With it the program makes no call into the firmware at its end besides `CloseApp()`. If the library hangs all the same, the behaviour of alpha0.2 is the one to keep for colour readers.
+- **Not checked on a reader.** The build for a reader has 0 errors.
+
+### A reader with a colour screen: the program ends after the firmware has the page of the book (alpha0.3)
+
+- **The tester about alpha0.2** (PB700K3): the hang of the library is still there and comes unevenly: at times never, at times after the first, second or third exit; once the reader restarted itself after a hang. So neither the way a book is closed nor one copy of the program is the cause, or not alone.
+- **His two logs of alpha0.2**: both runs end properly and the same way, the tasks of the firmware are the same eight at the start and at the end of both (`eink-reader.app` 1409 and `explorer.app` "@Library" 1289 among them), nothing is started or ended by the firmware while the program leaves. Which of the exits hung is not known.
+- **Found in them**: the page of the book is told to the firmware (libbookstate: `bsLoad`, `bsSetCPage`, `bsSave`, `bsClose`) by a thread that is not waited for (`CRPocketBookProStateSaver::saveState`, since `0.0.8.2-opds`, made for the Home key). At "Close book" the thread is started (`book state of the firmware 0.5` ms is the time of starting it) and the program ends 20 ms later. The line the thread writes when its call is over (`perf: book state of the firmware: bsLoad ... bsSave ...`) is in neither log, and in none of the logs of alpha0.1: **every "Close book" on that reader ended the process with a thread inside the library that writes the book database of the firmware.** The versions up to `0.0.8.1-opds` made the call in the thread of the program and ended after it.
+- **Changed** (`cr3pocketbook.cpp`, `closing`, `CRPocketBookProStateSaver::waitJobs`, `CRPocketBookGlobals::stateSaved`): on a reader with a colour screen "Close book" waits for the thread before `CloseApp()`, 7 s at most (`PB_STATE_WAIT_MS`; the first step of the call takes 5 s when the firmware does not answer), and writes how long it waited and whether the call was over. The page stays on the screen meanwhile. Gray readers are as they were.
+- **That this is the cause of the hang is not known.** It is the last thing the program does with the firmware at its end that the versions before `0.0.8.2-opds` did otherwise. The next log shows the times of the call on that reader and whether it is ever answered.
+- **Not checked on a reader.** The build for a reader has 0 errors.
 
 ### A reader with a colour screen closes its book on the screen (alpha0.2)
 
