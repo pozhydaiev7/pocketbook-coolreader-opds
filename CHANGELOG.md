@@ -7,6 +7,15 @@ the switch, a file manager, network sources and a transfer of books over Wi-Fi.
 
 Test builds: 0.0.9.0-opds-alpha1.
 
+### The icon of the item "CoolReader" in the look of the firmware's icons (alpha1)
+
+- The icon was a book in heavy lines on a gray disc, the tapped one the same on a dark disc: next
+  to the icons of the firmware (thin lines, no background, no fill) it looked foreign (the owner,
+  by a photo of the Applications screen of InkPad 4). It is the open book of Lucide
+  (`thirdparty/lucide/book-open.svg`, ISC, 1.94.0) with the letters C and R set in Segoe UI, lines
+  of about 3 px of 128, no background; the tapped icon has the same picture with heavier lines.
+  `dev/tools/make_app_icon.py` makes both files (Edge headless draws the picture at 1024 px).
+
 ### The item "CoolReader" of the Applications screen, file associations set by the program (alpha1)
 
 - **A start without a book** (`main`, `pbBookForStart`, `cr3gui/src/cr3pocketbook.cpp`): it said

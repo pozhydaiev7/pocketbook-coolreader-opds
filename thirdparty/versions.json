@@ -128,6 +128,17 @@
       "licenses": [
         "Readme.markdown"
       ]
+    },
+    {
+      "name": "Lucide icons",
+      "directory": "lucide",
+      "version": "1.94.0",
+      "source": "https://raw.githubusercontent.com/lucide-icons/lucide/1.94.0/icons/book-open.svg",
+      "sha256": "b9098657785d03b85d2b51edbd373ba63c8326551fc9677014562ec5bb1de2ae",
+      "use": "the open book of the icon of the item CoolReader of the Applications screen (dev/tools/make_app_icon.py); only icons/book-open.svg and LICENSE (ISC) are kept, unmodified",
+      "licenses": [
+        "LICENSE"
+      ]
     }
   ],
   "firmware": [
