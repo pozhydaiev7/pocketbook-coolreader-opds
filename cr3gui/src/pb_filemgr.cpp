@@ -706,13 +706,13 @@ void FmItem::Draw(LVDrawBuf & buf, lvRect & rc, CRRectSkinRef skin, CRRectSkinRe
         }
         if (!e.kind.empty()) {
             if (!info.empty())
-                info << DOT;
+                info << lString32(DOT);
             info << u32(e.kind);
         }
         if (e.size > 0)
             info << (info.empty() ? lString32() : lString32(DOT)) << sizeText(e.size);
         if (e.mtime > 0)
-            info << DOT << dateText(e.mtime);
+            info << lString32(DOT) << dateText(e.mtime);
         lines.push_back(Line(info, xf, true));
     } else {
         lString32 info;
@@ -2256,7 +2256,9 @@ void PbFileManager::showInfo(int index)
         text << "\n";
     }
     text << "\n" << u32(e.path) << "\n";
-    text << u32(e.kind) << DOT << sizeText(e.size) << DOT << dateText(e.mtime);
+    // DOT is UTF-8: "<<" of an engine string takes 8-bit text byte by byte ("Â·" on the screen),
+    // its constructor reads UTF-8
+    text << u32(e.kind) << lString32(DOT) << sizeText(e.size) << lString32(DOT) << dateText(e.mtime);
     if (e.percent >= 0) {
         lString32 read(_("Read: $1%"));
         read.replaceParam(1, num(e.percent / 100));

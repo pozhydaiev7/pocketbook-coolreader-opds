@@ -5,7 +5,16 @@
 The plan of the version: an item of its own on the Applications screen, file associations without
 the switch, a file manager, network sources and a transfer of books over Wi-Fi.
 
-Test builds: 0.0.9.0-opds-alpha1.
+Test builds: 0.0.9.0-opds-alpha1, 0.0.9.0-opds-alpha2.
+
+### The separator of the book rows of the file manager was "Â·" (alpha2)
+
+- In the row of a book ("Read: 0%  ·  fb2  ·  621 KB  ·  date") and in "Book info" of the file
+  manager the separator was shown as "Â·" (the owner, InkPad 4). It is UTF-8 (`DOT`,
+  `opds/opdsmenu.cpp`), and `<<` of an engine string appends 8-bit text byte by byte, as
+  Latin-1; the constructor of `lString32` reads UTF-8. The three places put it in through the
+  constructor now (`pb_filemgr.cpp`); the other appends of the manager, the network folders and
+  the transfer are of ASCII text.
 
 ### The icon of the item "CoolReader" in the look of the firmware's icons (alpha1)
 
