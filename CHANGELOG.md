@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.0.8.7-opds (test versions)
+## 0.0.8.7-opds — 2026-12-20
 
-Test builds: `0.0.8.7-opds-alpha1` (2026-12-17), `0.0.8.7-opds-alpha2` (2026-12-19).
+The release: the code of `0.0.8.7-opds-alpha2` with the version of the release, nothing else changed. Test builds: `0.0.8.7-opds-alpha1` (2026-12-17), `0.0.8.7-opds-alpha2` (2026-12-19).
 
 ### Colour screens in the main line (alpha2)
 

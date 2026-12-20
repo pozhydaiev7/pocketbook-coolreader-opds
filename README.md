@@ -13,10 +13,12 @@ the current engine of CoolReader, and adds:
 - **updates over the network**, from the releases of this repository;
 - **PDF and DjVu** (since 0.0.8), as the file has them or as a book in your font;
 - **reading position sync** with KOReader (since 0.0.8);
+- **colour** on readers with a colour screen (since 0.0.8.7): covers, pictures, PDF and DjVu;
 - citations selected by touch, auto rotation, six touch skins and the changes of the community build
   0.0.6-17-62.2 by sergkv12 ([4pda](https://4pda.to/forum/index.php?showtopic=886480&st=2420#entry76669650)).
 
-Tested on **PocketBook 743G (InkPad 4)** with firmware **U743g 6.11.1683**.
+Tested on **PocketBook 743G (InkPad 4)** with firmware **U743g 6.11.1683**; the colour on
+**PocketBook 700 Era Color** with firmware **U700k3.6.10.2359**.
 
 --------------------------------------------------------------------------------
 
@@ -50,6 +52,15 @@ Since 0.0.8-opds.
 - **Search over the pages** (since 0.0.8.1). A PDF with text and a DjVu with a text layer are searched in the original view too: the places found are shown on the page, and a panel under it leads to the previous and to the next one.
 - **An orientation of their own.** *Settings → PDF and DjVu settings → Orientation of the pages*: for example scans in landscape while books stay upright.
 - *Settings → File associations* gives any kind of file back to the reading program of the firmware.
+
+### Colour screens
+
+Since 0.0.8.7-opds.
+
+- **Found by itself.** On a reader with a colour screen (the screen of the firmware has 24 bits a pixel) covers, the pictures of a book and the pages of a PDF or a DjVu that have colour are shown in colour. A reader with a gray screen works as before.
+- **The screen** follows KOReader: an area with colour gets the colour adjustment of the firmware and its high quality update, a page of text the usual fast one.
+- **The setting:** *Display settings → Color on a color screen*, on by default; the row is there only on a colour reader.
+- **On a colour reader** a book is closed with the page on the screen, a second book opened from the library starts its own CoolReader, and the library of the reader does not show how far a book opened in CoolReader was read: the firmware of PocketBook 700 Era Color did not open its library after some exits otherwise. The place in the book is kept by CoolReader.
 
 ### Reading position sync
 
