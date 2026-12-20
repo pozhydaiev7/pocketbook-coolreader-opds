@@ -215,6 +215,22 @@ int OpdsMenu::setupRows(bool twoLines)
     return _rows;
 }
 
+int OpdsMenu::setupRowsOfHeight(int rowHeight)
+{
+    reconfigure(0);
+    fitCaption();
+    lvRect client;
+    getClientRect(client);
+    // the rows share the height of the list: a row is never lower than asked
+    _rows = rowHeight > 0 ? client.height() / rowHeight : 8;
+    if (_rows < 2)
+        _rows = 2;
+    if (_rows > 30)
+        _rows = 30;
+    _pageItems = _rows;
+    return _rows;
+}
+
 void OpdsMenu::reconfigure(int flags)
 {
     CRFullScreenMenu::reconfigure(flags);

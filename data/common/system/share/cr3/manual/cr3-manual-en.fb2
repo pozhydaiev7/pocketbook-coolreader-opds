@@ -155,6 +155,7 @@
     <p>Items of the reading menu, from left to right:</p>
     <cite>
      <p>• <strong>Exit the book</strong> – to the screen it was opened from;</p>
+     <p>• <strong>Files</strong> – open the file manager;</p>
      <p>• <strong>Contents</strong> – open the table of contents;</p>
      <p>• <strong>Bookmarks</strong> – open the list of bookmarks;</p>
      <p>• <strong>Dictionary</strong> – open the chosen dictionary;</p>
@@ -187,6 +188,24 @@
      <p>• Settings.</p>
     </cite>
     <p>The commands of this menu can be changed in <emphasis>keymaps.ini</emphasis>; the look of the icons depends on the interface skin.</p>
+   </section>
+   <section>
+    <title>
+     <p>File manager</p>
+    </title>
+    <p>The folder icon in the top row of the reading menu (right of "Home") opens the file manager of the program: the folders of the reader and the books in them, without going to the PocketBook library.</p>
+    <p>The first screen: "<emphasis>Recent books</emphasis>", "<emphasis>Internal storage</emphasis>", "<emphasis>SD card</emphasis>" (when one is in) and the favourite folders. A tap opens a folder or a book. The arrow of the title goes one level up, and from the first screen back to the book; a long press on that arrow goes back to the book at once. A long list is turned with the arrows in the top right corner.</p>
+    <p>A row of a book: the cover (or a plate with the format), the title, the author, the series with its number and, in small letters, what has been read, the format, the size and the date of the file. The titles, authors, series and covers are read from FB2 books (also FB2 in ZIP) and EPUB books; books of other formats are shown by their file names. The covers come a moment after the list; what has been read is kept, and the next time the folder is shown at once. A row of a folder: how many books and folders are in it.</p>
+    <p>A long press on a row opens its menu: for a book "<emphasis>Open</emphasis>", "<emphasis>Book information</emphasis>", "<emphasis>Delete the book</emphasis>" (after a question; the open book cannot be deleted); for a folder "<emphasis>Open</emphasis>" and "<emphasis>Add to favourites</emphasis>" or "<emphasis>Remove from favourites</emphasis>". The favourite folders are on the first screen. The last line of the menu, "<emphasis>Cancel</emphasis>", closes it with nothing done.</p>
+    <p>When the program is left with the file manager on the screen, the item "CoolReader" of the Applications screen opens it again at the same place. The settings of the manager are in the folder "<emphasis>File manager settings</emphasis>" of the settings menu.</p>
+    <p>Every screen of the manager but the first begins with the row "<emphasis>First screen</emphasis>" (a house): from any depth it goes back to the favourite folders, the storages and the network folders. The arrow of the title goes one level up.</p>
+    <p><strong>Network folders.</strong> On the first screen, under the favourite folders, are the FTP, WebDAV and SMB (shared folders of Windows and of network disks) servers, and the last row "<emphasis>Add a network folder</emphasis>". A tap on that row offers the kind of the server, then its card opens: a tap on a row of the card types its value on the keyboard (to clear a field, type a space). "<emphasis>Check the connection</emphasis>" connects to the server and tells the result, "<emphasis>Open</emphasis>" shows its folders, "<emphasis>Take out of the list</emphasis>" removes the entry (nothing on the server is deleted). A long press on the row of a server opens the card too: "<emphasis>Settings of the folder</emphasis>".</p>
+    <p><strong>FTP:</strong> an address like ftp://192.168.1.10:21 (the port may be left out), the folder on the server. The connection mode is usually passive; a few servers need the active one. Plain FTP only, without encryption (FTPS).</p>
+    <p><strong>WebDAV:</strong> the full address of the folder, for example https://cloud.example.com/remote.php/dav/files/name (Nextcloud) or the WebDAV address of your network disk, for example 192.168.1.10:8080 (an address without http:// or https:// is opened over http).</p>
+    <p><strong>Anonymous connection</strong> is there for all three kinds and is on for a new folder: no login and no password are needed or shown. FTP logs in as anonymous, WebDAV sends none, SMB logs in as a guest, then anonymously (Windows lets in so only when its sharing has no password). Turn it off, and the rows of the login and the password appear, for SMB the domain too.</p>
+    <p><strong>SMB:</strong> the computer (its address or name), the shared folder, the login and the password of Windows or of the network disk, a domain or a workgroup when one is needed. SMB 2 and SMB 3 are supported.</p>
+    <p>In a network folder a tap on a folder opens it, and a tap on a file downloads it to the folder of the downloaded books (Books by default) with a progress bar. When the file is already there, the program asks whether to replace it; it offers to open a downloaded book. The room is checked before a download: at least 200 MB are always left free on the reader. A long press on a file or a folder of a server: "<emphasis>Download</emphasis>", "<emphasis>Delete on the server</emphasis>" (after a question), "<emphasis>New folder here</emphasis>", "<emphasis>Cancel</emphasis>". A long press on a book of the reader: "<emphasis>Send to a network folder</emphasis>": the book goes to the folder of the server opened last, or to its top. A transfer once begun cannot be stopped.</p>
+    <p>The network goes through Wi-Fi and the certificates of the firmware. When the certificate of a server cannot be checked, the program connects without the check, as the program update does. An error of a server is shown in a message and in a row of the list.</p>
    </section>
    <section>
     <title>
@@ -660,6 +679,32 @@
     </section>
     <section>
      <title>
+      <p>File manager settings</p>
+     </title>
+     <p>Every setting of the file manager is in this folder of the settings menu.</p>
+     <p><strong>View of the list:</strong> with covers (a cover and several lines of text) / one line.</p>
+     <p><strong>Covers of the books:</strong> on / off. Without covers a plate with the format stands in their place.</p>
+     <p><strong>Size of the covers:</strong> small / medium / large. The larger the covers, the fewer books on a screen.</p>
+     <p><strong>Titles and authors from the books:</strong> on / off. Off: the books are shown by their file names.</p>
+     <p><strong>Sort the books by:</strong> file name / author, then title / title, then author / date / size. <strong>Sort order:</strong> ascending / descending. The folders always come first, by name. To sort a folder by titles or authors, the program reads its books the first time the folder is opened (up to 300); after that they are taken from memory.</p>
+     <p><strong>Hide folders without books:</strong> on / off. Folders with no book at any depth are not shown; large folders open more slowly.</p>
+     <p><strong>Show hidden folders:</strong> on / off: folders and files whose names begin with a dot.</p>
+     <p><strong>Start from the Applications screen:</strong> where I left the program (the book or the file manager, whichever was on the screen) / the book read last / the file manager / recent books / the folder of the book read last.</p>
+     <p><strong>Favourite folders:</strong> the list of the favourite folders; a tap takes a folder out of it. Folders are added by a long press on a folder in the file manager.</p>
+     <p><strong>Folder for the downloaded books:</strong> where the files of the network folders are saved (/mnt/ext1/Books by default). A tap opens the keyboard.</p>
+    </section>
+    <section>
+     <title>
+      <p>Wi-Fi transfer settings</p>
+     </title>
+     <p>The Wi-Fi transfer takes books from a phone or a computer without a cable: meanwhile the reader is a small web server in your Wi-Fi network. There is no password: the transfer is meant for a home network.</p>
+     <p><strong>Start the Wi-Fi transfer:</strong> turns Wi-Fi on when it is off and opens the screen of the transfer with an address like http://192.168.1.20:8080 and its QR code. Open the address in a browser of a phone or a computer in the same network, choose the files or drop them on the page: they are sent at once. The screen of the reader shows the file being taken and the files taken.</p>
+     <p>Any file of any size is taken; the one limit is the room: at least 200 MB are always left free on the reader, and on a FAT32 memory a file cannot be 4 GB or larger. A file of a name that is there does not replace it: the new one gets a number, for example "book (2).fb2". After the stop the PocketBook library is updated by itself.</p>
+     <p>While the transfer is on, the reader does not sleep and does not turn Wi-Fi off, so the battery runs down faster. The transfer stops with the button "<emphasis>Stop the transfer</emphasis>", with the arrow of the title, when the program is left and after the time set without files. When Wi-Fi is lost, the screen shows the button "<emphasis>Connect Wi-Fi</emphasis>".</p>
+     <p><strong>Folder for the books sent over Wi-Fi:</strong> where the files are saved (/mnt/ext1/Books by default). <strong>Port:</strong> 8080 / 8000 / 8888 / 80; when the port is taken, the next one is used. <strong>Stop without files after:</strong> 5 / 10 / 20 / 30 minutes / never.</p>
+    </section>
+    <section>
+     <title>
       <p>Dictionary settings</p>
      </title>
      <p>A submenu with the settings of the dictionary window.</p>
@@ -717,8 +762,12 @@
      </title>
      <p>A folder of the settings menu with a line for every kind of file the program opens: FB2, EPUB, MOBI (also PRC, AZW, PDB), DOC (also DOCX, ODT), RTF, TXT, HTML, CHM, PDF, DjVu. A tap switches the value, which shows what the list of the reader says now. Until you change the lines of PDF and DjVu, the program of the reader opens these files.</p>
      <p>"No": CoolReader is not offered for such files. "In the Open with list": CoolReader is in the "Open with" menu of a file, and a tap opens the file with the program that opened it before. "By default": a tap opens the file with CoolReader, the other program stays in "Open with".</p>
-     <p>The reader does not remember a choice made in "Open with": a tap opens a file with the first program of the list, and this setting puts CoolReader first. The program changes only the lines of the chosen files in the list of the reader (system/config/extensions.cfg); the other lines and the other programs stay. If the library of the reader does not notice the change, restart the reader.</p>
+     <p>The reader does not remember a choice made in "Open with": a tap opens a file with the first program of the list, and this setting puts CoolReader first. The program changes only the lines of the chosen files in the list of the reader (system/config/extensions.cfg); the other lines and the other programs stay. The program tells the reader about the change; if the library does not notice it all the same, restart the reader.</p>
      <p><emphasis>Value:</emphasis> no / in the Open with list / by default</p>
+     <p><strong>The first start.</strong> The package of the program brings no file associations of its own and does not overwrite the list of the reader; the lines of other programs (KOReader, for one) stay. After the install, start CoolReader once: with the item "CoolReader" of the Applications screen or by a tap on any book. At its first start on a reader the program puts itself first for all its kinds of files, and books open in it by a tap from then on. This is done once: what you choose in this folder afterwards, the program does not change by itself. If CoolReader was on the reader already, its associations stay as they were.</p>
+     <p><strong>Reset the file associations</strong> (the last line of the folder): after a question the program takes itself out of every line of the list of the reader; the lines of other programs stay. Books open in the programs of the reader again, as before CoolReader was installed. Then it is enough to delete the folders of the program (system/share/cr3, system/bin/cr3-pb.app, applications/CoolReader.app and applications/icons/coolreader*.bmp), and the reader is as it was before the install.</p>
+     <p><strong>The item "CoolReader" of the Applications screen</strong> starts the program without a book chosen: the book you read last opens at its page; on a reader where nothing has been read with CoolReader yet, this manual opens. If the program runs in the background, the item brings it back to the screen.</p>
+     <p>When the program is left with the file manager on the screen, the item "CoolReader" opens it again at the same place (the setting "<emphasis>Start from the Applications screen</emphasis>" of the "<emphasis>File manager settings</emphasis>").</p>
     </section>
     <section>
      <title>

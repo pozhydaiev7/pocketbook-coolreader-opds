@@ -7,8 +7,10 @@
 #include "pb_openwith.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <string>
+#include <sys/stat.h>
 #include <unistd.h>
 #include <vector>
 
@@ -41,7 +43,8 @@ struct Group {
 };
 
 // What the engine opens by the name of a file (crengine/src/bookformats.cpp), and the two kinds
-// of the picture mode. The web extensions after mht are those the package has always listed.
+// of the picture mode. The web extensions from mht on are those the list of the package named
+// up to 0.0.8.7: the firmware knows none of them, so their lines are given here.
 const Group GROUPS[PB_OPEN_GROUP_COUNT] = {
     { "cr3.pocketbook.openwith.fb2", "FB2",
       { { "fb2", "@FB2_file", "ICON_FB2" }, { "fb2.zip", NULL, NULL }, { "fb3", NULL, NULL }, { NULL, NULL, NULL } } },
@@ -58,8 +61,9 @@ const Group GROUPS[PB_OPEN_GROUP_COUNT] = {
       { { "txt", "@Text_file", "ICON_TXT" }, { "tcr", NULL, NULL }, { "pml", NULL, NULL }, { NULL, NULL, NULL } } },
     { "cr3.pocketbook.openwith.html", "HTML",
       { { "html", "@HTML_file", "ICON_HTML" }, { "htm", "@HTML_file", "ICON_HTM" }, { "xhtml", NULL, NULL },
-        { "shtml", NULL, NULL }, { "mht", NULL, NULL }, { "asp", NULL, NULL }, { "cgi", NULL, NULL },
-        { "jsp", NULL, NULL }, { "php", NULL, NULL }, { "pl", NULL, NULL }, { NULL, NULL, NULL } } },
+        { "shtml", NULL, NULL }, { "mht", "@HTML_file", "ICON_HTM" }, { "asp", "@HTML_file", "ICON_HTM" },
+        { "cgi", "@HTML_file", "ICON_HTM" }, { "jsp", "@HTML_file", "ICON_HTM" }, { "php", "@HTML_file", "ICON_HTM" },
+        { "pl", "@HTML_file", "ICON_HTM" }, { NULL, NULL, NULL } } },
     { "cr3.pocketbook.openwith.chm", "CHM",
       { { "chm", "@Z_HTML_file", "ICON_CHM" }, { NULL, NULL, NULL } } },
     { "cr3.pocketbook.pdf.openwith", "PDF",
@@ -210,11 +214,11 @@ void pbOpenWithStatesOf(const char * userList, const char * firmwareList, int st
     }
 }
 
-bool pbOpenWithSetIn(const char * userList, const char * firmwareList, int group, int state)
+namespace {
+
+/// The lines of the group in the list of the user, changed in memory. True: a line has changed.
+bool setGroup(Lists & lists, int group, int state)
 {
-    if (group < 0 || group >= PB_OPEN_GROUP_COUNT)
-        return false;
-    Lists lists(userList, firmwareList);
     List & user = lists.user;
     bool changed = false;
     for (const Ext * e = GROUPS[group].exts; e->ext != NULL; e++) {
@@ -257,9 +261,20 @@ bool pbOpenWithSetIn(const char * userList, const char * firmwareList, int group
             changed = true;
         }
     }
-    if (!changed)
+    return changed;
+}
+
+/// The list of the user written as a new file first, then given its name: a list cut short would
+/// leave the reader without its programs. A list with no line left is removed.
+bool writeList(const List & user, const char * userList)
+{
+    if (user.lines.empty()) {
+        if (unlink(userList) != 0 && access(userList, F_OK) == 0) {
+            OW_ERROR("open with: cannot remove %s", userList);
+            return false;
+        }
         return true;
-    // a new file first, then its name: a list cut short would leave the reader without its programs
+    }
     const std::string temp = std::string(userList) + ".cr3tmp";
     FILE * f = fopen(temp.c_str(), "wb");
     if (f == NULL) {
@@ -278,9 +293,103 @@ bool pbOpenWithSetIn(const char * userList, const char * firmwareList, int group
         OW_ERROR("open with: %s is left as it was", userList);
         return false;
     }
+    return true;
+}
+
+bool namesThisProgram(const List & list)
+{
+    std::string fields[5];
+    for (size_t i = 0; i < list.lines.size(); i++)
+        if (splitLine(list.lines[i], fields) && stateOfPrograms(fields[3]) != PB_OPEN_WITH_NONE)
+            return true;
+    return false;
+}
+
+} // namespace
+
+bool pbOpenWithSetIn(const char * userList, const char * firmwareList, int group, int state)
+{
+    if (group < 0 || group >= PB_OPEN_GROUP_COUNT)
+        return false;
+    Lists lists(userList, firmwareList);
+    if (!setGroup(lists, group, state))
+        return true;
+    if (!writeList(lists.user, userList))
+        return false;
     OW_INFO("open with: %s files %s", GROUPS[group].name,
             state == PB_OPEN_WITH_DEFAULT ? "are opened by this program"
             : state == PB_OPEN_WITH_LISTED ? "have this program in the list" : "are not tied to this program");
+    return true;
+}
+
+int pbOpenWithFirstStartIn(const char * userList, const char * backupList, const char * firmwareList,
+                           const char * marker)
+{
+    if (access(marker, F_OK) == 0)
+        return PB_OPEN_FIRST_DONE_BEFORE;
+    int result = PB_OPEN_FIRST_KEPT;
+    Lists lists(userList, firmwareList);
+    List backup;
+    readList(backupList, backup);
+    if (!namesThisProgram(lists.user) && !namesThisProgram(backup)) {
+        bool changed = false;
+        for (int g = 0; g < PB_OPEN_GROUP_COUNT; g++)
+            changed = setGroup(lists, g, PB_OPEN_WITH_DEFAULT) || changed;
+        if (changed && !writeList(lists.user, userList))
+            return PB_OPEN_FIRST_FAILED;
+        result = PB_OPEN_FIRST_SET;
+    }
+    // on a reader that never had the program the folder of the marker is not there yet
+    const std::string folder = std::string(marker).substr(0, std::string(marker).rfind('/'));
+    if (folder != marker)
+        mkdir(folder.c_str(), 0777);
+    FILE * f = fopen(marker, "wb");
+    if (f == NULL) {
+        OW_ERROR("open with: cannot write %s", marker);
+        return result == PB_OPEN_FIRST_SET ? PB_OPEN_FIRST_SET : PB_OPEN_FIRST_FAILED;
+    }
+    fputs("The file associations of CoolReader were set at its first start.\n", f);
+    fclose(f);
+    OW_INFO("open with: the first start of the program on this reader: %s",
+            result == PB_OPEN_FIRST_SET ? "it opens all its kinds of files by a tap"
+                                        : "the list names the program already and is left as it is");
+    return result;
+}
+
+bool pbOpenWithResetIn(const char * userList, const char * firmwareList)
+{
+    Lists lists(userList, firmwareList);
+    List & user = lists.user;
+    readList(firmwareList, lists.firmware);
+    lists.firmwareRead = true;
+    bool changed = false;
+    for (size_t i = 0; i < user.lines.size(); ) {
+        std::string fields[5];
+        if (!splitLine(user.lines[i], fields) || stateOfPrograms(fields[3]) == PB_OPEN_WITH_NONE) {
+            i++;
+            continue;
+        }
+        std::vector<std::string> programs;
+        splitPrograms(fields[3], programs);
+        std::string left;
+        for (size_t p = 0; p < programs.size(); p++)
+            if (programs[p] != THIS_PROGRAM)
+                left += (left.empty() ? "" : ",") + programs[p];
+        const std::string line = fields[0] + ":" + fields[1] + ":" + fields[2] + ":" + left + ":" + fields[4];
+        const int at = lineOf(lists.firmware, fields[0].c_str());
+        changed = true;
+        // no program left, or the line says what the firmware says: the line goes
+        if (left.empty() || (at >= 0 && lists.firmware.lines[at] == line))
+            user.lines.erase(user.lines.begin() + i);
+        else
+            user.lines[i++] = line;
+    }
+    if (!changed)
+        return true;
+    if (!writeList(user, userList))
+        return false;
+    OW_INFO("open with: the program is taken out of the list; %d lines of other programs are left",
+            (int)user.lines.size());
     return true;
 }
 
@@ -293,5 +402,29 @@ void pbOpenWithStates(int states[PB_OPEN_GROUP_COUNT])
 bool pbOpenWithSet(int group, int state)
 {
     return pbOpenWithSetIn(CONFIGPATH "/extensions.cfg", SYSTEMDATA "/config/extensions.cfg", group, state);
+}
+
+int pbOpenWithFirstStart()
+{
+    return pbOpenWithFirstStartIn(CONFIGPATH "/extensions.cfg", CONFIGPATH "/extensions.bak",
+                                  SYSTEMDATA "/config/extensions.cfg", CONFIGPATH "/cr3/associations.set");
+}
+
+bool pbOpenWithReset()
+{
+    return pbOpenWithResetIn(CONFIGPATH "/extensions.cfg", SYSTEMDATA "/config/extensions.cfg");
+}
+
+void pbOpenWithNotify()
+{
+    // as the switch of the Applications screen did it up to 0.0.8.7: the event 154 to every task
+    const char * tool = access("/usr/bin/iv2sh", X_OK) == 0 ? "/usr/bin/iv2sh" : "/ebrmain/bin/iv2sh";
+    if (access(tool, X_OK) != 0) {
+        OW_INFO("open with: no iv2sh on this reader, the firmware reads the list at its next start");
+        return;
+    }
+    const std::string command = std::string(tool) + " SendEventTo -1 154";
+    const int rc = system(command.c_str());
+    OW_INFO("open with: the firmware is told to read the list again (%s): %d", command.c_str(), rc);
 }
 #endif

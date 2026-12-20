@@ -22,6 +22,7 @@
 #include "cr3pocketbook.h"
 #include "web.h"
 #include "opdsmenu.h"
+#include "pb_debug.h"
 
 extern V3DocViewWin * main_win;
 
@@ -633,6 +634,7 @@ bool OpdsBrowser::fetch(const std::string & url, opds::Feed & feed)
     ShowHourglassForce();
     std::string body = web::get(url);
     CRLog::info("OPDS: got %d bytes, HTTP %ld", (int)body.size(), web::lastHttpCode);
+    pbLogStep("OPDS: a list loaded");
 
     if (loginRefused())
         return false;

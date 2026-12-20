@@ -1,5 +1,305 @@
 # Changelog
 
+## 0.0.9.0-opds (test versions)
+
+The plan of the version: an item of its own on the Applications screen, file associations without
+the switch, a file manager, network sources and a transfer of books over Wi-Fi.
+
+Test builds: 0.0.9.0-opds-alpha1.
+
+### The item "CoolReader" of the Applications screen, file associations set by the program (alpha1)
+
+- **A start without a book** (`main`, `pbBookForStart`, `cr3gui/src/cr3pocketbook.cpp`): it said
+  "No book to open!" and ended. It opens the book that was open last now, at its page; the name
+  of that book is kept in `system/state/cr3/last.book`, written when a book is named to the program
+  (`pbRememberLastBook`). With no such book, or its file gone, the manual in the language of the
+  reader opens. A book that does not open is forgotten, so that the next start opens the manual.
+- **A copy that runs** is brought to the screen by a start without a book, with the book it has
+  open: by the launcher (`system/bin/cr3-pb.app`, `SetActiveTask` of `iv2sh`) and by the program
+  where the launcher could not (`pbHandBookToRunningCopy`). On a colour reader "one copy" is off,
+  as before: a second copy starts.
+- **`applications/CoolReader.app`**: the item of the Applications screen; it runs the launcher
+  without a book. Its title and icon (`applications/icons/coolreader.bmp`, `coolreader_f.bmp`,
+  128 x 128, 8-bit gray) are named to the firmware by the entry `U_CoolReader` of
+  `system/config/desktop/view.json` (firmware 6), which is also named in the list `apps` of the
+  first group of the screen, put in at every start when it is missing or different. The first
+  build of alpha1 wrote the entry as the comment of the file describes it
+  (`"icon": { "path": "applications/..." }`, not in a group): InkPad 4 showed the icon of the
+  firmware. The entry has whole paths as plain strings now and is in the group, the form the
+  guides of KOReader (MobileRead wiki) and Taranis give for firmware 6.8 (`pbAppItemSet`, `cr3gui/src/pb_appitem.cpp`,
+  cJSON). A file that is not JSON of the known form, or no file (firmware 5), is left alone: the
+  item is there with the icon the firmware gives an unknown program.
+- **The package has no file associations any more**: `system/Config/extensions.cfg` replaced the
+  list of the reader at every install, with the lines of other programs (KOReader). The program
+  sets the list at its first start on a reader (`pbOpenWithFirstStart`, `pb_openwith.cpp`): it is
+  put first in the lines of all its kinds of files, the other programs of the lines stay. Once
+  only: the marker `system/config/cr3/associations.set`. A list that names the program already (a
+  reader set up by a package up to 0.0.8.7), or such a list moved aside by the switch
+  (`extensions.bak`), is left as it is. The web extensions the list of the package named (mht,
+  asp, cgi, jsp, php, pl) get their lines from the program now.
+- **Reset the file associations** (*Settings → File associations*, the last line;
+  `PB_CMD_OPENWITH_RESET`, `pbOpenWithResetIn`): after a question of the firmware the program is
+  taken out of every line; a line with no program left and a line that says what the list of the
+  firmware says go, a list with no line left is removed. The entry of the item in `view.json` goes
+  too (put back at the next start of the program, if it is kept).
+- **The firmware is told** (`pbOpenWithNotify`): the event 154 to every task, by `iv2sh
+  SendEventTo -1 154`, as the switch did, after the first start, a change in the settings and the
+  reset. The probe of 0.0.9.0 (InkPad 4, firmware 6.8) saw the event taken.
+- **`Cool Reader Selector.app` is removed**: the package does not have it; `install.sh` (while
+  the marker of the first start is not there) and the program at its first start delete it from
+  the Applications screen, once: a switch the user puts there afterwards stays. A list it moved aside
+  (`extensions.bak`) stays.
+- **The package checks** (`dev/build/build_package.sh`): nothing of `system/config` or
+  `system/state`; in `applications` the item and its two icons.
+- **Checked on the PC** (a check program with the lists of the owner's reader): a reader without
+  a list gets 24 lines with the program first, the second start does nothing, the reset removes
+  the list; the list of the package 0.0.8.7 with a line of KOReader is kept at the first start,
+  and the reset leaves the line of KOReader alone; a list moved aside by the switch is kept;
+  `view.json` of the reader gets the entry once, stays valid JSON, the entry is taken out; a file
+  that is not JSON is left alone.
+- **Seen on the reader** (InkPad 4, the first build of alpha1): the item opens the book read
+  last; the first start left the list of associations as it was, wrote the marker, removed the
+  switch and put the entry into `view.json`; the icon stayed that of the firmware (above). A
+  package copied by USB while the program of the version before runs in the background: the
+  reader ran the old program until its restart ("No book to open!" at the item).
+- **Not checked on a reader**: the icon with the entry in its new form, the reset, a book of an
+  archive as the book read last, a reader that never had the program.
+
+### The file manager (alpha1, the build after the owner's check of the item and the associations)
+
+- **The file manager** (`cr3gui/src/pb_filemgr.cpp`, `pb_filemgr.h`): the folders of the reader
+  and the books in them, as in CoolReader for Android (`FileBrowser`). It opens from a new icon
+  of the top row of the touch menu, right of "Home" (`touchMenuIcons`, `PB_CMD_FILE_MANAGER`).
+  The first screen: the books read last (the history of the program), the internal storage, the
+  SD card when `/mnt/ext2` is a mount point, the favourite folders. A tap opens a folder or a
+  book; the arrow of the title goes one level up and from the first screen back to the book, a
+  long press on it back to the book at once. A long tap on a row: the menu of the firmware
+  (`OpenMenu`): open, book information, delete the book (after a question; not the open book and
+  not a book inside an archive), a folder to the favourites or out of them.
+- **The rows** (`FmItem`, a row of the touch list `OpdsMenu` that draws itself): the cover or a
+  plate with the format, the title, the authors, the series with its number, and in small gray
+  letters what was read (the history), the format, the size and the date of the file; a folder:
+  an icon and the count of its books and folders. Not the rows of the OPDS screens (the owner).
+  The rows of a screen share its height (`OpdsMenu::setupRowsOfHeight`, new).
+- **The titles and the covers** (`cr3gui/src/pb_filemeta.cpp`): read from the file without
+  laying the book out. FB2 (also in a ZIP): the head of the file up to the end of its description,
+  parsed alone (`LVParseXMLStream`, `extractDocTitle`, `extractDocAuthors`, the sequence by its
+  attributes); its cover by `GetFB2Coverpage`. EPUB: the OPF (`EpubGetRootFilePath`, the creators,
+  the calibre series), the cover by `GetEpubCoverpage`. Other formats: the name of the file. Kept in
+  `system/state/cr3/books.cache` (a text file of lines with the size and the time of the file: a
+  file changed is read again; SQLite of the plan was not taken, it is not linked into the program
+  and a text file is enough for thousands of books) and the pictures of the covers in
+  `system/state/cr3/covers` (raw pixels at the size of the row, gray on a gray screen). The list
+  is shown first; the counts of the folders and the covers of the rows on the screen are read
+  after it, by a timer, about 350 ms at a time, and the rows drawn again (`scanStep`). A JPEG
+  cover is decoded by libjpeg at 1/2, 1/4 or 1/8 of its size, the smallest not below the size of
+  the row (`decodeJpeg`); other pictures by the engine. The spaces of titles, authors and series
+  are made single (FB2 puts a space for a middle name that is not there).
+- **Sorting**: the folders first, by name; the books by the setting. Sorted by titles or authors,
+  the books of a folder not in the cache are read before the list is shown, up to 300 (a folder
+  with more is sorted by what is known and read screen by screen), with the hourglass when more
+  than 8 are read.
+- **Opening a book** (`pbOpenBookOfManager`, `cr3gui/src/cr3pocketbook.cpp`): the page of the book
+  read is told to the firmware (`saveState`), the book is opened as a book given by another start
+  (`pbOpenHandedBook`: the position kept, a PDF or DjVu in the picture mode, the book that was open
+  shown again when the new one does not open), and put in the list of the last opened.
+- **A start from the item of the Applications screen**: the state of the manager is kept in
+  `system/state/cr3/manager.state` (on the screen or not, the place). A start without a book posts
+  `PB_CMD_FILE_MANAGER` with 1, done before the first picture: the manager is shown again where it
+  was left, or what the setting asks for. A start with a book from the library writes that the
+  manager is not on the screen (`bookShown`); a book given by another start closes it
+  (`closeForBook`, `pbTakeOpenRequest`).
+- **"File manager settings"** (`settings.cpp`): the view (with covers / one line), covers on or
+  off, their size (small, medium, large), titles and authors from the books, the sort (file name,
+  author then title, title then author, date, size) and its order, hide the folders without books
+  (a walk of 6 levels and 3000 names at most a folder), show the hidden folders, what a start
+  from the Applications screen shows, and the favourite folders (a tap takes one out; added by a
+  long tap in the manager). Every setting of the manager is there and only there (the owner).
+- **The icon** `icon_files.png` and `icon_files_tap.png` in every skin that has the icons of the
+  top row (`pb618fw5`, `pb626fw5`, `pb631fw5`, `pb700fw5`, `pb740fw5`, `pbXfw5`): a half-open
+  folder in lines, drawn in the look of the icon "home" of the skin (its size, its line width,
+  its background and the tapped look). The top row has 10 icons; on a narrow screen they are made
+  smaller so that a gap stays between them.
+- **Translations and manuals**: the strings in Russian and Ukrainian; the sections "File manager"
+  (the reading menu) and "File manager settings" in the three manuals, the icon in the list of the
+  reading menu, the start from the Applications screen.
+- **Checked on the PC** (a check program with `pb_filemeta.cpp` and the engine of the bench, the
+  26 FB2, FB2.ZIP and EPUB books of the bench): titles, authors and series read for all, the covers
+  of 20 books drawn right, a second read from the cache and the cover files. Time of a book on the
+  PC: the title 0 to 12 ms, the cover 1 to 48 ms (FB2 with a cover of 1500 x 2400: 36 to 60 ms
+  before the scaled JPEG decoding, 25 to 48 after; most of the rest is the parse of the base64 of
+  the FB2 file). The fix found by it: the kind of a file name with a digit (`.fb2`) had the digit
+  changed by the upper-casing, and the program crashed on EPUB without a font manager (the check
+  program only; the program of the reader has one).
+- **Found by a reading of the code before the first build** (`pb_filemgr.cpp`), fixed:
+  - *two lists one over the other*: one level up to another screen of the parent folder, the
+    answer to the question of the deletion and the deletion itself showed a new list while the
+    old one was open; the old one stayed under it and came to the screen in place of the book
+    when the manager was closed. `showList` closes the list that is open first; the screen to
+    show is given to it (`_focus`, the `screen` of `goPlace`), so the list is drawn once, not twice.
+  - *the list drawn over a window of the firmware*: the rows were read by the timer and drawn
+    again while the menu of a long tap, the question of the deletion or the message "Book
+    information" was on the screen; the question is closed by the program when it is drawn over
+    (`CRPocketBookScreen::update`), the menu and the message would stay open and unseen. The
+    reading waits (`_hold`) until the menu or the question is answered, 15 s for the message.
+  - *the pictures of the covers kept for every screen turned*: up to 300 KB a picture, a folder
+    of a thousand books turned through kept them all. Only those of the screen shown are kept.
+  - a deleted book left its line of the cache and the files of its cover (`pbBookMetaForget`).
+  - the state file was written at every turn of the screens; it is written when it has changed.
+  - a place the manager does not know in the state file gave an empty list; it gives the first screen.
+  - what was read of a book in an archive was not shown in the row of its folder (the history
+    names it "archive@/book").
+  - the books read before a list sorted by titles is shown: no longer than 6 s
+    (`PB_FM_SORT_READ_MS`); an EPUB takes 3 to 12 ms on the PC, a reader is many times slower.
+- **Seen on the reader** (InkPad 4, the first build with the manager), fixed:
+  - *"Delete the book" → "Yes" deleted nothing*: the answer posted the deletion while the list was
+    open, and the command went to the list, which does not know it (the log: `CRMenu::onCommand()
+    - unsupported command 60009`). The deletion is done at once (`deleteAnswered`).
+  - *no way out of the menu of a long tap*: the last line of it is "Cancel".
+  - *"File manager settings" stood on the second screen of the settings*, after "File associations";
+    it stands under "Control settings" now, on the first screen (the owner), in the manuals too.
+- **Known and left**: the files of the covers and the lines of the cache of books removed outside
+  the program stay (about 15 KB a cover on a gray screen); a start into the manager opens the
+  book read last first (the time of an opening of a book); the top row has 10 icons of 150 px on
+  a screen of 1404 px, drawn at 138 px.
+- **Not checked on a reader**: none of it.
+
+### Network folders in the file manager: FTP, WebDAV, SMB (alpha1)
+
+- **Where** (the owner: "where are my FTP, WebDAV, Dropbox?"): on the first screen of the manager,
+  under the favourite folders, a row for every server and the last row "Add a network folder"
+  (`readRoot`, `cr3gui/src/pb_filemgr.cpp`). A tap on "Add" offers the kind (a firmware menu,
+  `showKindMenu`), then the card of the server opens (`FmCard`): a tap on a row types its value
+  on the keyboard of the firmware, spaces only clear it; "Check the connection", "Open", "Take out
+  of the list". A long tap on the row of a server opens the card too ("Settings of the folder").
+  The servers are kept in the settings by field (`cr3.pocketbook.net.server.N.*`, up to 30).
+- **"First screen"** (the owner: a way to the top from any depth): every place but the first
+  screen begins with that row (a house, `insertHome`); the arrow of the caption stays one level up.
+- **The sources** (`cr3gui/src/pb_netsrc.h`, `.cpp`), one interface for the three kinds:
+  - *FTP* through the libcurl of the firmware: MLSD, and LIST with the lines of `ls -l` servers
+    and of Windows when MLSD is refused; anonymous without a login; passive or active mode;
+    delete, a new folder (`CURLOPT_QUOTE`), upload (`STOR`). No FTPS (the owner).
+  - *WebDAV*: PROPFIND with depth 1 read with the XML parser of the engine (names without their
+    prefixes), GET, PUT, DELETE, MKCOL; any authentication the server asks for.
+  - *SMB 2 and 3*: libsmb2 7.0.0 compiled into the program (`thirdparty/libsmb2`, the
+    configuration of the SDK kept in `thirdparty/libsmb2-config/config.h`; no Kerberos, no
+    DCE/RPC); signing on, a timeout of 30 s.
+- **No Dropbox** (the owner): it was written as KOReader has it, with an app of the user made in
+  the console of Dropbox (its key and secret, an access code got on a phone); a reader of this
+  program will not make an app of Dropbox. Taken out with its card, its QR screen and its texts.
+- **Web requests** (`cr3gui/src/web.h`, `.cpp`): a login and a password, any authentication, an
+  upload from a file (PUT, STOR or POST), FTP commands, a request without a body, the active FTP
+  mode, the type of the body. `requestChecked` tries the ways of the certificates in turn: of
+  libcurl, the folder of the firmware `/ebrmain/share/ssl/certs`, its bundle, then no check (the
+  probe of stage 0: the bundle gives code 77 on the InkPad 4); the way that worked is kept.
+- **Downloads** go to the folder for the downloaded books (`/mnt/ext1/Books`, a setting of the
+  manager) as `.part` with a progress bar, renamed at the end; the room is checked first and
+  200 MB always stay free; a file that is there is replaced only after a question; the library
+  of the firmware is asked to read the folder again; a downloaded book is offered to be opened.
+- **Uploads**: a long tap on a book of the reader, "Send to a network folder", a server: the book
+  goes to the folder of that server opened last, or to its top.
+- **Errors** of the servers in words (`requestError`, the errors of libsmb2) in a
+  message and in the row of an empty list.
+- **Checked on the PC** (a test program against the public FTP server of Rebex, read only): the
+  list of the top and of a folder of 16 files, a download of 379 bytes with its progress, the
+  refusals of a deletion, of a new folder and of an upload in words, a wrong password, a host
+  that is not there, SMB to a computer without SMB; the LIST lines of vsftpd, busybox
+  and Windows and the MLSD lines read with names in Cyrillic and with spaces.
+- **Found by a reading of the code before the first check on a reader**, fixed:
+  - *FTP: "Delete on the server" and "New folder here" named the path from the top of the server*
+    (`DELE /a.fb2`), the lists and the files from the folder the login opens (libcurl reads an FTP
+    address so). On a server whose login opens a folder of its own the command would fail or
+    touch another file of that name. The commands name the path from the folder of the login
+    (`FtpSource::relative`).
+  - *WebDAV: a book sent to a server that asks for a login could fail* with
+    `CURLE_SEND_FAIL_REWIND`: the server answers 401 to the first request, and libcurl could not
+    start the file again. It can (`requestSeekFile`, `CURLOPT_SEEKFUNCTION`).
+  - *SMB: after an error that is not an answer about a file* (a timeout, a connection closed) the
+    next action connected a context that was connected already. The context is dropped and made
+    anew (`_broken`).
+- **Seen on the reader** (InkPad 4, the owner's check of the build with the network folders), fixed:
+  - *a book downloaded from a server and opened at the question was not seen*: it was opened under
+    the list of the manager, which stayed on the screen (a tap on a book closes the list; the
+    answer did not). The list is closed first (`answered`, `ASK_OPEN`). The other places a book is
+    opened were looked through for the same fault: a tap on a book closes the list itself; a
+    book given by another start (from the library while the program is in the background)
+    closed only the list of the manager, and was opened under any other screen of the program
+    left open (the card of a network folder, the OPDS catalog, the settings). Every screen over
+    the book is closed then (`pbTakeOpenRequest`); the picture view of a PDF stays, it is the book.
+  - *an EPUB packed in a ZIP did not open, and nothing was said*: the engine took only FB2, HTML, RTF, TXT, PML and FBD from
+    an archive (`loadDocumentInt`, `crengine/src/lvdocview.cpp`). A ZIP that holds an EPUB and no
+    book of those kinds is read as that EPUB now (into memory, up to 128 MB). The message "Cannot
+    open the file" was shown before the screen was drawn and drawn over at once; it is shown after
+    (`pbOpenBookOfManager`, and a book given by another start).
+  - *WebDAV at an address of the home network with a port and without a scheme*: the address was taken as https, and the
+    server, which answers over http, gave curl 35 ("SSL received a record that exceeded the maximum
+    permissible length"). An address without its scheme is http now; https to a server without
+    encryption is told in words.
+  - *SMB without a login*: libsmb2 logged in as the user of the reader (`root`) and Windows
+    refused it (`STATUS_ACCESS_DENIED`). Without a login the program logs in as "Guest" with no
+    password, then anonymously; the refusal of both says that a login is needed.
+  - **Anonymous connection** (the owner): a switch in the card of FTP, WebDAV and SMB, on for a
+    new folder. On, the rows of the login and the password (and of the domain for SMB) are not
+    shown and nothing of them is sent: FTP as anonymous, WebDAV without a login, SMB as a guest,
+    then a null session. Off, the rows come back with what was typed. A folder kept before the
+    switch is anonymous when it had no login and no password (`PbNetServer::anonymous`, the key
+    `anonymous` of the list).
+- **Known and left**: a download or an upload begun cannot be stopped (the program waits for it);
+  a server whose certificate cannot be checked is used without the check, as the update does; a
+  book sent to a server takes the place of a file of its name there without a question.
+- **Not checked on a reader**: all of it.
+
+### Books sent to the reader over Wi-Fi (alpha1)
+
+- **Where**: the settings, the folder "Wi-Fi transfer settings" under "File manager settings":
+  "Start the Wi-Fi transfer", the folder for the books (`/mnt/ext1/Books`), the port (8080, 8000,
+  8888, 80) and the stop without files (5, 10, 20, 30 minutes, never; 10 by default). All of it
+  works without a setting.
+- **The screen of the transfer** (`cr3gui/src/pb_wifitransfer.h`, `.cpp`): Wi-Fi is connected
+  when it is off (`pbNetConnect`), the address and its QR code (qrcodegen 1.8.0, `thirdparty/
+  qrcodegen`), the folder, what is being taken with its per cent, the files taken, the room free,
+  a big button "Stop the transfer"; "Connect Wi-Fi" when Wi-Fi is lost.
+- **The server**: CivetWeb 1.16 (`thirdparty/civetweb`; without HTTPS, CGI and served files) on
+  the port set or the next nine, 3 threads. The page (in the language of the program) sends the
+  files one by one as `POST /upload?name=` with the raw body, shows the per cent of each; `/info`
+  gives the room free. No password (the owner: a home network).
+- **Limits** only where something breaks (the owner): the size must be told by the browser, the
+  room is checked with the files already being taken and 200 MB always left free, again every
+  8 MB of writing; no file of 4 GB or more on FAT32; a name that is there gets " (2)"; the file is
+  written as `.part` and renamed at the end; a broken transfer leaves nothing.
+- **Sleep**: while the transfer is on, the reader is kept awake and Wi-Fi alive (`BanSleep`,
+  `PostponeTimedPoweroff`, `NetMgrPing`, looked up in libinkview at run time, so an older firmware
+  still starts the program); the transfer stops with the button, the arrow of the caption, when
+  the program leaves the screen (`EVT_EXIT`, `EVT_BACKGROUND`) and after the time without files;
+  after the stop the library of the firmware reads the folder again.
+- **Found by a reading of the code before the first check on a reader**, fixed:
+  - *a file with no room for it was shown by the browser as a broken connection*: the refusal was
+    sent while the browser was still sending the file. The page asks first (`/check?size=`), and
+    shows the reason.
+  - *the screen of the transfer stayed open with its address after the program had left the
+    screen* (the server was stopped by the event of the firmware). The stop closes the screen
+    (`stopNow`); the stop after the time without files goes back to the settings as the button does.
+  - the button "Send" of the page did nothing: the files were sent as soon as they were chosen.
+    It is taken out, the manuals say so.
+  - the threads of the server read the translations of the program (the room free, the units);
+    they are translated at the start. Two files of one name sent at once wrote into one `.part`;
+    each has a number in its name. The per cent on the screen moved every 8 MB; every megabyte now.
+- **Known and left**: no password, so any device of the Wi-Fi network can send a file to the
+  folder while the transfer is on (the owner: a home network).
+- **Not checked on a reader**: all of it.
+
+### Steps of the work in the log, and their reading on the PC (alpha1)
+
+- **`pbLogStep`** (`cr3gui/src/pb_debug.cpp`): with the log on, a line "step:" at the start, a
+  book laid out, every 20 pages turned, the contents, the background and back, the exit, the close
+  of a book, a place of the file manager, an OPDS list, the start and the stop of the Wi-Fi
+  transfer: the memory in use and its peak (`VmRSS`, `VmHWM`), the threads, the open files, the
+  process and the seconds since the start. Nothing is read with the log off.
+- **`dev/tools/analyze_cr3log.py`** reads `cr3log.prev.txt` and `cr3log.txt`: the runs of the
+  program and how they ended, copies of the program at the same time, the steps of a name from the
+  first to the last with what grows (memory over 8 MB, threads, files), the slow places (1.5 s and
+  more), the errors and the events of the firmware per process.
+
 ## 0.0.8.7-opds — 2026-12-20
 
 The release: the code of `0.0.8.7-opds-alpha2` with the version of the release, nothing else changed. Test builds: `0.0.8.7-opds-alpha1` (2026-12-17), `0.0.8.7-opds-alpha2` (2026-12-19).

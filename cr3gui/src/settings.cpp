@@ -19,6 +19,8 @@
 #ifdef CR_POCKETBOOK
 #include "cr3pocketbook.h"
 #include "pb_openwith.h"
+#include "pb_filemgr.h"
+#include "pb_wifitransfer.h"
 #ifdef CR3_PAGEDOC
 #include "pb_pdfbook.h"
 #endif
@@ -1652,6 +1654,54 @@ CRSettingsMenu::CRSettingsMenu( CRGUIWindowManager * wm, CRPropRef newProps, int
         {_("By default"), "2"},
         {NULL, NULL}
     };
+    // the file manager (pb_filemgr.h)
+    item_def_t fm_view_options[] = {
+        {_("With covers"), "0"},
+        {_("One line"), "1"},
+        {NULL, NULL}
+    };
+    item_def_t fm_cover_size_options[] = {
+        {_("Small"), "0"},
+        {_("Medium"), "1"},
+        {_("Large"), "2"},
+        {NULL, NULL}
+    };
+    item_def_t fm_sort_options[] = {
+        {_("File name"), "0"},
+        {_("Author, then title"), "1"},
+        {_("Title, then author"), "2"},
+        {_("Date"), "3"},
+        {_("Size"), "4"},
+        {NULL, NULL}
+    };
+    item_def_t fm_sort_desc_options[] = {
+        {_("Ascending"), "0"},
+        {_("Descending"), "1"},
+        {NULL, NULL}
+    };
+    item_def_t fm_start_options[] = {
+        {_("Where I left the program"), "0"},
+        {_("The book read last"), "1"},
+        {_("The file manager"), "2"},
+        {_("Recent books"), "3"},
+        {_("The folder of the book read last"), "4"},
+        {NULL, NULL}
+    };
+    item_def_t wt_port_options[] = {
+        {"8080", "8080"},
+        {"8000", "8000"},
+        {"8888", "8888"},
+        {"80", "80"},
+        {NULL, NULL}
+    };
+    item_def_t wt_idle_options[] = {
+        {_("5 minutes"), "5"},
+        {_("10 minutes"), "10"},
+        {_("20 minutes"), "20"},
+        {_("30 minutes"), "30"},
+        {_("Never"), "0"},
+        {NULL, NULL}
+    };
 #endif
     item_def_t rotate_angle_options[] = {
         {"20°", "0"},
@@ -2221,6 +2271,57 @@ CRSettingsMenu::CRSettingsMenu( CRGUIWindowManager * wm, CRPropRef newProps, int
         controlSettingsMenu = NULL;
     }
 
+    {
+        // "File manager settings": every setting of the manager is here, and only here; under
+        // "Control settings", on the first screen of the settings (the owner)
+        CRMenu * fmMenu = new CRSettingsGroupMenu( _wm, mainMenu, _menuItemId++, _("File manager settings"),
+                                                  "cr3_option_pages", valueFont, CRPropRef());
+        fmMenu->setSkinName(lString32("#settings"));
+        fmMenu->setAccelerators( _menuAccelerators );
+        createSettingsMenuItem( fmMenu, mm_fmSimple, _("View of the list"), "cr3_option_pages", valueFont,
+                                PROP_FM_SIMPLE, fm_view_options );
+        createSettingsMenuItem( fmMenu, mm_fmCovers, _("Covers of the books"), "cr3_option_pages", valueFont,
+                                PROP_FM_COVERS, on_off_option );
+        createSettingsMenuItem( fmMenu, mm_fmCoverSize, _("Size of the covers"), "cr3_option_pages", valueFont,
+                                PROP_FM_COVER_SIZE, fm_cover_size_options );
+        createSettingsMenuItem( fmMenu, mm_fmScan, _("Titles and authors from the books"), "cr3_option_pages",
+                                valueFont, PROP_FM_SCAN, on_off_option );
+        createSettingsMenuItem( fmMenu, mm_fmSort, _("Sort the books by"), "cr3_option_pages", valueFont,
+                                PROP_FM_SORT, fm_sort_options );
+        createSettingsMenuItem( fmMenu, mm_fmSortDesc, _("Sort order"), "cr3_option_pages", valueFont,
+                                PROP_FM_SORT_DESC, fm_sort_desc_options );
+        createSettingsMenuItem( fmMenu, mm_fmHideEmpty, _("Hide folders without books"), "cr3_option_pages",
+                                valueFont, PROP_FM_HIDE_EMPTY, on_off_option );
+        createSettingsMenuItem( fmMenu, mm_fmHidden, _("Show hidden folders"), "cr3_option_pages", valueFont,
+                                PROP_FM_HIDDEN, on_off_option );
+        createSettingsMenuItem( fmMenu, mm_fmStart, _("Start from the Applications screen"), "cr3_option_pages",
+                                valueFont, PROP_FM_START, fm_start_options );
+        // the list of the favourite folders: a tap takes one out (they are added by a long tap
+        // on a folder in the manager)
+        fmMenu->addItem( new CRSettingsScreenItem( fmMenu, PB_FM_CMD_FAVORITES_EDIT, _("Favourite folders") ) );
+        // where the books of the network folders are downloaded to (typed on the keyboard)
+        fmMenu->addItem( new CRSettingsScreenItem( fmMenu, PB_FM_CMD_DOWNLOAD_DIR, _("Folder for the downloaded books") ) );
+        fmMenu->reconfigure( 0 );
+        mainMenu->addItem( fmMenu );
+    }
+
+    {
+        // "Wi-Fi transfer settings": the books sent from a phone or a computer to the reader; the
+        // transfer starts from here (the owner: it belongs to the settings, not to the manager)
+        CRMenu * wtMenu = new CRSettingsGroupMenu( _wm, mainMenu, _menuItemId++, _("Wi-Fi transfer settings"),
+                                                  "cr3_option_pages", valueFont, CRPropRef());
+        wtMenu->setSkinName(lString32("#settings"));
+        wtMenu->setAccelerators( _menuAccelerators );
+        wtMenu->addItem( new CRSettingsScreenItem( wtMenu, PB_WT_CMD_START, _("Start the Wi-Fi transfer") ) );
+        wtMenu->addItem( new CRSettingsScreenItem( wtMenu, PB_WT_CMD_FOLDER, _("Folder for the books sent over Wi-Fi") ) );
+        createSettingsMenuItem( wtMenu, mm_wtPort, _("Port"), "cr3_option_pages", valueFont, PROP_WT_PORT,
+                                wt_port_options );
+        createSettingsMenuItem( wtMenu, mm_wtIdle, _("Stop without files after"), "cr3_option_pages", valueFont,
+                                PROP_WT_IDLE, wt_idle_options );
+        wtMenu->reconfigure( 0 );
+        mainMenu->addItem( wtMenu );
+    }
+
 #ifdef CR3_PAGEDOC
     // One group for the picture mode of PDF and DjVu files, with one set of values (the owner,
     // after a tester: "the settings are the same, as the way these files are read is"; they were
@@ -2338,6 +2439,8 @@ CRSettingsMenu::CRSettingsMenu( CRGUIWindowManager * wm, CRPropRef newProps, int
             createSettingsMenuItem(openMenu, mm_openWith + g, pbOpenWithName(g), "cr3_option_pages", valueFont,
                                    pbOpenWithProp(g), open_with_options);
         }
+        // takes the program out of every line, after a question (PB_CMD_OPENWITH_RESET)
+        openMenu->addItem( new CRSettingsScreenItem( openMenu, PB_CMD_OPENWITH_RESET, _("Reset the file associations") ) );
         openMenu->reconfigure( 0 );
         mainMenu->addItem( openMenu );
     }

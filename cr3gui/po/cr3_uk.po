@@ -3023,3 +3023,481 @@ msgstr "Каталог відмовив у доступі. Якщо він ви�
 #: ../src/bmkdlg.cpp ../src/pb_pageview.cpp
 msgid "Bookmark name"
 msgstr "Назва закладки"
+
+#: ../src/settings.cpp
+msgid "Reset the file associations"
+msgstr "Скинути асоціації"
+
+#: ../src/cr3pocketbook.cpp
+msgid "Take CoolReader out of the file associations? Books will open in the programs of the reader, as before CoolReader was installed."
+msgstr "Прибрати CoolReader з асоціацій файлів? Книги відкриватимуться в програмах читалки, як до встановлення CoolReader."
+
+#: ../src/cr3pocketbook.cpp
+msgid "CoolReader is taken out of the file associations."
+msgstr "CoolReader прибрано з асоціацій файлів."
+
+#: ../src/cr3pocketbook.cpp
+msgid "The file associations could not be changed."
+msgstr "Не вдалося змінити асоціації файлів."
+
+msgid "GB"
+msgstr "ГБ"
+
+msgid "free"
+msgstr "вільно"
+
+msgid "of"
+msgstr "з"
+
+msgid "Recent books"
+msgstr "Останні книги"
+
+msgid "Favourite folders"
+msgstr "Обрані теки"
+
+msgid "Internal storage"
+msgstr "Внутрішня пам'ять"
+
+msgid "SD card"
+msgstr "SD-картка"
+
+msgid "Files"
+msgstr "Файли"
+
+msgid "Read: $1%"
+msgstr "Прочитано $1 %"
+
+msgid "Books: $1, folders: $2"
+msgstr "Книг: $1, тек: $2"
+
+msgid "Books: $1"
+msgstr "Книг: $1"
+
+msgid "No favourite folders. A long tap on a folder adds it."
+msgstr "Обраних тек немає. Довгий дотик до теки додає її."
+
+msgid "No books here."
+msgstr "Тут немає книг."
+
+msgid "The folder is not there."
+msgstr "Теки немає."
+
+msgid "Open"
+msgstr "Відкрити"
+
+msgid "Book information"
+msgstr "Інформація про книгу"
+
+msgid "Delete the book"
+msgstr "Видалити книгу"
+
+msgid "Remove from favourites"
+msgstr "Прибрати з обраного"
+
+msgid "Add to favourites"
+msgstr "До обраного"
+
+msgid "Delete the book \"$1\"? Its file is removed from the reader."
+msgstr "Видалити книгу «$1»? Її файл буде стерто з читалки."
+
+msgid "The book could not be deleted."
+msgstr "Книгу не вдалося видалити."
+
+msgid "With covers"
+msgstr "З обкладинками"
+
+msgid "One line"
+msgstr "В один рядок"
+
+msgid "Small"
+msgstr "Малі"
+
+msgid "Medium"
+msgstr "Середні"
+
+msgid "Large"
+msgstr "Великі"
+
+msgid "Author, then title"
+msgstr "Автор, потім назва"
+
+msgid "Title, then author"
+msgstr "Назва, потім автор"
+
+msgid "Size"
+msgstr "Розмір"
+
+msgid "Ascending"
+msgstr "За зростанням"
+
+msgid "Descending"
+msgstr "За спаданням"
+
+msgid "Where I left the program"
+msgstr "Де зупинився"
+
+msgid "The book read last"
+msgstr "Остання книга"
+
+msgid "The file manager"
+msgstr "Файловий менеджер"
+
+msgid "The folder of the book read last"
+msgstr "Тека останньої книги"
+
+msgid "File manager settings"
+msgstr "Налаштування файлового менеджера"
+
+msgid "View of the list"
+msgstr "Вигляд списку"
+
+msgid "Covers of the books"
+msgstr "Обкладинки книг"
+
+msgid "Size of the covers"
+msgstr "Розмір обкладинок"
+
+msgid "Titles and authors from the books"
+msgstr "Назви й автори з книг"
+
+msgid "Sort the books by"
+msgstr "Сортування книг"
+
+msgid "Sort order"
+msgstr "Порядок сортування"
+
+msgid "Hide folders without books"
+msgstr "Приховувати теки без книг"
+
+msgid "Show hidden folders"
+msgstr "Показувати приховані теки"
+
+msgid "Start from the Applications screen"
+msgstr "Запуск з екрана «Програми»"
+
+msgid "The server does not give access to this folder or file."
+msgstr "Сервер не дає доступу до цієї теки чи файлу."
+
+msgid "The folder or the file is not on the server."
+msgstr "Такої теки чи файлу на сервері немає."
+
+msgid "The server does not allow this here."
+msgstr "Сервер тут цього не дозволяє."
+
+msgid "The server has no room for the file."
+msgstr "На сервері немає місця для файлу."
+
+msgid "The server answered with an error."
+msgstr "Сервер відповів помилкою."
+
+msgid "The server is not found. Check its address and Wi-Fi."
+msgstr "Сервер не знайдено. Перевірте його адресу і Wi-Fi."
+
+msgid "The server does not answer. Check its address and that it is on."
+msgstr "Сервер не відповідає. Перевірте адресу і чи він увімкнений."
+
+msgid "The server did not take the file."
+msgstr "Сервер не прийняв файл."
+
+msgid "The file cannot be written on the reader."
+msgstr "Файл не вдається записати на читалку."
+
+msgid "The file of the reader cannot be read."
+msgstr "Файл на читалці не читається."
+
+msgid "The transfer is stopped."
+msgstr "Передачу зупинено."
+
+msgid "Network error:"
+msgstr "Помилка мережі:"
+
+msgid "The server refused it."
+msgstr "Сервер відмовив."
+
+msgid "The address is not a WebDAV folder."
+msgstr "За цією адресою немає теки WebDAV."
+
+msgid "The answer of the server cannot be read."
+msgstr "Відповідь сервера не вдається прочитати."
+
+msgid "There is already a file or a folder of that name."
+msgstr "Файл чи тека з такою назвою вже є."
+
+
+
+
+
+
+
+msgid "The card of the server needs the computer and the shared folder."
+msgstr "У картці треба вказати комп'ютер і спільну теку."
+
+msgid "Out of memory."
+msgstr "Бракує пам'яті."
+
+msgid "The computer has no shared folder of this name."
+msgstr "На комп'ютері немає спільної теки з такою назвою."
+
+msgid "Cannot connect to the computer:"
+msgstr "Не вдається під'єднатися до комп'ютера:"
+
+msgid "Free on the reader: $1"
+msgstr "Вільно на читалці: $1"
+
+msgid "Wi-Fi is off. The transfer waits for it."
+msgstr "Wi-Fi вимкнено. Передача чекає на нього."
+
+msgid "Tap \"Connect Wi-Fi\" below."
+msgstr "Натисніть «Під'єднати Wi-Fi» внизу."
+
+msgid "Open this address in a browser of a phone or a computer in the same Wi-Fi network:"
+msgstr "Відкрийте цю адресу в браузері телефона чи комп'ютера в тій самій мережі Wi-Fi:"
+
+msgid "The files go to the folder $1."
+msgstr "Файли зберігаються в теку $1."
+
+msgid "Taking $1: $2%"
+msgstr "Приймається $1: $2 %"
+
+msgid "Files taken: $1"
+msgstr "Прийнято файлів: $1"
+
+msgid "Wi-Fi uses the battery: the reader does not sleep while the transfer is on. It stops with the button, when this screen is left, and after $1 minutes without files."
+msgstr "Wi-Fi витрачає батарею: поки передача ввімкнена, читалка не засинає. Передача зупиняється кнопкою, коли ви йдете з цього екрана, і через $1 хв без файлів."
+
+msgid "Wi-Fi uses the battery: the reader does not sleep while the transfer is on. It stops with the button and when this screen is left."
+msgstr "Wi-Fi витрачає батарею: поки передача ввімкнена, читалка не засинає. Передача зупиняється кнопкою і коли ви йдете з цього екрана."
+
+msgid "Wi-Fi transfer"
+msgstr "Передача через Wi-Fi"
+
+msgid "Connect Wi-Fi"
+msgstr "Під'єднати Wi-Fi"
+
+msgid "Stop the transfer"
+msgstr "Зупинити передачу"
+
+msgid "The Wi-Fi transfer is stopped: no files for $1 minutes."
+msgstr "Передачу через Wi-Fi зупинено: $1 хв не було файлів."
+
+msgid "CoolReader: books to the reader"
+msgstr "CoolReader: книги на читалку"
+
+msgid "Drop files here"
+msgstr "Перетягніть файли сюди"
+
+msgid "Choose files"
+msgstr "Вибрати файли"
+
+msgid "Send"
+msgstr "Надіслати"
+
+msgid "waiting"
+msgstr "чекає"
+
+msgid "not sent"
+msgstr "не надіслано"
+
+msgid "The browser did not tell the size of the file."
+msgstr "Браузер не повідомив розмір файлу."
+
+msgid "Not enough room on the reader."
+msgstr "На читалці бракує місця."
+
+msgid "The memory of the reader takes no file of 4 GB or more."
+msgstr "Пам'ять читалки не приймає файлів від 4 ГБ."
+
+msgid "The transfer broke off."
+msgstr "Передача перервалася."
+
+msgid "Taken"
+msgstr "Прийнято"
+
+msgid "The transfer could not start: the ports are taken."
+msgstr "Передачу не вдалося запустити: порти зайняті."
+
+msgid "Folder for the books sent over Wi-Fi"
+msgstr "Тека для книг через Wi-Fi"
+
+msgid "Favourite folders, storages, network folders"
+msgstr "Обрані теки, носії, мережеві теки"
+
+msgid "Network folder"
+msgstr "Мережева тека"
+
+msgid "First screen"
+msgstr "Перший екран"
+
+msgid "Add a network folder"
+msgstr "Додати мережеву теку"
+
+msgid "The network folder is not in the list."
+msgstr "Цієї мережевої теки немає в списку."
+
+msgid "The firmware of this reader cannot connect to $1."
+msgstr "Прошивка цієї читалки не вміє під'єднуватися до $1."
+
+msgid "Not enough room on the reader: the file is $1, free $2."
+msgstr "На читалці бракує місця: файл $1, вільно $2."
+
+msgid "Downloading"
+msgstr "Завантаження"
+
+msgid "The file is downloaded to $1."
+msgstr "Файл завантажено в $1."
+
+msgid "Sending"
+msgstr "Надсилання"
+
+msgid "The book is not sent."
+msgstr "Книгу не надіслано."
+
+msgid "The book is sent to \"$1\", to the folder $2."
+msgstr "Книгу надіслано в «$1», у теку $2."
+
+msgid "Delete the folder \"$1\" on the server? Some servers delete only an empty folder."
+msgstr "Видалити теку «$1» на сервері? Деякі сервери видаляють лише порожню теку."
+
+msgid "Delete the file \"$1\" on the server?"
+msgstr "Видалити файл «$1» на сервері?"
+
+msgid "The file \"$1\" is already on the reader. Download it again in its place?"
+msgstr "Файл «$1» уже є на читалці. Завантажити знову замість нього?"
+
+msgid "The book is downloaded: $1. Open it?"
+msgstr "Книгу завантажено: $1. Відкрити її?"
+
+msgid "Take the network folder \"$1\" out of the list? Nothing on the server is deleted."
+msgstr "Прибрати мережеву теку «$1» зі списку? На сервері нічого не видаляється."
+
+msgid "not in this firmware"
+msgstr "немає в цій прошивці"
+
+msgid "(not set)"
+msgstr "(не задано)"
+
+msgid "For example: ftp://192.168.1.10:21"
+msgstr "Наприклад: ftp://192.168.1.10:21"
+
+msgid "anonymous"
+msgstr "anonymous (без входу)"
+
+msgid "Connection mode"
+msgstr "Режим з'єднання"
+
+msgid "Active (PORT)"
+msgstr "Активний (PORT)"
+
+msgid "Passive (usual)"
+msgstr "Пасивний (звичайний)"
+
+
+msgid "Its address or name, for example: 192.168.1.10"
+msgstr "Його адреса чи ім'я, наприклад: 192.168.1.10"
+
+
+
+
+
+msgid "Check the connection"
+msgstr "Перевірити з'єднання"
+
+msgid "Take out of the list"
+msgstr "Прибрати зі списку"
+
+msgid "Name"
+msgstr "Назва"
+
+msgid "Computer"
+msgstr "Комп'ютер"
+
+msgid "Address"
+msgstr "Адреса"
+
+msgid "Login"
+msgstr "Логін"
+
+msgid "Password"
+msgstr "Пароль"
+
+msgid "Folder on the server"
+msgstr "Тека на сервері"
+
+msgid "Shared folder"
+msgstr "Спільна тека"
+
+msgid "Domain or workgroup"
+msgstr "Домен чи робоча група"
+
+
+
+
+
+
+
+msgid "The folder is empty."
+msgstr "Тека порожня."
+
+msgid "Download"
+msgstr "Завантажити"
+
+msgid "Send to a network folder"
+msgstr "Надіслати в мережеву теку"
+
+msgid "Settings of the folder"
+msgstr "Налаштування теки"
+
+msgid "Delete on the server"
+msgstr "Видалити на сервері"
+
+msgid "New folder here"
+msgstr "Нова тека тут"
+
+msgid "Name of the new folder"
+msgstr "Назва нової теки"
+
+msgid "The list is full. Take a network folder out of it first."
+msgstr "Список повний. Спершу приберіть із нього мережеву теку."
+
+msgid "The connection works. In the folder: $1."
+msgstr "З'єднання працює. У теці: $1."
+
+msgid "Folder for the downloaded books"
+msgstr "Тека для завантажених книг"
+
+msgid "Folder in the shared folder"
+msgstr "Тека всередині спільної теки"
+
+
+msgid "Never"
+msgstr "Ніколи"
+
+msgid "Wi-Fi transfer settings"
+msgstr "Налаштування передачі через Wi-Fi"
+
+msgid "Start the Wi-Fi transfer"
+msgstr "Запустити передачу через Wi-Fi"
+
+msgid "Port"
+msgstr "Порт"
+
+msgid "Stop without files after"
+msgstr "Зупинити без файлів через"
+
+msgid "The server does not answer over HTTPS. Write its address with http://."
+msgstr "Сервер не відповідає через HTTPS. Напишіть адресу з http://."
+
+msgid "Anonymous connection"
+msgstr "Анонімне під'єднання"
+
+msgid "On: without a login and a password"
+msgstr "Увімк.: без логіна й пароля"
+
+msgid "Off: with the login and the password below"
+msgstr "Вимк.: з логіном і паролем нижче"
+
+msgid "For example: 192.168.1.10:8080 or https://cloud.example.com/remote.php/dav/files/name"
+msgstr "Наприклад: 192.168.1.10:8080 або https://cloud.example.com/remote.php/dav/files/name"
+
+msgid "The computer does not let in without a login. Turn off the anonymous connection and fill in the login and the password of Windows or of the network disk."
+msgstr "Комп'ютер не пускає без логіна. Вимкніть анонімне під'єднання й укажіть логін і пароль Windows або мережевого диска."

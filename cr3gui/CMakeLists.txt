@@ -79,7 +79,7 @@ if (${GUI} STREQUAL CRGUI_PB)
     SET (CR3_STYLES
          data/epub.css  data/fb2.css  data/htm.css  data/rtf.css  data/txt.css data/chm.css data/doc.css data/dict.css
         )
-    SET (CR3_SOURCES ${CR3_SOURCES} src/cr3pocketbook.cpp src/pb_dict.cpp src/pb_stardict.cpp src/pb_xdxf.cpp src/pb_stats.cpp src/pb_statsview.cpp src/pb_debug.cpp src/pb_fontpick.cpp src/pb_openwith.cpp)
+    SET (CR3_SOURCES ${CR3_SOURCES} src/cr3pocketbook.cpp src/pb_dict.cpp src/pb_stardict.cpp src/pb_xdxf.cpp src/pb_stats.cpp src/pb_statsview.cpp src/pb_debug.cpp src/pb_fontpick.cpp src/pb_openwith.cpp src/pb_filemgr.cpp src/pb_filemeta.cpp src/pb_netsrc.cpp src/pb_wifitransfer.cpp)
     # PDF and DjVu (the picture mode, src/pb_pageview.cpp): -D PDFDJVU_DIR=<folder> names the folder
     # with the sources of MuPDF and DjVuLibre and their static libraries built for the reader
     # (dev/pdfdjvu/fetch_sources.sh, build_libs_arm.sh). Without it the program is built without them.
@@ -355,12 +355,50 @@ elseif (${GUI} STREQUAL CRGUI_PB)
     # program. It is not in CR3_SOURCES: those are the files with strings to translate.
     SET (CR3_EXTRA_SOURCES)
     if (DEFINED POCKETBOOK_PRO)
-        SET (CR3_EXTRA_SOURCES ${CMAKE_SOURCE_DIR}/thirdparty/cjson/cJSON.c)
+        # the item of the Applications screen in the list of the firmware (src/pb_appitem.h), JSON too
+        SET (CR3_EXTRA_SOURCES ${CMAKE_SOURCE_DIR}/thirdparty/cjson/cJSON.c src/pb_appitem.cpp)
         include_directories( ${CMAKE_SOURCE_DIR}/thirdparty/cjson )
+        # The books sent over Wi-Fi (src/pb_wifitransfer.h): the web server CivetWeb, without
+        # HTTPS, CGI and the files of a folder served by themselves; the QR code of its address
+        # (qrcodegen). Both are C99.
+        SET (CR3_CIVETWEB ${CMAKE_SOURCE_DIR}/thirdparty/civetweb/src/civetweb.c)
+        SET (CR3_QRCODEGEN ${CMAKE_SOURCE_DIR}/thirdparty/qrcodegen/qrcodegen.c)
+        set_source_files_properties( ${CR3_CIVETWEB} PROPERTIES COMPILE_FLAGS
+                                     "-std=gnu99 -DNO_SSL -DNO_CGI -DNO_FILES -DNO_CACHING -DNO_SSL_DL -w" )
+        set_source_files_properties( ${CR3_QRCODEGEN} PROPERTIES COMPILE_FLAGS "-std=gnu99" )
+        SET (CR3_EXTRA_SOURCES ${CR3_EXTRA_SOURCES} ${CR3_CIVETWEB} ${CR3_QRCODEGEN})
+        include_directories( ${CMAKE_SOURCE_DIR}/thirdparty/civetweb/include ${CMAKE_SOURCE_DIR}/thirdparty/qrcodegen )
+        # SMB of the network folders of the file manager (src/pb_netsrc.h): libsmb2 compiled into
+        # a library of the program with the configuration kept in thirdparty/libsmb2-config (its
+        # own CMake installs a library and headers, which do not belong in the package); no
+        # Kerberos, no DCE/RPC
+        SET (CR3_SMB2_DIR ${CMAKE_SOURCE_DIR}/thirdparty/libsmb2)
+        SET (CR3_SMB2_NAMES aes aes_reference aes128ccm aes_apple alloc asn1-ber compat errors hmac hmac-md5 init
+             libsmb2 md4c md5 ntlmssp pdu quic smbdirect sha1 sha224-256 sha384-512 smb2-cmd-cancel
+             smb2-cmd-close smb2-cmd-create smb2-cmd-echo smb2-cmd-error smb2-cmd-flush smb2-cmd-ioctl
+             smb2-cmd-lock smb2-cmd-logoff smb2-cmd-negotiate smb2-cmd-notify-change smb2-cmd-oplock-break
+             smb2-cmd-query-directory smb2-cmd-query-info smb2-cmd-read smb2-cmd-session-setup
+             smb2-cmd-set-info smb2-cmd-tree-connect smb2-cmd-tree-disconnect smb2-cmd-write
+             smb2-data-file-info smb2-data-filesystem-info smb2-data-security-descriptor
+             smb2-data-reparse-point smb2-share-enum smb3-seal smb2-signing socket spnego-wrapper sync
+             timestamps unicode usha)
+        SET (CR3_SMB2_SOURCES)
+        foreach (name ${CR3_SMB2_NAMES})
+            list (APPEND CR3_SMB2_SOURCES ${CR3_SMB2_DIR}/lib/${name}.c)
+        endforeach (name)
+        ADD_LIBRARY(cr3smb2 STATIC ${CR3_SMB2_SOURCES})
+        set_target_properties(cr3smb2 PROPERTIES COMPILE_FLAGS "-w")
+        target_compile_definitions(cr3smb2 PRIVATE HAVE_CONFIG_H HAVE_DEV_URANDOM _FILE_OFFSET_BITS=64
+                                   "_U_=__attribute__((unused))")
+        target_include_directories(cr3smb2 BEFORE PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/libsmb2-config
+                                   ${CR3_SMB2_DIR}/include ${CR3_SMB2_DIR}/include/smb2 ${CR3_SMB2_DIR}/lib)
+        include_directories( ${CR3_SMB2_DIR}/include )
+        # librt: clock_gettime of CivetWeb (the glibc of the firmware keeps it there)
+        SET (CR3_NET_LIBS cr3smb2 pthread rt)
     endif (DEFINED POCKETBOOK_PRO)
     ADD_EXECUTABLE(cr3-pb.app ${CR3_SOURCES} ${CR3_EXTRA_SOURCES} ${CR3_PAGEDOC_SOURCES})
     # the libraries of PDF and DjVu stand before FreeType, zlib and libjpeg of STD_LIBS, which they use
-    TARGET_LINK_LIBRARIES(cr3-pb.app crengine tinydict ${EXTRA_LIBS} ${CR3_PAGEDOC_LIBS} ${STD_LIBS})
+    TARGET_LINK_LIBRARIES(cr3-pb.app crengine tinydict ${EXTRA_LIBS} ${CR3_PAGEDOC_LIBS} ${CR3_NET_LIBS} ${STD_LIBS})
     if (DEFINED CR3_PAGEDOC_LIBS)
         # MuPDF and DjVuLibre are compiled with a section for every function: what the program
         # does not call (writing and editing of PDF files, the other output formats) is left out

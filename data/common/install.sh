@@ -12,10 +12,11 @@
 #  - moves the installed version aside (system/share/cr3.old) and puts the new one in its place;
 #  - moves the files of the user to the new folder: the book cache, the fonts and every file the
 #    old package did not bring (crlog.ini, own skins and so on);
-#  - replaces the file associations (system/config/extensions.cfg) and the switch of the
-#    Applications screen with those of the package;
-#  - opens nothing else of system/config and nothing of system/state: the settings, the history
-#    and the statistics.
+#  - puts the item of the Applications screen (applications/CoolReader.app) in place and removes
+#    the switch "Cool Reader Selector" the versions up to 0.0.8.7 had there;
+#  - opens nothing of system/config and nothing of system/state: the file associations, the
+#    settings, the history and the statistics. The file associations are set by the program at
+#    its first start and changed in its settings.
 # When the new version does not start, the launcher brings system/share/cr3.old back.
 #
 
@@ -129,21 +130,19 @@ if ! mv "$NEW_LAUNCHER" "$LAUNCHER"; then
 fi
 chmod 755 "$LAUNCHER" "$CR3_DIR/bin/cr3-pb.app" 2>/dev/null
 
-# The file associations and the switch of the Applications screen of the package replace those
-# of the reader, as they do when the package is copied by hand: a new version may open more
-# kinds of files. A package of an older version has neither.
-# The package spells the folder "system/Config" (dev/build/build_package.sh tells why). On the
-# storage of a reader both spellings are one folder; in the tests on a PC they are two.
-for associations in "$TEMP_DIR/system/Config/extensions.cfg" "$TEMP_DIR/system/config/extensions.cfg"; do
-	if [ -f "$associations" ]; then
-		mkdir -p "$WORK_DIR/system/config"
-		cp -f "$associations" "$WORK_DIR/system/config/extensions.cfg"
-		break
-	fi
-done
+# The item of the Applications screen. The package has no file associations: the list of the
+# reader (system/config/extensions.cfg) is left as it is, with the lines of other programs and
+# with what the user has chosen; the program sets it at its first start on a reader.
+# The switch of the versions up to 0.0.8.7 is removed: it moved the whole list aside. A list it
+# has moved aside (extensions.bak) stays where it is.
 if [ -d "$TEMP_DIR/applications" ]; then
-	mkdir -p "$WORK_DIR/applications"
+	mkdir -p "$WORK_DIR/applications/icons"
 	cp -f "$TEMP_DIR/applications/"*.app "$WORK_DIR/applications/" 2>/dev/null
+	cp -f "$TEMP_DIR/applications/icons/"coolreader*.bmp "$WORK_DIR/applications/icons/" 2>/dev/null
+fi
+# once, by the update from a version that had it: a switch the user puts there afterwards stays
+if [ ! -f "$WORK_DIR/system/config/cr3/associations.set" ]; then
+	rm -f "$WORK_DIR/applications/Cool Reader Selector.app"
 fi
 
 # remove temporary dir and update package

@@ -1023,9 +1023,15 @@ void V3DocViewWin::applySettings()
     _props = _newProps; // | _props;
 #ifdef CR_POCKETBOOK
     // "Open with CoolReader" is kept in the list of the firmware, not in cr3.ini
+    bool openWithChanged = false;
     for (int g = 0; g < PB_OPEN_GROUP_COUNT; g++)
-        if (delta->hasProperty(pbOpenWithProp(g)))
+        if (delta->hasProperty(pbOpenWithProp(g))) {
             pbOpenWithSet(g, _props->getIntDef(pbOpenWithProp(g), 0));
+            openWithChanged = true;
+        }
+    // the firmware reads its list again without a restart of the reader
+    if (openWithChanged)
+        pbOpenWithNotify();
 #endif
     // A settings-only change must repaint the reader after the menu closes.
     setDirty();

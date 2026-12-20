@@ -1,6 +1,8 @@
 #include <crengine.h>
 #include <pthread.h>
+#include <string.h>
 #include <unistd.h>
+#include <sys/stat.h>
 #include "web.h"
 
 // One request at a time, whichever thread makes it. The automatic position sync makes its
@@ -374,12 +376,26 @@ static size_t requestToFile(char *data, size_t size, size_t nmemb, void *target)
     return fwrite(data, size, nmemb, (FILE *)target);
 }
 
+static size_t requestFromFile(char *data, size_t size, size_t nmemb, void *source)
+{
+    return fread(data, size, nmemb, (FILE *)source);
+}
+
+// libcurl starts the file again when the server answers 401 to a body already sent and the
+// request goes again with the login (a PUT to a WebDAV server); without it the request fails
+// with CURLE_SEND_FAIL_REWIND
+static int requestSeekFile(void *source, curl_off_t offset, int origin)
+{
+    return fseeko((FILE *)source, (off_t)offset, origin) == 0 ? CURL_SEEKFUNC_OK : CURL_SEEKFUNC_FAIL;
+}
+
 // libcurl stops the transfer when the callback returns non-zero
 static int requestProgress(void *data, double dltotal, double dlnow, double ultotal, double ulnow)
 {
-    (void)ultotal;
-    (void)ulnow;
     WebRequest *rq = (WebRequest *)data;
+    // an upload counts what is sent
+    if (rq->uploadFile != NULL && ultotal > 0)
+        return rq->progress(ulnow, ultotal, rq->progressData) ? 0 : 1;
     return rq->progress(dlnow, dltotal, rq->progressData) ? 0 : 1;
 }
 
@@ -408,6 +424,20 @@ bool web::request(const string &url, WebRequest &rq, string *body, const char *o
             return false;
         }
     }
+    FILE *in = NULL;
+    long long inSize = 0;
+    if (rq.uploadFile) {
+        struct stat st;
+        in = stat(rq.uploadFile, &st) == 0 ? fopen(rq.uploadFile, "rb") : NULL;
+        if (!in) {
+            if (fp)
+                fclose(fp);
+            rq.curlCode = CURLE_READ_ERROR;
+            rq.error = string("cannot read ") + rq.uploadFile;
+            return false;
+        }
+        inSize = (long long)st.st_size;
+    }
     char errorText[CURL_ERROR_SIZE];
     errorText[0] = 0;
     struct curl_slist *headers = NULL;
@@ -415,8 +445,13 @@ bool web::request(const string &url, WebRequest &rq, string *body, const char *o
         headers = curl_slist_append(headers, (string("Accept: ") + rq.accept).c_str());
     for (size_t i = 0; i < rq.headers.size(); i++)
         headers = curl_slist_append(headers, rq.headers[i].c_str());
-    if (!rq.body.empty())
+    if (rq.contentType)
+        headers = curl_slist_append(headers, (string("Content-Type:") + (*rq.contentType ? " " : "") + rq.contentType).c_str());
+    else if (!rq.body.empty())
         headers = curl_slist_append(headers, "Content-Type: application/json");
+    struct curl_slist *quote = NULL;
+    for (size_t i = 0; i < rq.quote.size(); i++)
+        quote = curl_slist_append(quote, rq.quote[i].c_str());
 
     curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, errorText);
     curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
@@ -437,14 +472,43 @@ bool web::request(const string &url, WebRequest &rq, string *body, const char *o
         curl_easy_setopt(curl, CURLOPT_POSTFIELDS, rq.body.c_str());
         curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, (long)rq.body.size());
     }
-    if (rq.method)
+    const bool postFile = in && rq.method && strcmp(rq.method, "POST") == 0;
+    if (in) {
+        curl_easy_setopt(curl, CURLOPT_READFUNCTION, requestFromFile);
+        curl_easy_setopt(curl, CURLOPT_READDATA, (void *)in);
+        curl_easy_setopt(curl, CURLOPT_SEEKFUNCTION, requestSeekFile);
+        curl_easy_setopt(curl, CURLOPT_SEEKDATA, (void *)in);
+        if (postFile) {
+            curl_easy_setopt(curl, CURLOPT_POST, 1L);
+            curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE_LARGE, (curl_off_t)inSize);
+        } else {
+            curl_easy_setopt(curl, CURLOPT_UPLOAD, 1L);
+            curl_easy_setopt(curl, CURLOPT_INFILESIZE_LARGE, (curl_off_t)inSize);
+        }
+    }
+    // a method of its own; not for a file sent, which libcurl sends as PUT, STOR or POST itself
+    if (rq.method && !in)
         curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, rq.method);
+    if (!rq.user.empty() || !rq.password.empty()) {
+        curl_easy_setopt(curl, CURLOPT_USERNAME, rq.user.c_str());
+        curl_easy_setopt(curl, CURLOPT_PASSWORD, rq.password.c_str());
+    }
+    if (rq.anyAuth)
+        curl_easy_setopt(curl, CURLOPT_HTTPAUTH, (long)CURLAUTH_ANY);
+    if (quote)
+        curl_easy_setopt(curl, CURLOPT_QUOTE, quote);
+    if (rq.noBody)
+        curl_easy_setopt(curl, CURLOPT_NOBODY, 1L);
+    if (rq.activeFtp)
+        curl_easy_setopt(curl, CURLOPT_FTPPORT, "-");
     if (rq.userAgent)
         curl_easy_setopt(curl, CURLOPT_USERAGENT, rq.userAgent);
     curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, rq.verifyPeer ? 2L : 0L);
     curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, rq.verifyPeer ? 1L : 0L);
     if (rq.verifyPeer && rq.caInfo)
         curl_easy_setopt(curl, CURLOPT_CAINFO, rq.caInfo);
+    if (rq.verifyPeer && rq.caPath)
+        curl_easy_setopt(curl, CURLOPT_CAPATH, rq.caPath);
     curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
     curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, rq.connectTimeout);
     if (rq.timeout > 0) {
@@ -476,8 +540,15 @@ bool web::request(const string &url, WebRequest &rq, string *body, const char *o
     curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, (char *)NULL);
     curl_easy_setopt(curl, CURLOPT_POSTFIELDS, (char *)NULL);
     curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, (char *)NULL);
+    curl_easy_setopt(curl, CURLOPT_QUOTE, (struct curl_slist *)NULL);
+    curl_easy_setopt(curl, CURLOPT_READDATA, (void *)NULL);
+    curl_easy_setopt(curl, CURLOPT_SEEKDATA, (void *)NULL);
     if (headers)
         curl_slist_free_all(headers);
+    if (quote)
+        curl_slist_free_all(quote);
+    if (in)
+        fclose(in);
     if (fp && fclose(fp) != 0 && result == CURLE_OK)
         result = CURLE_WRITE_ERROR;
 
@@ -487,6 +558,88 @@ bool web::request(const string &url, WebRequest &rq, string *body, const char *o
     CRLog::info("web::request(%s): curl %d, HTTP %ld, certificate check %s%s%s", url.c_str(), (int)result,
                 rq.httpCode, rq.verifyPeer ? "on" : "off", rq.error.empty() ? "" : ": ", rq.error.c_str());
     return result == CURLE_OK;
+}
+
+string web::escapePath(const string &path)
+{
+    static const char hex[] = "0123456789ABCDEF";
+    string r;
+    for (size_t i = 0; i < path.size(); i++) {
+        const unsigned char c = (unsigned char)path[i];
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '.' ||
+            c == '_' || c == '~' || c == '/') {
+            r += (char)c;
+        } else {
+            r += '%';
+            r += hex[c >> 4];
+            r += hex[c & 15];
+        }
+    }
+    return r;
+}
+
+static int hexValue(char c)
+{
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+string web::unescape(const string &text)
+{
+    string r;
+    for (size_t i = 0; i < text.size(); i++) {
+        if (text[i] == '%' && i + 2 < text.size() && hexValue(text[i + 1]) >= 0 && hexValue(text[i + 2]) >= 0) {
+            r += (char)(hexValue(text[i + 1]) * 16 + hexValue(text[i + 2]));
+            i += 2;
+        } else {
+            r += text[i];
+        }
+    }
+    return r;
+}
+
+// The way the certificates are checked: -1 not known yet; 0 the certificates libcurl has of its
+// own; 1 the folder of the certificates of the firmware; 2 their file; 3 no check (none works)
+static int checkedWay = -1;
+
+bool web::requestChecked(const string &url, WebRequest &rq, string *body, const char *outFile, bool *checked)
+{
+    const bool secure = url.compare(0, 8, "https://") == 0 || url.compare(0, 6, "ftps://") == 0;
+    if (!secure) {
+        rq.verifyPeer = false;
+        if (checked)
+            *checked = false;
+        return request(url, rq, body, outFile);
+    }
+    static const char * const certFolder = "/ebrmain/share/ssl/certs";
+    for (int way = checkedWay < 0 ? 0 : checkedWay; way <= 3; way++) {
+        rq.verifyPeer = way < 3;
+        rq.caInfo = way == 2 ? caFile() : NULL;
+        rq.caPath = way == 1 ? certFolder : NULL;
+        if ((way == 1 && access(certFolder, R_OK) != 0) || (way == 2 && rq.caInfo == NULL))
+            continue;
+        const bool ok = request(url, rq, body, outFile);
+        if (way < 3 && !ok && isCertificateError(rq.curlCode)) {
+            CRLog::info("web: the certificate of %s is not checked in the way %d (curl %d), the next way",
+                        hostOf(url).c_str(), way, rq.curlCode);
+            continue;
+        }
+        if (checkedWay != way && (ok || !isCertificateError(rq.curlCode))) {
+            // the way is known when the server answered at all: a refused connection tells nothing
+            if (ok || rq.httpCode != 0) {
+                checkedWay = way;
+                CRLog::info("web: certificates are checked in the way %d (%s)", way,
+                            way == 0 ? "of libcurl" : way == 1 ? "the folder of the firmware"
+                                     : way == 2 ? "the file of the firmware" : "no check");
+            }
+        }
+        if (checked)
+            *checked = way < 3;
+        return ok;
+    }
+    return false;
 }
 
 bool web::isCertificateError(int curlCode)

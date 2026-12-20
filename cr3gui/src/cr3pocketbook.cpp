@@ -35,6 +35,11 @@
 #include "pb_debug.h"
 #include "pb_fontpick.h"
 #include "pb_openwith.h"
+#include "pb_filemgr.h"
+#include "pb_wifitransfer.h"
+#ifdef POCKETBOOK_PRO
+#include "pb_appitem.h"
+#endif
 #ifdef CR3_PAGEDOC
 #include "pb_pageview.h"
 #include "pb_pdfbook.h"
@@ -125,6 +130,10 @@ ibitmap *standByImage = NULL;
 ibitmap *standByLockImage = NULL;
 lString32 pbSkinFileName;
 lString32 currentLang;
+
+// The book the program has open is named in a file, so that a start without a book (the item of
+// the Applications screen) opens it again: defined with the files of the starts, below.
+void pbRememberLastBook(const lString32 & book);
 int fw_major;
 int fw_minor;
 int touchPointing;
@@ -730,7 +739,11 @@ public:
     CRPocketBookGlobals(char *fileName);
     lString32 getFileName() { return _fileName ; }
     // another book: its page is told to the firmware whatever the page of the book before was
-    void setFileName( lString32 fn) { if (fn != _fileName) _saved_page = -1; _fileName = fn; }
+    void setFileName( lString32 fn) {
+        if (fn != _fileName) _saved_page = -1;
+        _fileName = fn;
+        pbRememberLastBook(fn);
+    }
     int getKeepOrientation() { return _keepOrientation; }
     const char *getLang() { return _lang.c_str(); }
     const char *getDictionary() { return _pbDictionary.c_str(); }
@@ -771,6 +784,7 @@ CRPocketBookGlobals::CRPocketBookGlobals(char *fileName)
 {
     CRLog::trace("CRPocketBookGlobals(%s)", fileName);
     _fileName = lString32(fileName);
+    pbRememberLastBook(_fileName);
     _ready_sent = false;
     _translateTimer = false;
     _saved_page = -1;
@@ -1414,6 +1428,38 @@ int listTocHandler(int action, int x, int y, int idx, int state)
 
 int main_handler(int type, int par1, int par2);
 
+// The answer to "Reset the file associations" of the settings: the program is taken out of the
+// list of the reader, the settings show the list as it is now, the firmware is told.
+static void pbOpenWithResetAnswered(int button)
+{
+    if (button != 1)
+        return;
+    const bool done = pbOpenWithReset();
+#ifdef POCKETBOOK_PRO
+    // the reader as it was before the program: its entry in the list of the Applications screen
+    // goes too (put back at the next start of the program, if it is kept)
+    pbAppItemRemove();
+#endif
+    int openWith[PB_OPEN_GROUP_COUNT];
+    pbOpenWithStates(openWith);
+    if (main_win != NULL)
+        for (int g = 0; g < PB_OPEN_GROUP_COUNT; g++)
+            main_win->getProps()->setInt(pbOpenWithProp(g), openWith[g]);
+    if (done)
+        pbOpenWithNotify();
+    Message(done ? ICON_INFORMATION : ICON_WARNING, const_cast<char*>("CoolReader"),
+            done ? _("CoolReader is taken out of the file associations.")
+                 : _("The file associations could not be changed."), 3000);
+}
+
+static void pbOpenWithResetAsk()
+{
+    pbQuestion(ICON_QUESTION, "CoolReader",
+               _("Take CoolReader out of the file associations? Books will open in the programs of the "
+                 "reader, as before CoolReader was installed."),
+               _("Yes"), _("No"), pbOpenWithResetAnswered);
+}
+
 static int link_altParm = 0;
 static void pbMenuRedrawTimer()
 {
@@ -1963,6 +2009,10 @@ static void pbPageShown()
         pbPagePrepareDir = page == pbPageShownNumber - 1 ? -1 : 1;
         pbPageShownNumber = page;
         pbPageShownAt = now;
+        // every 20 pages turned: what the reading holds
+        static int turns = 0;
+        if (++turns % 20 == 0)
+            pbLogStep("20 pages turned");
     }
     pbPagePrepareWanted = true;
     pbPagePrepareState = PB_PREPARE_WAITING;
@@ -2513,10 +2563,12 @@ public:
     }
 };
 
-#define TM_NB_ICONS 9
+#define TM_NB_ICONS 10
 
 const char *touchMenuIcons[TM_NB_ICONS] = {
     "home",
+    // the file manager (pb_filemgr.h): next to the way to the library of the firmware
+    "files",
     "toc",
     // "goto",
     // "cite",
@@ -2868,6 +2920,10 @@ public:
             CRPocketBookWindowManager::instance->postCommand(PB_PAGEVIEW_CMD_MENU, 0);
         }
 #endif
+        else if( strcmp(tmIcon(iconKey), "files") == 0 ) {
+            // posted: the manager opens a window, after this touch is over
+            CRPocketBookWindowManager::instance->postCommand(PB_CMD_FILE_MANAGER, 0);
+        }
         else if( strcmp(tmIcon(iconKey), "opds") == 0 ) {
             // Posted, not executed: the catalog loads over the network and opens a window,
             // which must happen after this touch event has been fully processed.
@@ -3188,6 +3244,11 @@ public:
         CRLog::trace("CRPocketBookQuickMenuWindow::OpenTouchMenu(): Set class vars");
         icon_width = PanelHeight();
         icon_height = PanelHeight();
+        // ten icons on a narrow screen: they are made smaller, so that a gap stays between them
+        if (icon_width * TM_NB_ICONS + (TM_NB_ICONS + 1) * 2 > ScreenWidth()) {
+            icon_width = (ScreenWidth() - (TM_NB_ICONS + 1) * 2) / TM_NB_ICONS;
+            icon_height = icon_width;
+        }
         icon_space = (ScreenWidth() - icon_width * TM_NB_ICONS) / (TM_NB_ICONS + 1);
 
         bottomH = icon_height*2+1;
@@ -3360,6 +3421,7 @@ public:
         // that asks for text here is named (the commands of another one were lost: the login and
         // the password of the position sync were not kept, and the next tap went to the book).
         if (OpdsBrowser::isOpdsCommand(command) || PbStatsView::isStatsCommand(command)
+                || PbFileManager::isCommand(command) || PbWifiTransfer::isCommand(command)
                 || command == PB_CMD_BOOKMARK_NAME_APPLY || command == PB_CMD_BOOKMARK_NAME_CANCEL
 #ifdef CR3_PAGEDOC
                 || command == PB_PAGEVIEW_CMD_MARK_NAME_APPLY || command == PB_PAGEVIEW_CMD_MARK_NAME_CANCEL
@@ -4528,6 +4590,25 @@ public:
             PbStatsView::instance().open(_wm, params == 1);
             return true;
         }
+        if (command == PB_CMD_OPENWITH_RESET) {
+            // asked after the settings are closed and the page is drawn: a question is closed by
+            // the program when the screen is drawn over it (pbQuestion)
+            SetWeakTimer("CR3OpenWithReset", pbOpenWithResetAsk, 200);
+            return true;
+        }
+        // the file manager (pb_filemgr.h)
+        if (PbFileManager::isCommand(command))
+            return PbFileManager::instance().onCommand(_wm, command, params);
+        // the books sent over Wi-Fi (pb_wifitransfer.h)
+        if (PbWifiTransfer::isCommand(command))
+            return PbWifiTransfer::instance().onCommand(_wm, command, params);
+        if (command == PB_CMD_FILE_MANAGER) {
+            if (params == 1)
+                PbFileManager::instance().openAtStart(_wm);
+            else
+                PbFileManager::instance().open(_wm);
+            return true;
+        }
 #ifdef CR3_PAGEDOC
         // a PDF read as a book: its pages as they are, at the place of the book
         if (command == PB_CMD_PDF_PAGES) {
@@ -4664,6 +4745,7 @@ public:
             return true;
         case PB_CMD_CONTENTS:
             showContents();
+            pbLogStep("contents shown");
             return true;
         case PB_CMD_FRONT_LIGHT:
             showFrontLight();
@@ -5611,6 +5693,7 @@ public:
             CRLog::info("perf: book layout %.1f ms, %d pages, processor at %d MHz at its end",
                         PB_PERF_MS(pbPerfNow() - pbPerfFormatStart), _docview->getPageCount(), pbCpuMhz());
         pbPerfFormatStart = 0;
+        pbLogStep("book laid out");
 #ifdef BACKGROUND_CACHE_FILE_CREATION
         CRPocketBookWindowManager::instance->scheduleCacheSwap();
 #endif
@@ -8401,6 +8484,8 @@ int InitDoc(const char *exename, char *fileName)
         main_win->getProps()->setIntDef(PROP_POCKETBOOK_ROTATE_MODE, PB_ROTATE_MODE_360);
         main_win->getProps()->setIntDef(PROP_POCKETBOOK_PAGE_PREPARE, 1);
         main_win->getProps()->setIntDef(PROP_POCKETBOOK_TOC_COLLAPSED, 1);
+        PbFileManager::setDefaults(main_win->getProps());
+        PbWifiTransfer::setDefaults(main_win->getProps());
         if (pbColorScreenFound())
             main_win->getProps()->setIntDef(PROP_POCKETBOOK_COLOR, 1);
 #ifdef CR3_PAGEDOC
@@ -8423,6 +8508,21 @@ int InitDoc(const char *exename, char *fileName)
         }
 #endif
         {
+            // The first start of the program on this reader puts it first for its kinds of files
+            // (pb_openwith.h); the firmware is told that its list has changed.
+            const int firstStart = pbOpenWithFirstStart();
+            if (firstStart == PB_OPEN_FIRST_SET)
+                pbOpenWithNotify();
+            // The switch of the Applications screen of the versions up to 0.0.8.7 goes at that first
+            // start (a package copied by hand leaves it there; the update over the network removes
+            // it, install.sh). Once: a switch the user puts there afterwards stays.
+            if (firstStart != PB_OPEN_FIRST_DONE_BEFORE
+                    && unlink("/mnt/ext1/applications/Cool Reader Selector.app") == 0)
+                CRLog::info("the switch \"Cool Reader Selector\" of the Applications screen is removed");
+#ifdef POCKETBOOK_PRO
+            // the title and the icon of the item "CoolReader" of the Applications screen
+            pbAppItemSet();
+#endif
             // "Open with": the settings show what the list of the reader says, whoever wrote it
             int openWith[PB_OPEN_GROUP_COUNT];
             pbOpenWithStates(openWith);
@@ -8494,6 +8594,7 @@ int InitDoc(const char *exename, char *fileName)
                         PB_PERF_MS(perfActivated - perfT[7]), PB_PERF_MS(perfT[8] - perfActivated),
                         ScreenWidth(), ScreenHeight(), bpp, GetHardwareDepth(),
                         _docview->getPageCount());
+            pbLogStep("start");
         }
         CRPocketBookDocView::instance->startGSensorPolling();
 
@@ -8651,6 +8752,7 @@ static void pbQuitEnd()
     if (pbQuitStage != 3)
         return;
     CRLog::info("Close book: done %.1f ms after the command, the program ends", PB_PERF_MS(pbPerfNow() - pbQuitAt));
+    pbLogStep("close book");
 #ifdef POCKETBOOK_PRO
     // what the firmware lists as the program leaves: a tester of a colour reader tells that the
     // library does not open after it
@@ -9330,6 +9432,51 @@ static bool pbSmallFileWrite(const char * path, const std::string & text)
     return true;
 }
 
+// A start without a book (the item "CoolReader" of the Applications screen) opens the book that
+// was open last: its name is kept in this file, written when a book is named to the program.
+#define PB_LAST_BOOK_FILE STATEPATH "/cr3/last.book"
+
+void pbRememberLastBook(const lString32 & book)
+{
+    static std::string written;
+    const std::string name = UnicodeToUtf8(book).c_str();
+    if (name.empty() || name == written)
+        return;
+    // on a reader that never had the program the folder is not there yet
+    mkdir(STATEPATH, 0777);
+    mkdir(STATEPATH "/cr3", 0777);
+    if (pbSmallFile(PB_LAST_BOOK_FILE) == name || pbSmallFileWrite(PB_LAST_BOOK_FILE, name))
+        written = name;
+}
+
+// The book of a start without a book: the one that was open last, if its file is there; else the
+// manual in the language of the reader (the first start on a reader, or the book was removed).
+static std::string pbBookForStart(bool & manual)
+{
+    std::string book = pbSmallFile(PB_LAST_BOOK_FILE);
+    manual = false;
+    // a book of an archive is named "archive@/file": the archive is the file to be there
+    const std::string file = book.substr(0, book.find("@/"));
+    if (!file.empty() && access(file.c_str(), R_OK) == 0)
+        return book;
+    manual = true;
+    std::string lang = "en";
+    iconfig * gc = OpenConfig(const_cast<char *>(GLOBALCONFIGFILE), NULL);
+    if (gc != NULL) {
+        lang = ReadString(gc, const_cast<char *>("language"), const_cast<char *>("en"));
+        CloseConfig(gc);
+    }
+    if (lang == "ua")
+        lang = "uk";
+    const char * dirs[] = { USERDATA "/share/cr3/manual/", USERDATA2 "/share/cr3/manual/" };
+    for (int i = 0; i < 2; i++) {
+        book = std::string(dirs[i]) + "cr3-manual-" + lang + ".fb2";
+        if (access(book.c_str(), R_OK) == 0)
+            return book;
+    }
+    return USERDATA "/share/cr3/manual/cr3-manual-en.fb2";
+}
+
 // A line of a start of the program that has no log of its own (see above)
 static void pbCopiesFileLog(const char * fmt, ...)
 {
@@ -9458,12 +9605,17 @@ static bool pbHandBookToRunningCopy(const char * book)
                         "this start opens the book itself", (int)getpid(), task, pid);
         return false;
     }
-    const std::string text = PbSingleCopy::openText(book);
-    if (text.empty() || !pbSmallFileWrite(PB_OPEN_FILE, text))
-        return false;
+    // a start without a book (the item of the Applications screen): the copy is shown as it is
+    const bool noBook = book == NULL || book[0] == 0;
+    if (!noBook) {
+        const std::string text = PbSingleCopy::openText(book);
+        if (text.empty() || !pbSmallFileWrite(PB_OPEN_FILE, text))
+            return false;
+    }
     const int rc = SetActiveTask(task, 0);
-    pbCopiesFileLog("one copy: process %d, started for the book %s, gives it to the running copy (task %d, process %d): "
-                    "SetActiveTask = %d, %.0f ms after the start; this start ends", (int)getpid(), book, task, pid, rc,
+    pbCopiesFileLog("one copy: process %d, started %s%s, gives the screen to the running copy (task %d, process %d): "
+                    "SetActiveTask = %d, %.0f ms after the start; this start ends", (int)getpid(),
+                    noBook ? "without a book" : "for the book ", noBook ? "" : book, task, pid, rc,
                     PB_PERF_MS(pbPerfNow() - pbPerfProcessStart));
     return true;
 }
@@ -9554,11 +9706,29 @@ static bool pbTakeOpenRequest()
     CRLog::info("one copy: process %d is given the book %s by another start of the program", pid, book.c_str());
     const long long t = pbPerfNow();
     const char * why = "";
+    // the screens of the file manager go: the book is shown
+    PbFileManager::instance().closeForBook(CRPocketBookWindowManager::instance);
+    // Every other screen of the program over the book goes too (the card of a network folder, the
+    // OPDS catalog, the settings, the statistics...): a book given while one of them was open was
+    // opened under it and not seen. The picture view of a PDF or a DjVu is the book itself and is
+    // replaced by pbOpenHandedBook.
+    for (CRGUIWindowManager * wm = CRPocketBookWindowManager::instance; wm != NULL && wm->getWindowCount() > 0;) {
+        CRGUIWindow * top = wm->getTopVisibleWindow();
+        if (top == NULL || top == main_win)
+            break;
+#ifdef CR3_PAGEDOC
+        if (top == PbPageWindow::instance)
+            break;
+#endif
+        CRLog::info("one copy: a screen over the book is closed for the book given");
+        wm->closeWindow(top);
+    }
     const bool opened = pbOpenHandedBook(fn, why);
-    if (!opened)
-        Message(ICON_WARNING, const_cast<char*>("CoolReader"), const_cast<char*>("@Cant_open_file"), 2000);
     if (CRPocketBookWindowManager::instance != NULL)
         CRPocketBookWindowManager::instance->update(true);
+    // after the screen is drawn: a message shown before it was drawn over at once
+    if (!opened)
+        pbMessageLater(ICON_WARNING, "CoolReader", "@Cant_open_file", 3000);
     CRLog::info("one copy: process %d: the book is %s in %.0f ms%s%s", pid, opened ? "opened" : "NOT opened",
                 PB_PERF_MS(pbPerfNow() - t), opened ? "" : ": ", opened ? "" : why);
     return CRPocketBookWindowManager::instance != NULL;
@@ -9618,6 +9788,14 @@ int main_handler(int type, int par1, int par2)
     if (!((type >= 25 && type <= 31) || (type >= 33 && type <= 35) || (type >= 39 && type <= 53)))
         CRLog::info("event of the firmware: %s (%d), values %d and %d; process %d", getEventName(type), type,
                     par1, par2, (int)getpid());
+#ifdef POCKETBOOK_PRO
+    if (type == EVT_BACKGROUND)
+        pbLogStep("to the background");
+    else if (type == EVT_FOREGROUND)
+        pbLogStep("back on the screen");
+#endif
+    if (type == EVT_EXIT)
+        pbLogStep("exit");
 
     // the next page is drawn ahead after a pause without input: a tap or a key press starts the
     // pause anew; nothing is drawn for a program that leaves the screen
@@ -9643,6 +9821,10 @@ int main_handler(int type, int par1, int par2)
 #endif
         pbPagePrepareCancel();
         pbClockCancel();
+        // the transfer over Wi-Fi stops when the program leaves the screen, but not for the dialog
+        // of the networks of the firmware, which the transfer itself may have asked for
+        if (type != EVT_HIDE && !pbNetConnecting)
+            PbWifiTransfer::instance().stopNow(type == EVT_EXIT ? "the program ends" : "the program left the screen");
         break;
 #ifdef POCKETBOOK_PRO
     case EVT_FOREGROUND:
@@ -10165,6 +10347,45 @@ bool isTouchFw5Skin() {
         pbSkinFileName == lString32("pb618fw5.cr3skin");
 }
 
+// A book chosen in the file manager (pb_filemgr.h): the page of the book read is kept and told to
+// the firmware, the book is opened as one given by another start (the PDF and DjVu files in the
+// picture mode too), or the one that was open stays.
+bool pbOpenBookOfManager(const lString32 & path)
+{
+    CRPocketBookWindowManager * wm = CRPocketBookWindowManager::instance;
+    if (wm == NULL || main_win == NULL || pbGlobals == NULL)
+        return false;
+    if (path == pbGlobals->getFileName()) {
+        wm->update(true);
+        return true;
+    }
+#ifdef CR3_PAGEDOC
+    if (PbPageWindow::instance != NULL)
+        pbGlobals->saveState(PbPageWindow::instance->page(), PbPageWindow::instance->pageCount());
+    else
+#endif
+        pbGlobals->saveState(main_win->getDocView()->getCurPage(), main_win->getDocView()->getPageCount());
+    const long long t = pbPerfNow();
+    const char * why = "";
+    const bool opened = pbOpenHandedBook(path, why);
+    if (opened)
+        pbAddLastOpen(path);
+    wm->update(true);
+    // after the screen is drawn: a message shown before it was drawn over at once (the owner saw
+    // nothing when a book downloaded from FTP did not open)
+    if (!opened)
+        pbMessageLater(ICON_WARNING, "CoolReader", "@Cant_open_file", 3000);
+    CRLog::info("file manager: the book is %s in %.0f ms%s%s", opened ? "opened" : "NOT opened",
+                PB_PERF_MS(pbPerfNow() - t), opened ? "" : ": ", opened ? "" : why);
+    return opened;
+}
+
+// the book the program has open, for the file manager
+lString32 pbCurrentBookFile()
+{
+    return pbGlobals != NULL ? pbGlobals->getFileName() : lString32();
+}
+
 void pbOpenDownloadedBook(const lString32 & path) {
     if (CRPocketBookDocView::instance)
         CRPocketBookDocView::instance->openDownloadedBook(path);
@@ -10226,19 +10447,38 @@ int main(int argc, char **argv)
     #endif
 
     OpenScreen();
-    if (argc < 2 || strlen(argv[1]) == 0 ) {
-        Message(ICON_WARNING,  const_cast<char*>("CoolReader"), const_cast<char*>("No book to open!"), 2000);
-        printf("No book to open!\n");
-        return 1;
-    }
+    // A start without a book: the item "CoolReader" of the Applications screen. The program
+    // opens the book that was open last; on a reader that has read nothing with it, its manual.
+    const bool noBook = argc < 2 || strlen(argv[1]) == 0;
 #ifdef POCKETBOOK_PRO
-    // one copy of the program: a copy that runs gets the book, this start ends
-    if (pbHandBookToRunningCopy(argv[1]))
+    // one copy of the program: a copy that runs gets the book and the screen, this start ends
+    if (pbHandBookToRunningCopy(noBook ? "" : argv[1]))
         return 0;
 #endif
-    if (!InitDoc(argv[0], argv[1])) {
+    std::string startBook;
+    bool startManual = false;
+    if (noBook)
+        startBook = pbBookForStart(startManual);
+    else
+        startBook = argv[1];
+    std::vector<char> bookName(startBook.begin(), startBook.end());
+    bookName.push_back(0);
+    if (!InitDoc(argv[0], &bookName[0])) {
+        // the book named for a start without a book does not open: the next such start opens the manual
+        if (noBook && !startManual)
+            unlink(PB_LAST_BOOK_FILE);
         Message(ICON_WARNING,  const_cast<char*>("CoolReader"), const_cast<char*>("@Cant_open_file"), 2000);
         return 2;
+    }
+    if (noBook) {
+        CRLog::info("start without a book: %s is opened: %s", startManual ? "the manual" : "the book read last",
+                    startBook.c_str());
+        // the file manager, when the program was left in it (or the setting asks for it): done
+        // before the first picture (EVT_SHOW handles what was posted)
+        CRPocketBookWindowManager::instance->postCommand(PB_CMD_FILE_MANAGER, 1);
+    } else {
+        // a book from the library: the next start from the item of the Applications screen opens it
+        PbFileManager::instance().bookShown();
     }
     header_font->color = WHITE;
     InkViewMain(main_handler);

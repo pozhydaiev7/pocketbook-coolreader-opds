@@ -1,6 +1,6 @@
 """Copies a package zip to the reader as a user does, the folders system and applications whole, and
-compares every file: system/bin, system/share/cr3, the file associations
-system/config/extensions.cfg and the switch of the Applications screen.
+compares every file: system/bin, system/share/cr3 and the item of the Applications screen
+(a package up to 0.0.8.7: the file associations system/config/extensions.cfg and the switch).
 install.sh and package.version of the zip root are for the update over the network and are not copied.
 Usage: python -I install_pkg.py <zip> <drive root, e.g. D:/>"""
 import os, sys, zipfile

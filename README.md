@@ -14,6 +14,10 @@ the current engine of CoolReader, and adds:
 - **PDF and DjVu** (since 0.0.8), as the file has them or as a book in your font;
 - **reading position sync** with KOReader (since 0.0.8);
 - **colour** on readers with a colour screen (since 0.0.8.7): covers, pictures, PDF and DjVu;
+- its own **item on the Applications screen** and file associations set at the first start (since 0.0.9);
+- a **file manager** with covers, favourite folders and **network folders**: FTP, WebDAV and SMB
+  (since 0.0.9);
+- **books sent to the reader over Wi-Fi** from a browser of a phone or a computer (since 0.0.9);
 - citations selected by touch, auto rotation, six touch skins and the changes of the community build
   0.0.6-17-62.2 by sergkv12 ([4pda](https://4pda.to/forum/index.php?showtopic=886480&st=2420#entry76669650)).
 
@@ -216,20 +220,21 @@ The install is by USB:
 2. Connect the reader by USB. The folder `system` of the reader is hidden: turn on the hidden files in the file manager of the PC. If the reader has CoolReader, back up `system/share/cr3` and `system/bin/cr3-pb.app` from it.
 3. Copy the folders `system` and `applications` from the archive to the root of the reader's storage, replacing the existing files.
 4. Disconnect USB and restart the reader.
-5. Tap a book: FB2, EPUB, TXT, RTF and HTML open in CoolReader; since 0.0.8, PDF and DjVu too. The reading program of the firmware stays in the menu of a long tap, *Open with*.
+5. Start CoolReader once: the item *CoolReader* of the *Applications* screen. At its first start on a reader it puts itself first in the file associations; from then on a tap on a book opens FB2, EPUB, TXT, RTF, HTML, PDF and DjVu in CoolReader. The reading program of the firmware stays in the menu of a long tap, *Open with*. A reader that had CoolReader up to 0.0.8.7 keeps its associations as they are.
 6. If the menu still looks like the old 3×3 grid, choose the skin:
    *Settings → Display settings → Skin → pb740fw5.cr3skin*.
 
 What the archive brings besides the program:
 
-- `system/config/extensions.cfg`, the file associations. CoolReader is not an item of the *Applications* screen: it is a reading program, and the firmware offers it for a book only when this file names it. CoolReader is first in every line. The file replaces the one of the reader at every install. In the archive its folder is spelled `system/Config`; on the reader it is the folder `system/config`.
-- `applications/Cool Reader Selector.app`, a switch on the *Applications* screen: a tap puts the file associations aside, so books open in the programs of the firmware; the next tap brings them back.
+- `applications/CoolReader.app` and its icon `applications/icons/coolreader*.bmp`: the item *CoolReader* of the *Applications* screen. It opens the book read last; the program names its icon to the firmware (`system/config/desktop/view.json`, firmware 6).
 
-The archive has nothing else of `system/config`: `cr3.ini` and the other settings are kept.
+The archive has nothing of `system/config`: the file associations of the reader (`system/config/extensions.cfg`), with the lines of other programs, `cr3.ini` and the other settings are kept. Up to 0.0.8.7 the archive had the file associations and the switch `Cool Reader Selector`, which replaced the list of the reader; the switch is removed by the install and by the program.
+
+To take CoolReader out of the file associations: *Settings → File associations → Reset the file associations*. Then delete the folders of the program, and the reader is as before the install.
 
 To roll back, restore the files saved in step 2.
 
-Every later version is installed from the program: *Settings → Program update → Check for updates*. It replaces the file associations too.
+Every later version is installed from the program: *Settings → Program update → Check for updates*.
 Versions older than `0.0.6-17-67-opds-alpha18` have no working update and are replaced by USB.
 
 The package is the `pro5` build, for PocketBook devices on firmware 5.x and 6.x. Only this target is built and tested in this fork.

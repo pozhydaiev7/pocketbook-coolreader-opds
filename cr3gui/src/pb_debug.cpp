@@ -7,9 +7,12 @@
 #include <inkview.h>
 #include <crengine.h>
 #include <cri18n.h>
+#include <dirent.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include <unistd.h>
 
 #include "cr3main.h"
@@ -20,6 +23,44 @@
 extern V3DocViewWin * main_win;
 
 using namespace opdsui;
+
+void pbLogStep(const char * what)
+{
+    if (!CRLog::isInfoEnabled())
+        return;
+    static long long started = 0;
+    struct timeval tv;
+    gettimeofday(&tv, NULL);
+    const long long now = (long long)tv.tv_sec * 1000 + tv.tv_usec / 1000;
+    if (started == 0)
+        started = now;
+    long rss = -1, peak = -1, threads = -1;
+    FILE * f = fopen("/proc/self/status", "r");
+    if (f != NULL) {
+        char line[256];
+        while (fgets(line, sizeof(line), f) != NULL) {
+            if (strncmp(line, "VmRSS:", 6) == 0)
+                rss = atol(line + 6);
+            else if (strncmp(line, "VmHWM:", 6) == 0)
+                peak = atol(line + 6);
+            else if (strncmp(line, "Threads:", 8) == 0)
+                threads = atol(line + 8);
+        }
+        fclose(f);
+    }
+    int files = 0;
+    DIR * dir = opendir("/proc/self/fd");
+    if (dir != NULL) {
+        struct dirent * de;
+        while ((de = readdir(dir)) != NULL)
+            if (de->d_name[0] != '.')
+                files++;
+        closedir(dir);
+        files--; // the folder read now
+    }
+    CRLog::info("step: %s; rss %ld KB, peak %ld KB, threads %ld, files %d, process %d, %lld s", what, rss, peak,
+                threads, files, (int)getpid(), (now - started) / 1000);
+}
 
 namespace {
 

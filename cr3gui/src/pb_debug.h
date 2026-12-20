@@ -35,6 +35,13 @@ enum PbDebugCommands {
 /// is left as it is; "Debugging" turned off leaves one with the level OFF in such a package.
 void pbLogByDefault();
 
+/// A step of the work of the program in the log (INFO), with what it holds at that moment: the
+/// memory in use and the most it has used (VmRSS, VmHWM), its threads, its open files, its process
+/// and the seconds since it started. The same steps repeated show what grows: a leak of memory, of
+/// files or of threads, a copy of the program too many (dev/tools/analyze_cr3log.py reads them).
+/// Nothing is read when the log is off.
+void pbLogStep(const char * what);
+
 class PbDebug
 {
 public:

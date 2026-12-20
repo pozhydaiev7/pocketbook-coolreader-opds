@@ -28,8 +28,19 @@ struct WebRequest
     // another host too: the key of the position sync goes nowhere else); its address is given
     // in redirectUrl, and the caller decides
     bool followRedirects;
-    // called during the transfer with the bytes got and the bytes expected (0: unknown);
-    // false stops the transfer
+    // The servers of the file manager (pb_netsrc.h):
+    string user;            // the login: given to libcurl, never written in the address (the address
+    string password;        // goes to the log)
+    bool anyAuth;           // HTTP: Basic, Digest or NTLM, as the server asks
+    const char * caPath;    // folder of root certificates (verifyPeer); NULL: none
+    const char * uploadFile;// a file sent as the body: PUT for HTTP, STOR for FTP; POST when method is "POST"
+    vector<string> quote;   // FTP commands sent after the login (DELE, MKD, RMD), before the transfer
+    bool noBody;            // no transfer of data: the commands of quote only (FTP), or the headers (HTTP)
+    bool activeFtp;         // FTP in the active mode (PORT); passive by default
+    // the Content-Type of the body: NULL gives JSON when there is a body; "" sends none
+    const char * contentType;
+    // called during the transfer with the bytes got and the bytes expected (0: unknown), or with
+    // the bytes sent and to send for an upload; false stops the transfer
     bool (*progress)(double now, double total, void * data);
     void * progressData;
     // results
@@ -40,7 +51,8 @@ struct WebRequest
 
     WebRequest()
         : connectTimeout(20), timeout(60), verifyPeer(false), caInfo(NULL), userAgent(NULL), accept(NULL),
-          method(NULL), followRedirects(true), progress(NULL), progressData(NULL), httpCode(0), curlCode(0)
+          method(NULL), followRedirects(true), anyAuth(false), caPath(NULL), uploadFile(NULL), noBody(false),
+          activeFtp(false), contentType(NULL), progress(NULL), progressData(NULL), httpCode(0), curlCode(0)
     {
     }
 };
@@ -69,6 +81,19 @@ public:        // User declarations
     static bool request(const string &url, WebRequest &rq, string *body, const char *outFile);
     // the libcurl error means the certificate of the server was not accepted
     static bool isCertificateError(int curlCode);
+    // A request to an https address with the certificate of the server checked, in the first way
+    // that works with the libcurl of the firmware: its own certificates, the folder of the
+    // certificates of the firmware, their file (an InkPad 4 with libcurl 7.82 and NSS refused the
+    // file: code 77). The way that worked is kept for the next requests. When none of them checks
+    // the certificate, the request goes without the check, as the program update does: *checked
+    // tells which (NULL: not told). Other addresses go as they are.
+    static bool requestChecked(const string &url, WebRequest &rq, string *body, const char *outFile,
+                               bool *checked = NULL);
+    // the address with its characters that are not letters, digits or "-._~/" written as %XX
+    // (a path of a server: "/Книги/a b.fb2" -> "/%D0%9A...%20b.fb2")
+    static string escapePath(const string &path);
+    // %XX in the text turned back into characters
+    static string unescape(const string &text);
     // the file of the root certificates of the firmware; NULL when it has none of the known ones
     static const char * caFile();
     // The host of an address, in lower case, without the scheme, a login written in it, the port and

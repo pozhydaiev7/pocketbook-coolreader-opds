@@ -129,6 +129,19 @@ enum MainMenuItems_t {
     // "Open with CoolReader": + PbOpenWithGroup (pb_openwith.h), ten kinds of files
     mm_openWith,
     mm_openWithLast = mm_openWith + 15,
+    // "File manager settings" (pb_filemgr.h)
+    mm_fmSimple,
+    mm_fmCovers,
+    mm_fmCoverSize,
+    mm_fmScan,
+    mm_fmSort,
+    mm_fmSortDesc,
+    mm_fmHideEmpty,
+    mm_fmHidden,
+    mm_fmStart,
+    // "Wi-Fi transfer settings" (pb_wifitransfer.h)
+    mm_wtPort,
+    mm_wtIdle,
 #endif
 #ifdef POCKETBOOK_PRO
     mm_kosyncEnabled,

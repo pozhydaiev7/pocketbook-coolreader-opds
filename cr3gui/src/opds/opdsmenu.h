@@ -117,10 +117,12 @@ public:
     OpdsPanel * panel;
     int panelRows;
 
+protected:
+    // the list of the row: its fonts (a row of a list of its own draws itself, pb_filemgr.cpp)
+    OpdsMenu * _owner;
 private:
     void drawLine(LVDrawBuf & buf, const InfoLine & line, const lvRect & r, int y, int baseline);
 
-    OpdsMenu * _owner;
     lString32 _title;
     lString32 _subtitle;
     Kind _kind;
@@ -197,6 +199,9 @@ public:
     void fitCaption();
     // Number of rows that fit on the screen with two text lines per row.
     int setupRows(bool twoLines);
+    // Number of rows of the given height that fit on the screen (rows drawn by a list of its own:
+    // the covers of the file manager).
+    int setupRowsOfHeight(int rowHeight);
     virtual void reconfigure(int flags);
     virtual bool onCommand(int command, int params = 0);
 

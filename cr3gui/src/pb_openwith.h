@@ -6,7 +6,12 @@
  *     fb2:@FB2_file:1:first.app,second.app:ICON_FB2
  * The programs are those of the menu "Open with" of a file; the first one opens the file by a
  * tap. The firmware remembers no choice made in "Open with". The list of the user holds the lines
- * that differ from the list the firmware came with; a package never carries it.
+ * that differ from the list the firmware came with. A package does not carry it (up to 0.0.8.7 it
+ * did, and the list of the package replaced that of the reader with the lines of other programs).
+ *
+ * The first start of the program on a reader puts it first for every kind of file it opens, once:
+ * a file marks that it was done, and what the user chooses afterwards stays. "Reset" takes the
+ * program out of every line, so that the reader is as it was before the program.
  *
  * The settings show what the list says (read at every start, whoever wrote it) and change the
  * lines of a group of extensions: this program is put first, last, or taken out; the other
@@ -50,8 +55,31 @@ void pbOpenWithStatesOf(const char * userList, const char * firmwareList, int st
 /// file and renamed, and only when a line has changed. False when it could not be written.
 bool pbOpenWithSetIn(const char * userList, const char * firmwareList, int group, int state);
 
+/// What the first start did (pbOpenWithFirstStartIn).
+enum PbOpenFirstStart {
+    PB_OPEN_FIRST_DONE_BEFORE = 0,  ///< the marker is there: nothing is looked at
+    PB_OPEN_FIRST_KEPT,             ///< the list (or the one the switch moved aside) names the program: left as it is
+    PB_OPEN_FIRST_SET,              ///< the program was put first for all its kinds of files
+    PB_OPEN_FIRST_FAILED            ///< the list or the marker could not be written; tried at the next start
+};
+
+/// The first start of the program on a reader, told by the marker file not being there. A list
+/// that names the program (a reader set up by a package up to 0.0.8.7), or such a list moved
+/// aside by the switch of the Applications screen (backupList), is the choice of the user and
+/// stays. Otherwise the program is put first in the lines of all its groups.
+int pbOpenWithFirstStartIn(const char * userList, const char * backupList, const char * firmwareList,
+                           const char * marker);
+/// Takes the program out of every line of the list of the user. A line with no program left and
+/// a line that says what the list of the firmware says go; a list with no line left is removed.
+/// The lines of other programs stay. False when the list could not be written.
+bool pbOpenWithResetIn(const char * userList, const char * firmwareList);
+
 /// The same for the lists of the reader.
 void pbOpenWithStates(int states[PB_OPEN_GROUP_COUNT]);
 bool pbOpenWithSet(int group, int state);
+int pbOpenWithFirstStart();
+bool pbOpenWithReset();
+/// Tells the firmware that the list has changed, so that it reads it again without a restart.
+void pbOpenWithNotify();
 
 #endif // PB_OPENWITH_H_INCLUDED

@@ -94,6 +94,40 @@
         "LICENSE.GPL2",
         "NOTICE.txt"
       ]
+    },
+    {
+      "name": "libsmb2",
+      "directory": "libsmb2",
+      "version": "7.0.0",
+      "source": "https://github.com/sahlberg/libsmb2/archive/refs/tags/libsmb2-7.0.0.tar.gz",
+      "sha256": "494c238c7b067781d5ceaa89bb588add88d3e6ad3733fb1f65d296ac23fc5590",
+      "use": "SMB2/3 shares in the file manager; built as a static library without Kerberos",
+      "licenses": [
+        "LICENCE-LGPL-2.1.txt",
+        "COPYING"
+      ]
+    },
+    {
+      "name": "CivetWeb",
+      "directory": "civetweb",
+      "version": "1.16",
+      "source": "https://github.com/civetweb/civetweb/archive/refs/tags/v1.16.tar.gz",
+      "sha256": "f0e471c1bf4e7804a6cfb41ea9d13e7d623b2bcc7bc1e2a4dd54951a24d60285",
+      "use": "the web server of the transfer of books over Wi-Fi; only include/civetweb.h, src/civetweb.c, src/*.inl, LICENSE.md and README.md of the release are kept, unmodified",
+      "licenses": [
+        "LICENSE.md"
+      ]
+    },
+    {
+      "name": "QR Code generator (C)",
+      "directory": "qrcodegen",
+      "version": "1.8.0",
+      "source": "https://github.com/nayuki/QR-Code-generator/archive/refs/tags/v1.8.0.tar.gz",
+      "sha256": "2ec0a4d33d6f521c942eeaf473d42d5fe139abcfa57d2beffe10c5cf7d34ae60",
+      "use": "the QR code of the address of the transfer over Wi-Fi; only c/qrcodegen.c, c/qrcodegen.h and Readme.markdown (the MIT license) are kept, unmodified",
+      "licenses": [
+        "Readme.markdown"
+      ]
     }
   ],
   "firmware": [

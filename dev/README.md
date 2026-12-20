@@ -35,9 +35,10 @@ There is one line of versions, in `master`. The branch `pdf-djvu` (PDF and DjVu,
 | `cr3gui/src/opds/` | the OPDS browser and the touch list `OpdsMenu` every list screen is made of |
 | `cr3gui/po/` | translations (`cr3_ru.po`, `cr3_uk.po`, ...) |
 | `cr3gui/data/devices/pb360/skins/` | skins by screen (`pb740fw5`, `pbXfw5`, `pb626fw5`, ...) |
-| `data/common/` | what goes into a package as is: `system/share/cr3` (styles, manuals in ru, en, uk), `install.sh`, `applications/` (the switch of the Applications screen); `data/firmware-specific/pro5` adds the files of firmware 5 and 6, the file associations `system/config/extensions.cfg` among them |
+| `data/common/` | what goes into a package as is: `system/share/cr3` (styles, manuals in ru, en, uk), `install.sh`, `applications/` (the item CoolReader of the Applications screen and its icon); `data/firmware-specific/pro5` adds the files of firmware 5 and 6 |
 | `thirdparty/` | bundled libraries, listed with versions in `thirdparty/versions.json` |
 | `tools/` | cmake toolchain files |
+| `dev/tools/` | `analyze_cr3log.py`: the log of the reader read on the PC |
 | `CHANGELOG.md` | every change with the functions touched, the reason and the measurement |
 | `dev/` | this folder: build scripts, the PC bench, sample books |
 
@@ -114,18 +115,16 @@ script lies in. The script copies the clone into the tree (`sync.py`), runs cmak
 is a full one; later builds compile what changed.
 
 The package sets up a reader that never had CoolReader as well as it updates one. Besides the
-program it has `system/config/extensions.cfg` (the file associations: the firmware offers a program
-for a book only by that file; the one of `data/firmware-specific/pro5`) and
-`applications/Cool Reader Selector.app` (the switch between CoolReader and the programs of the
-firmware; `data/common/applications`). Both replace those of the reader at every install, by hand
-and over the network (`install.sh`): the owner's decision, the archives of this program have
-always been copied whole. Nothing else of `system/config` and nothing of `system/state` may be in a
-package: the build script checks it, and `install.sh` copies nothing else of them. The program
-itself does not look at these names. The versions `0.0.7-opds` to `0.0.7.1-opds-alpha10` did: they
-refuse an update with a name that begins with `system/config`, in these letters exactly. So the
-package spells the folder `system/Config`: those versions take it over the network, and on the
-storage of a reader and on Windows, which name files without the case of the letters, it is the
-folder `system/config` all the same. `install.sh` looks for both spellings.
+program it has `applications/CoolReader.app` and its icons `applications/icons/coolreader*.bmp`
+(`data/common/applications`): the item of the Applications screen, which starts the program
+without a book (the book read last opens). Since 0.0.9.0 a package has nothing of `system/config`
+and nothing of `system/state`; the build script checks it. The file associations are set by the
+program at its first start on a reader (`pbOpenWithFirstStart`, `cr3gui/src/pb_openwith.h`; the
+marker `system/config/cr3/associations.set`) and taken out by *Reset the file associations*; the
+entry of the item in the list of the firmware (`system/config/desktop/view.json`) is put in by the
+program too (`cr3gui/src/pb_appitem.h`). Up to 0.0.8.7 the package had `system/Config/extensions.cfg`
+and the switch `Cool Reader Selector.app`, which replaced the list of the reader with the lines of
+other programs; `install.sh` and the program remove the switch.
 
 `check` stops after the program is compiled and linked: no release archive and no package. It is
 for the times the owner says "do not build a package" and the code for the reader still has to be
@@ -145,8 +144,11 @@ himself); after the install give him exact steps with the names of the menu item
 
 The log of the program on the reader: *Настройки → Отладка* writes
 `system/share/cr3/crlog.ini`; the log is `/mnt/ext1/cr3log.txt` (the previous run:
-`cr3log.prev.txt`), drive root on the PC. Timing lines start with `perf:`. The log must never change
-what the program does.
+`cr3log.prev.txt`), drive root on the PC. Timing lines start with `perf:`; lines `step:` tell the
+memory, threads and open files of the program at its key moments, and
+`python -I dev/tools/analyze_cr3log.py cr3log.prev.txt cr3log.txt` shows what grows from one
+repetition of a scenario to the next, copies of the program, slow places and errors. The log must
+never change what the program does.
 
 ## The PC bench
 

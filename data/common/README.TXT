@@ -27,14 +27,14 @@ Package structure:
   /package.version
     Keeps package info: version, date, build, branch
 
-  /system/config/extensions.cfg
-    The file associations that activate CR3. Must be copied to device; it replaces the
-    file of the device at every install. In the package the folder is spelled
-    /system/Config: on the device it is the same folder.
+  /applications/CoolReader.app
+    The item "CoolReader" of the Applications screen. Must be copied to device. Start
+    it once after the install: at its first start CR3 puts itself first in the file
+    associations of the device (system/config/extensions.cfg), so that books open in
+    it by a tap. The package brings no file associations.
 
-  /applications/Cool Reader Selector.app
-    The switch between CR3 and the reading programs of the firmware, an item of the
-    Applications screen. Must be copied to device.
+  /applications/icons/coolreader.bmp, coolreader_f.bmp
+    The icon of that item; CR3 names it to the firmware (system/config/desktop/view.json).
 
   /system/config/cr3/
     It's the folder that keeps the CR3 configuration.

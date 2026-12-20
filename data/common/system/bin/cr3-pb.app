@@ -99,7 +99,8 @@ if [ -d "$FAILED_DIR" ]; then
 fi
 
 # One copy of the program at a time. The firmware starts this script for every book that is
-# tapped, also while the program runs in the background with another book. The copy that runs
+# tapped, also while the program runs in the background with another book; the item of the
+# Applications screen starts it without a book. The copy that runs
 # names its task and its process in a file; it is left the book to open, given the screen by
 # the tool of the firmware, and this start ends (KOReader does the same on these readers).
 # Without the tool the program itself does it, a moment later. Not in the tests on a PC.
@@ -114,6 +115,15 @@ if [ -z "$CR3_WORK_DIR" ] && [ -f "$INSTANCE_FILE" ]; then
     esac
     if [ -n "$INSTANCE_TASK" ] && [ -n "$INSTANCE_PID" ] && [ -x "$IV2SH" ] \
             && grep -q "cr3-pb.app" "/proc/$INSTANCE_PID/cmdline" 2>/dev/null; then
+        # a start without a book (the item of the Applications screen): the copy is shown as it is
+        if [ -z "$1" ]; then
+            if [ -f "$CR3_DIR/crlog.ini" ]; then
+                echo "`date '+%Y/%m/%d %H:%M:%S'`.0000 INFO one copy: the launcher $$, started without a book, gives" \
+                    "the screen to the running copy (task $INSTANCE_TASK, process $INSTANCE_PID) with $IV2SH and ends" \
+                    >> "$WORK_DIR/cr3log.copies.txt"
+            fi
+            exec "$IV2SH" SetActiveTask "$INSTANCE_TASK" 0
+        fi
         if printf '%s\n' "$1" > "$OPEN_FILE.new" && mv "$OPEN_FILE.new" "$OPEN_FILE"; then
             if [ -f "$CR3_DIR/crlog.ini" ]; then
                 echo "`date '+%Y/%m/%d %H:%M:%S'`.0000 INFO one copy: the launcher $$ gives the book $1 to" \

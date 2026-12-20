@@ -4799,6 +4799,47 @@ bool LVDocView::loadDocumentInt(LVStreamRef stream, bool metadataOnly) {
 		m_stream = stream;
 
 #if (USE_ZLIB==1)
+        // An EPUB packed in a ZIP ("book.zip" with "book.epub" in it, as sites and FTP servers
+        // give books): the engine took only FB2, HTML, RTF, TXT, PML and FBD from an archive and
+        // refused the book. The EPUB is read into memory (an EPUB is a ZIP itself, read at random
+        // places) and loaded as an EPUB; the archive is named in the properties as for an FB2 in a
+        // ZIP. Up to 128 MB.
+        if ( !DetectEpubFormat( m_stream ) ) {
+            LVContainerRef zip = LVOpenArchieve( m_stream );
+            if ( !zip.isNull() ) {
+                lString32 epubName;
+                bool other = false;
+                for ( int i = 0; i < zip->GetObjectCount(); i++ ) {
+                    const LVContainerItemInfo * item = zip->GetObjectInfo(i);
+                    if ( item == NULL || item->IsContainer() )
+                        continue;
+                    lString32 s( item->GetName() );
+                    s.lowercase();
+                    if ( s.endsWith(".fb2") || s.endsWith(".htm") || s.endsWith(".html") || s.endsWith(".rtf")
+                            || s.endsWith(".txt") || s.endsWith(".pml") || s.endsWith(".fbd") )
+                        other = true;
+                    else if ( s.endsWith(".epub") && epubName.empty() )
+                        epubName = item->GetName();
+                }
+                if ( !other && !epubName.empty() ) {
+                    LVStreamRef in = zip->OpenStream( epubName.c_str(), LVOM_READ );
+                    if ( !in.isNull() && in->GetSize() > 0 && in->GetSize() <= 128 * 1024 * 1024 ) {
+                        LVStreamRef mem = LVCreateMemoryStream( in );
+                        if ( !mem.isNull() && DetectEpubFormat( mem ) ) {
+                            CRLog::info("EPUB in a ZIP: %s, %d bytes", LCSTR(epubName), (int)mem->GetSize());
+                            FileToArcProps( m_doc_props );
+                            m_doc_props->setInt( DOC_PROP_ARC_FILE_COUNT, zip->GetObjectCount() );
+                            m_doc_props->setString( DOC_PROP_FILE_NAME, epubName );
+                            m_doc_props->setString( DOC_PROP_CODE_BASE, LVExtractPath(epubName) );
+                            m_doc_props->setString( DOC_PROP_FILE_SIZE, lString32::itoa((int)mem->GetSize()) );
+                            m_doc_props->setHex( DOC_PROP_FILE_CRC32, mem->getcrc32() );
+                            m_stream = mem;
+                            m_filesize = mem->GetSize();
+                        }
+                    }
+                }
+            }
+        }
 
         doc_format_t pdbFormat = doc_format_none;
         if ( DetectPDBFormat(m_stream, pdbFormat) ) {

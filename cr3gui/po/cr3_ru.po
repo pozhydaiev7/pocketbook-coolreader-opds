@@ -3047,3 +3047,481 @@ msgstr "Каталог отказал в доступе. Если он треб�
 #: ../src/bmkdlg.cpp ../src/pb_pageview.cpp
 msgid "Bookmark name"
 msgstr "Название закладки"
+
+#: ../src/settings.cpp
+msgid "Reset the file associations"
+msgstr "Сбросить ассоциации"
+
+#: ../src/cr3pocketbook.cpp
+msgid "Take CoolReader out of the file associations? Books will open in the programs of the reader, as before CoolReader was installed."
+msgstr "Убрать CoolReader из ассоциаций файлов? Книги будут открываться в программах читалки, как до установки CoolReader."
+
+#: ../src/cr3pocketbook.cpp
+msgid "CoolReader is taken out of the file associations."
+msgstr "CoolReader убран из ассоциаций файлов."
+
+#: ../src/cr3pocketbook.cpp
+msgid "The file associations could not be changed."
+msgstr "Не удалось изменить ассоциации файлов."
+
+msgid "GB"
+msgstr "ГБ"
+
+msgid "free"
+msgstr "свободно"
+
+msgid "of"
+msgstr "из"
+
+msgid "Recent books"
+msgstr "Последние книги"
+
+msgid "Favourite folders"
+msgstr "Избранные папки"
+
+msgid "Internal storage"
+msgstr "Внутренняя память"
+
+msgid "SD card"
+msgstr "SD-карта"
+
+msgid "Files"
+msgstr "Файлы"
+
+msgid "Read: $1%"
+msgstr "Прочитано $1 %"
+
+msgid "Books: $1, folders: $2"
+msgstr "Книг: $1, папок: $2"
+
+msgid "Books: $1"
+msgstr "Книг: $1"
+
+msgid "No favourite folders. A long tap on a folder adds it."
+msgstr "Избранных папок нет. Долгий тап по папке добавляет её."
+
+msgid "No books here."
+msgstr "Здесь нет книг."
+
+msgid "The folder is not there."
+msgstr "Папки нет."
+
+msgid "Open"
+msgstr "Открыть"
+
+msgid "Book information"
+msgstr "Информация о книге"
+
+msgid "Delete the book"
+msgstr "Удалить книгу"
+
+msgid "Remove from favourites"
+msgstr "Убрать из избранного"
+
+msgid "Add to favourites"
+msgstr "В избранное"
+
+msgid "Delete the book \"$1\"? Its file is removed from the reader."
+msgstr "Удалить книгу «$1»? Её файл будет стёрт с читалки."
+
+msgid "The book could not be deleted."
+msgstr "Книгу не удалось удалить."
+
+msgid "With covers"
+msgstr "С обложками"
+
+msgid "One line"
+msgstr "В одну строку"
+
+msgid "Small"
+msgstr "Маленькие"
+
+msgid "Medium"
+msgstr "Средние"
+
+msgid "Large"
+msgstr "Большие"
+
+msgid "Author, then title"
+msgstr "Автор, затем название"
+
+msgid "Title, then author"
+msgstr "Название, затем автор"
+
+msgid "Size"
+msgstr "Размер"
+
+msgid "Ascending"
+msgstr "По возрастанию"
+
+msgid "Descending"
+msgstr "По убыванию"
+
+msgid "Where I left the program"
+msgstr "Где остановился"
+
+msgid "The book read last"
+msgstr "Последняя книга"
+
+msgid "The file manager"
+msgstr "Файловый менеджер"
+
+msgid "The folder of the book read last"
+msgstr "Папка последней книги"
+
+msgid "File manager settings"
+msgstr "Настройки файлового менеджера"
+
+msgid "View of the list"
+msgstr "Вид списка"
+
+msgid "Covers of the books"
+msgstr "Обложки книг"
+
+msgid "Size of the covers"
+msgstr "Размер обложек"
+
+msgid "Titles and authors from the books"
+msgstr "Названия и авторы из книг"
+
+msgid "Sort the books by"
+msgstr "Сортировка книг"
+
+msgid "Sort order"
+msgstr "Порядок сортировки"
+
+msgid "Hide folders without books"
+msgstr "Скрывать папки без книг"
+
+msgid "Show hidden folders"
+msgstr "Показывать скрытые папки"
+
+msgid "Start from the Applications screen"
+msgstr "Запуск с экрана «Приложения»"
+
+msgid "The server does not give access to this folder or file."
+msgstr "Сервер не даёт доступа к этой папке или файлу."
+
+msgid "The folder or the file is not on the server."
+msgstr "Такой папки или файла на сервере нет."
+
+msgid "The server does not allow this here."
+msgstr "Сервер здесь этого не разрешает."
+
+msgid "The server has no room for the file."
+msgstr "На сервере нет места для файла."
+
+msgid "The server answered with an error."
+msgstr "Сервер ответил ошибкой."
+
+msgid "The server is not found. Check its address and Wi-Fi."
+msgstr "Сервер не найден. Проверьте его адрес и Wi-Fi."
+
+msgid "The server does not answer. Check its address and that it is on."
+msgstr "Сервер не отвечает. Проверьте адрес и что он включён."
+
+msgid "The server did not take the file."
+msgstr "Сервер не принял файл."
+
+msgid "The file cannot be written on the reader."
+msgstr "Файл не удаётся записать на читалку."
+
+msgid "The file of the reader cannot be read."
+msgstr "Файл на читалке не читается."
+
+msgid "The transfer is stopped."
+msgstr "Передача остановлена."
+
+msgid "Network error:"
+msgstr "Ошибка сети:"
+
+msgid "The server refused it."
+msgstr "Сервер отказал."
+
+msgid "The address is not a WebDAV folder."
+msgstr "По этому адресу нет папки WebDAV."
+
+msgid "The answer of the server cannot be read."
+msgstr "Ответ сервера не удаётся прочитать."
+
+msgid "There is already a file or a folder of that name."
+msgstr "Файл или папка с таким именем уже есть."
+
+
+
+
+
+
+
+msgid "The card of the server needs the computer and the shared folder."
+msgstr "В карточке нужно указать компьютер и общую папку."
+
+msgid "Out of memory."
+msgstr "Не хватает памяти."
+
+msgid "The computer has no shared folder of this name."
+msgstr "На компьютере нет общей папки с таким именем."
+
+msgid "Cannot connect to the computer:"
+msgstr "Не удаётся подключиться к компьютеру:"
+
+msgid "Free on the reader: $1"
+msgstr "Свободно на читалке: $1"
+
+msgid "Wi-Fi is off. The transfer waits for it."
+msgstr "Wi-Fi выключен. Передача ждёт его."
+
+msgid "Tap \"Connect Wi-Fi\" below."
+msgstr "Нажмите «Подключить Wi-Fi» внизу."
+
+msgid "Open this address in a browser of a phone or a computer in the same Wi-Fi network:"
+msgstr "Откройте этот адрес в браузере телефона или компьютера в той же сети Wi-Fi:"
+
+msgid "The files go to the folder $1."
+msgstr "Файлы сохраняются в папку $1."
+
+msgid "Taking $1: $2%"
+msgstr "Принимается $1: $2 %"
+
+msgid "Files taken: $1"
+msgstr "Принято файлов: $1"
+
+msgid "Wi-Fi uses the battery: the reader does not sleep while the transfer is on. It stops with the button, when this screen is left, and after $1 minutes without files."
+msgstr "Wi-Fi расходует батарею: пока передача включена, читалка не засыпает. Передача останавливается кнопкой, при уходе с этого экрана и через $1 мин без файлов."
+
+msgid "Wi-Fi uses the battery: the reader does not sleep while the transfer is on. It stops with the button and when this screen is left."
+msgstr "Wi-Fi расходует батарею: пока передача включена, читалка не засыпает. Передача останавливается кнопкой и при уходе с этого экрана."
+
+msgid "Wi-Fi transfer"
+msgstr "Передача по Wi-Fi"
+
+msgid "Connect Wi-Fi"
+msgstr "Подключить Wi-Fi"
+
+msgid "Stop the transfer"
+msgstr "Остановить передачу"
+
+msgid "The Wi-Fi transfer is stopped: no files for $1 minutes."
+msgstr "Передача по Wi-Fi остановлена: $1 мин не было файлов."
+
+msgid "CoolReader: books to the reader"
+msgstr "CoolReader: книги на читалку"
+
+msgid "Drop files here"
+msgstr "Перетащите файлы сюда"
+
+msgid "Choose files"
+msgstr "Выбрать файлы"
+
+msgid "Send"
+msgstr "Отправить"
+
+msgid "waiting"
+msgstr "ждёт"
+
+msgid "not sent"
+msgstr "не отправлен"
+
+msgid "The browser did not tell the size of the file."
+msgstr "Браузер не сообщил размер файла."
+
+msgid "Not enough room on the reader."
+msgstr "На читалке не хватает места."
+
+msgid "The memory of the reader takes no file of 4 GB or more."
+msgstr "Память читалки не принимает файлы от 4 ГБ."
+
+msgid "The transfer broke off."
+msgstr "Передача прервалась."
+
+msgid "Taken"
+msgstr "Принят"
+
+msgid "The transfer could not start: the ports are taken."
+msgstr "Передачу не удалось запустить: порты заняты."
+
+msgid "Folder for the books sent over Wi-Fi"
+msgstr "Папка для книг по Wi-Fi"
+
+msgid "Favourite folders, storages, network folders"
+msgstr "Избранные папки, носители, сетевые папки"
+
+msgid "Network folder"
+msgstr "Сетевая папка"
+
+msgid "First screen"
+msgstr "Первый экран"
+
+msgid "Add a network folder"
+msgstr "Добавить сетевую папку"
+
+msgid "The network folder is not in the list."
+msgstr "Этой сетевой папки нет в списке."
+
+msgid "The firmware of this reader cannot connect to $1."
+msgstr "Прошивка этой читалки не умеет подключаться к $1."
+
+msgid "Not enough room on the reader: the file is $1, free $2."
+msgstr "На читалке не хватает места: файл $1, свободно $2."
+
+msgid "Downloading"
+msgstr "Скачивание"
+
+msgid "The file is downloaded to $1."
+msgstr "Файл скачан в $1."
+
+msgid "Sending"
+msgstr "Отправка"
+
+msgid "The book is not sent."
+msgstr "Книга не отправлена."
+
+msgid "The book is sent to \"$1\", to the folder $2."
+msgstr "Книга отправлена в «$1», в папку $2."
+
+msgid "Delete the folder \"$1\" on the server? Some servers delete only an empty folder."
+msgstr "Удалить папку «$1» на сервере? Некоторые серверы удаляют только пустую папку."
+
+msgid "Delete the file \"$1\" on the server?"
+msgstr "Удалить файл «$1» на сервере?"
+
+msgid "The file \"$1\" is already on the reader. Download it again in its place?"
+msgstr "Файл «$1» уже есть на читалке. Скачать заново вместо него?"
+
+msgid "The book is downloaded: $1. Open it?"
+msgstr "Книга скачана: $1. Открыть её?"
+
+msgid "Take the network folder \"$1\" out of the list? Nothing on the server is deleted."
+msgstr "Убрать сетевую папку «$1» из списка? На сервере ничего не удаляется."
+
+msgid "not in this firmware"
+msgstr "нет в этой прошивке"
+
+msgid "(not set)"
+msgstr "(не задано)"
+
+msgid "For example: ftp://192.168.1.10:21"
+msgstr "Например: ftp://192.168.1.10:21"
+
+msgid "anonymous"
+msgstr "anonymous (без входа)"
+
+msgid "Connection mode"
+msgstr "Режим соединения"
+
+msgid "Active (PORT)"
+msgstr "Активный (PORT)"
+
+msgid "Passive (usual)"
+msgstr "Пассивный (обычный)"
+
+
+msgid "Its address or name, for example: 192.168.1.10"
+msgstr "Его адрес или имя, например: 192.168.1.10"
+
+
+
+
+
+msgid "Check the connection"
+msgstr "Проверить соединение"
+
+msgid "Take out of the list"
+msgstr "Убрать из списка"
+
+msgid "Name"
+msgstr "Название"
+
+msgid "Computer"
+msgstr "Компьютер"
+
+msgid "Address"
+msgstr "Адрес"
+
+msgid "Login"
+msgstr "Логин"
+
+msgid "Password"
+msgstr "Пароль"
+
+msgid "Folder on the server"
+msgstr "Папка на сервере"
+
+msgid "Shared folder"
+msgstr "Общая папка"
+
+msgid "Domain or workgroup"
+msgstr "Домен или рабочая группа"
+
+
+
+
+
+
+
+msgid "The folder is empty."
+msgstr "Папка пуста."
+
+msgid "Download"
+msgstr "Скачать"
+
+msgid "Send to a network folder"
+msgstr "Отправить в сетевую папку"
+
+msgid "Settings of the folder"
+msgstr "Настройки папки"
+
+msgid "Delete on the server"
+msgstr "Удалить на сервере"
+
+msgid "New folder here"
+msgstr "Новая папка здесь"
+
+msgid "Name of the new folder"
+msgstr "Имя новой папки"
+
+msgid "The list is full. Take a network folder out of it first."
+msgstr "Список полон. Сначала уберите из него сетевую папку."
+
+msgid "The connection works. In the folder: $1."
+msgstr "Соединение работает. В папке: $1."
+
+msgid "Folder for the downloaded books"
+msgstr "Папка для скачанных книг"
+
+msgid "Folder in the shared folder"
+msgstr "Папка внутри общей папки"
+
+
+msgid "Never"
+msgstr "Никогда"
+
+msgid "Wi-Fi transfer settings"
+msgstr "Настройки передачи по Wi-Fi"
+
+msgid "Start the Wi-Fi transfer"
+msgstr "Запустить передачу по Wi-Fi"
+
+msgid "Port"
+msgstr "Порт"
+
+msgid "Stop without files after"
+msgstr "Остановить без файлов через"
+
+msgid "The server does not answer over HTTPS. Write its address with http://."
+msgstr "Сервер не отвечает по HTTPS. Напишите адрес с http://."
+
+msgid "Anonymous connection"
+msgstr "Анонимное подключение"
+
+msgid "On: without a login and a password"
+msgstr "Вкл.: без логина и пароля"
+
+msgid "Off: with the login and the password below"
+msgstr "Выкл.: с логином и паролем ниже"
+
+msgid "For example: 192.168.1.10:8080 or https://cloud.example.com/remote.php/dav/files/name"
+msgstr "Например: 192.168.1.10:8080 или https://cloud.example.com/remote.php/dav/files/name"
+
+msgid "The computer does not let in without a login. Turn off the anonymous connection and fill in the login and the password of Windows or of the network disk."
+msgstr "Компьютер не пускает без логина. Выключите анонимное подключение и укажите логин и пароль Windows или сетевого диска."
