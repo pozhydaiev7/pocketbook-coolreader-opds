@@ -1,11 +1,13 @@
 # Changelog
 
-## 0.0.9.0-opds (test versions)
+## 0.0.9.0-opds — 2026-12-21
 
 The plan of the version: an item of its own on the Applications screen, file associations without
 the switch, a file manager, network sources and a transfer of books over Wi-Fi.
 
-Test builds: 0.0.9.0-opds-alpha1, 0.0.9.0-opds-alpha2.
+The release: the code of `0.0.9.0-opds-alpha2` with the version of the release, nothing else
+changed. Test builds: `0.0.9.0-opds-alpha1` (2026-12-20), `0.0.9.0-opds-alpha2` (not published, its
+fix is in the release).
 
 ### The separator of the book rows of the file manager was "Â·" (alpha2)
 

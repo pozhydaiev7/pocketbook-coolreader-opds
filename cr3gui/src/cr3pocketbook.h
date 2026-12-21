@@ -170,8 +170,8 @@ enum CRPbCommands {
 
 #define PB_CR3_CACHE_SIZE (0x100000 * 64)
 
-#define CR_PB_VERSION "0.0.9.0-opds-alpha2"
-#define CR_PB_BUILD_DATE "2026-12-20"
+#define CR_PB_VERSION "0.0.9.0-opds"
+#define CR_PB_BUILD_DATE "2026-12-21"
 
 // Two switches for a package handed to a tester by hand and not published (the colour line had
 // 0 and 1 while it was a branch of its own). A published build has 1 and 0.

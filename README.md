@@ -66,6 +66,21 @@ Since 0.0.8.7-opds.
 - **The setting:** *Display settings → Color on a color screen*, on by default; the row is there only on a colour reader.
 - **On a colour reader** a book is closed with the page on the screen, a second book opened from the library starts its own CoolReader, and the library of the reader does not show how far a book opened in CoolReader was read: the firmware of PocketBook 700 Era Color did not open its library after some exits otherwise. The place in the book is kept by CoolReader.
 
+### File manager and network folders
+
+Since 0.0.9.0-opds.
+
+- **Its own icon.** CoolReader is on the *Applications* screen among the other applications and can be put on the home screen. It opens the book read last, or the file manager when the program was left there. At its first start it puts itself first in the file associations; *Settings → File associations → Reset the file associations* gives them back to the firmware.
+- **The file manager** opens by the folder icon right of *Home* in the touch menu: the reader's memory, the SD card, favourite folders and recent books, with covers, titles and authors, how far a book was read; books are opened, their information shown, deleted, folders put in the favourites. *File manager settings* hold the view, the covers, the sorting and the first screen.
+- **Network folders:** FTP, WebDAV and SMB 2/3, added on the first screen of the manager. Books are opened from them, downloaded to the reader and sent from it. *Anonymous connection* is on for a new folder; turned off, it shows the login and the password.
+
+### Books sent over Wi-Fi
+
+Since 0.0.9.0-opds.
+
+- *Settings → Wi-Fi transfer settings → Start the Wi-Fi transfer* makes the reader a small web server in the home network: the screen shows an address like `http://192.168.1.20:8080` and its QR code. Files chosen or dropped on that page in a browser of a phone or a computer are sent at once.
+- No password and no limit of kind or size; at least 200 MB of the reader are always left free. While the transfer is on, the reader does not sleep; it stops by its button, when the program is left, or after the time set without files.
+
 ### Reading position sync
 
 Since 0.0.8-opds.
@@ -214,15 +229,18 @@ See [CHANGELOG.md](CHANGELOG.md) for the full list.
 
 ## Install
 
-The install is by USB:
+### An update: the reader has CoolReader
+
+- **From the program** (0.0.6-17-67-opds-alpha18 or later): *Settings → Program update → Check for updates*, then install. Settings, reading history, your fonts and the file associations are kept; nothing else is needed.
+- **By USB** (an older version, or no network): download `cr3-v<version>-pro5.zip` from the [latest release](https://github.com/pozhydaiev7/pocketbook-coolreader-opds/releases/latest), connect the reader, copy the folders `system` and `applications` of the archive to the root of the reader's storage, replacing the files, and restart the reader. The folder `system` of the reader is hidden: turn on the hidden files in the file manager of the PC. To be able to roll back, first save `system/share/cr3` and `system/bin/cr3-pb.app` of the reader.
+- If the menu still looks like the old 3×3 grid after an update from an old version, choose the skin: *Settings → Display settings → Skin → pb740fw5.cr3skin*.
+
+### A new install: the reader never had CoolReader
 
 1. Download `cr3-v<version>-pro5.zip` from the [latest release](https://github.com/pozhydaiev7/pocketbook-coolreader-opds/releases/latest).
-2. Connect the reader by USB. The folder `system` of the reader is hidden: turn on the hidden files in the file manager of the PC. If the reader has CoolReader, back up `system/share/cr3` and `system/bin/cr3-pb.app` from it.
-3. Copy the folders `system` and `applications` from the archive to the root of the reader's storage, replacing the existing files.
-4. Disconnect USB and restart the reader.
-5. Start CoolReader once: the item *CoolReader* of the *Applications* screen. At its first start on a reader it puts itself first in the file associations; from then on a tap on a book opens FB2, EPUB, TXT, RTF, HTML, PDF and DjVu in CoolReader. The reading program of the firmware stays in the menu of a long tap, *Open with*. A reader that had CoolReader up to 0.0.8.7 keeps its associations as they are.
-6. If the menu still looks like the old 3×3 grid, choose the skin:
-   *Settings → Display settings → Skin → pb740fw5.cr3skin*.
+2. Connect the reader by USB and copy the folders `system` and `applications` of the archive to the root of the reader's storage. The folder `system` of the reader is hidden: turn on the hidden files in the file manager of the PC.
+3. Disconnect USB and restart the reader.
+4. Start CoolReader once: the item *CoolReader* of the *Applications* screen. At its first start it puts itself first in the file associations; from then on a tap on a book opens FB2, EPUB, TXT, RTF, HTML, PDF and DjVu in CoolReader. The reading program of the firmware stays in the menu of a long tap, *Open with*.
 
 What the archive brings besides the program:
 
@@ -232,10 +250,7 @@ The archive has nothing of `system/config`: the file associations of the reader 
 
 To take CoolReader out of the file associations: *Settings → File associations → Reset the file associations*. Then delete the folders of the program, and the reader is as before the install.
 
-To roll back, restore the files saved in step 2.
-
-Every later version is installed from the program: *Settings → Program update → Check for updates*.
-Versions older than `0.0.6-17-67-opds-alpha18` have no working update and are replaced by USB.
+To roll back, restore the files saved before the update by USB.
 
 The package is the `pro5` build, for PocketBook devices on firmware 5.x and 6.x. Only this target is built and tested in this fork.
 

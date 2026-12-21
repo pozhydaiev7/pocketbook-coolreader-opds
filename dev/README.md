@@ -16,7 +16,7 @@ package target is `pro5` (firmware 5 and 6, toolchain `SDK_481`).
 
 | Line | Branch | Versions | State |
 |---|---|---|---|
-| current | `master` | `0.0.8.x-opds`, test builds `-alphaN` | released: `0.0.8.7-opds` |
+| current | `master` | `0.0.9.x-opds`, test builds `-alphaN` | released: `0.0.9.0-opds` |
 | colour screens | in `master` since `0.0.8.7-opds` (alpha2) | were `0.0.8.7_color-alpha0.1` to `alpha0.4` | `cr3gui/src/pb_color.h`; the branch `color` on GitHub is not built any more |
 
 The version is `CR_PB_VERSION` and `CR_PB_BUILD_DATE` in `cr3gui/src/cr3pocketbook.h`. A test build

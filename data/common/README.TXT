@@ -1,18 +1,13 @@
 
-This is a fork of:
-  https://sourceforge.net/p/crengine/crengine/ci/pocketbook-port/tree/
+CoolReader 3 for PocketBook, with an OPDS catalog browser, a file manager, network
+folders and books sent over Wi-Fi.
 
+Source code, releases and the install:
+  https://github.com/pozhydaiev7/pocketbook-coolreader-opds
 
-Source code is available at github:
+It is a fork of:
   https://github.com/blchinezu/pocketbook-coolreader
-
-
-The forum thread is at mobileread.com:
-  http://www.mobileread.com/forums/showthread.php?t=256917
-
-
-Help translating the app:
-  https://www.transifex.com/projects/p/coolreader-pocketbook/
+  https://sourceforge.net/p/crengine/crengine/ci/pocketbook-port/tree/
 
 
 Package structure:
@@ -47,9 +42,6 @@ Package structure:
     Must be copied to device (contains all the CR3 required files)
 
 
-Package types:
-  
-  360  - Use it for 360 devices
-  pro2 - Use it for devices having firmware 2
-  pro4 - Use it for devices having firmware 4
-  pro5 - Use it for devices having firmware 5
+Package type:
+
+  pro5 - for devices with firmware 5 and 6; the only one built
