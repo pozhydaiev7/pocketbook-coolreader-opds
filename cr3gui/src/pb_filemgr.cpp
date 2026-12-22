@@ -20,7 +20,6 @@
 #include <unistd.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
-#include <sys/time.h>
 #include <algorithm>
 #include <map>
 
@@ -29,6 +28,8 @@
 #include "cr3pocketbook.h"
 #include "opdsmenu.h"
 #include "pb_filemeta.h"
+#include "pb_fileutil.h"
+#include "pb_uitext.h"
 #include "pb_netsrc.h"
 #include "pb_wifitransfer.h"
 #include "pb_debug.h"
@@ -57,21 +58,10 @@ lString32 pbCurrentBookFile();
 
 namespace {
 
+// (a clock nobody sets: the time of the reader may jump when Wi-Fi comes)
 long long nowMs()
 {
-    struct timeval tv;
-    gettimeofday(&tv, NULL);
-    return (long long)tv.tv_sec * 1000 + tv.tv_usec / 1000;
-}
-
-lString32 tr(const char * s)
-{
-    return lString32(_(s));
-}
-
-lString32 u32(const std::string & s)
-{
-    return Utf8ToUnicode(lString8(s.c_str()));
+    return pbMonotonicMs();
 }
 
 lString32 num(long long n)
@@ -248,11 +238,7 @@ void fmKeyboardTyped(char * text)
 /// Wi-Fi on: the firmware connects to the network it knows, or shows its list of the networks
 bool fmNetworkUp()
 {
-    if (QueryNetwork() & NET_CONNECTED)
-        return true;
-    const int rc = pbNetConnect();
-    CRLog::info("file manager: NetConnect(NULL) = %d, QueryNetwork() = 0x%x", rc, QueryNetwork());
-    return rc == NET_OK;
+    return pbEnsureNetwork("file manager");
 }
 
 /// the progress bar of the firmware during a transfer: drawn again every 5 percent (a drawing of
@@ -871,11 +857,8 @@ void PbFileManager::writeState()
     if (f == NULL)
         return;
     const bool ok = fwrite(text.data(), 1, text.size(), f) == text.size();
-    if (fclose(f) != 0 || !ok || rename(temp.c_str(), PB_FM_STATE_FILE) != 0) {
-        unlink(temp.c_str());
-        return;
-    }
-    _stateWritten = text;
+    if (pbCommitFile(f, ok, temp, PB_FM_STATE_FILE, false))
+        _stateWritten = text;
 }
 
 static bool readState(bool & open, int & place, std::string & folder)
@@ -1133,8 +1116,6 @@ void PbFileManager::readRoot()
 
 // ------------------------------------------------------------ the network folders
 
-static int compareText(const lString32 & a, const lString32 & b);
-
 void PbFileManager::dropSource()
 {
     delete _source;
@@ -1219,7 +1200,15 @@ void PbFileManager::readRemote()
     // the folders first, by their names; the files by their names, dates or sizes
     const int sort = prop(PROP_FM_SORT, PB_FM_SORT_TITLE);
     const bool desc = prop(PROP_FM_SORT_DESC, 0) != 0;
-    std::stable_sort(_entries.begin(), _entries.end(), [sort, desc](const Entry & a, const Entry & b) -> bool {
+    std::vector<lString32> names(_entries.size());
+    std::vector<int> order(_entries.size());
+    for (size_t i = 0; i < _entries.size(); i++) {
+        names[i] = lowerText(u32(_entries[i].name));
+        order[i] = (int)i;
+    }
+    std::stable_sort(order.begin(), order.end(), [&](int x, int y) -> bool {
+        const Entry & a = _entries[x];
+        const Entry & b = _entries[y];
         if ((a.type == E_RFOLDER) != (b.type == E_RFOLDER))
             return a.type == E_RFOLDER;
         int c = 0;
@@ -1228,9 +1217,10 @@ void PbFileManager::readRemote()
         else if (a.type == E_RFILE && sort == PB_FM_SORT_SIZE)
             c = a.size < b.size ? -1 : (a.size > b.size ? 1 : 0);
         if (c == 0)
-            c = compareText(u32(a.name), u32(b.name));
+            c = names[x].compare(names[y]);
         return a.type == E_RFILE && desc ? c > 0 : c < 0;
     });
+    takeOrder(order);
 }
 
 void PbFileManager::downloadEntry(int index, bool replace)
@@ -1242,10 +1232,12 @@ void PbFileManager::downloadEntry(int index, bool replace)
     const Entry e = _entries[index];
     const std::string dir = downloadDir();
     LVCreateDirectory(u32(dir));
-    const std::string target = dir + "/" + e.name;
+    // a server may name a file as the memory of the reader cannot: "Book: part 1?.epub"
+    const std::string localName = pbSafeFileName(e.name);
+    const std::string target = dir + "/" + localName;
     struct stat st;
     if (!replace && stat(target.c_str(), &st) == 0) {
-        _askName = e.name;
+        _askName = localName;
         askLater(ASK_REPLACE, index);
         return;
     }
@@ -1844,34 +1836,52 @@ void PbFileManager::readFolder()
     sortEntries();
 }
 
-static int compareText(const lString32 & a, const lString32 & b)
+void PbFileManager::takeOrder(const std::vector<int> & order)
 {
-    return lowerText(a).compare(lowerText(b));
+    std::vector<Entry> sorted;
+    sorted.reserve(order.size());
+    for (size_t i = 0; i < order.size(); i++)
+        sorted.push_back(_entries[order[i]]);
+    _entries.swap(sorted);
 }
 
 void PbFileManager::sortEntries()
 {
     const int sort = prop(PROP_FM_SORT, PB_FM_SORT_TITLE);
     const bool desc = prop(PROP_FM_SORT_DESC, 0) != 0;
-    std::stable_sort(_entries.begin(), _entries.end(), [sort, desc](const Entry & a, const Entry & b) -> bool {
+    // The texts are compared in lower case: made once for each row, not in every comparison (a
+    // folder of a thousand books takes ten thousand of them).
+    struct Key { lString32 name, title, authors; };
+    std::vector<Key> keys(_entries.size());
+    std::vector<int> order(_entries.size());
+    for (size_t i = 0; i < _entries.size(); i++) {
+        const Entry & e = _entries[i];
+        keys[i].name = lowerText(u32(e.name));
+        keys[i].title = e.title.empty() ? keys[i].name : lowerText(e.title);
+        keys[i].authors = lowerText(e.authors);
+        order[i] = (int)i;
+    }
+    std::stable_sort(order.begin(), order.end(), [&](int x, int y) -> bool {
+        const Entry & a = _entries[x];
+        const Entry & b = _entries[y];
+        const Key & ka = keys[x];
+        const Key & kb = keys[y];
         // the folders first, by their names, whatever the order of the books
         if ((a.type == E_FOLDER) != (b.type == E_FOLDER))
             return a.type == E_FOLDER;
         if (a.type == E_FOLDER)
-            return compareText(u32(a.name), u32(b.name)) < 0;
+            return ka.name.compare(kb.name) < 0;
         int c = 0;
-        const lString32 ta = a.title.empty() ? u32(a.name) : a.title;
-        const lString32 tb = b.title.empty() ? u32(b.name) : b.title;
         switch (sort) {
         case PB_FM_SORT_AUTHOR:
-            c = compareText(a.authors, b.authors);
+            c = ka.authors.compare(kb.authors);
             if (c == 0)
-                c = compareText(ta, tb);
+                c = ka.title.compare(kb.title);
             break;
         case PB_FM_SORT_TITLE:
-            c = compareText(ta, tb);
+            c = ka.title.compare(kb.title);
             if (c == 0)
-                c = compareText(a.authors, b.authors);
+                c = ka.authors.compare(kb.authors);
             break;
         case PB_FM_SORT_DATE:
             c = a.mtime < b.mtime ? -1 : (a.mtime > b.mtime ? 1 : 0);
@@ -1883,9 +1893,10 @@ void PbFileManager::sortEntries()
             break;
         }
         if (c == 0)
-            c = compareText(u32(a.name), u32(b.name));
+            c = ka.name.compare(kb.name);
         return desc ? c > 0 : c < 0;
     });
+    takeOrder(order);
 }
 
 void PbFileManager::showList(CRGUIWindowManager * wm)

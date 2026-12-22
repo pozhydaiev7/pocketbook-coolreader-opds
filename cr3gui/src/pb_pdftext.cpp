@@ -369,7 +369,7 @@ public:
 
     Translator() : ctx(NULL), doc(NULL), cyrillic(0), latin(0), ukrainian(0), binaries(NULL), page(0), pageW(0), pageH(0),
                    pageTop(0), curPage(NULL), colour(false), mathFontAsked(NULL), mathFontIs(false), pageHanging(false),
-                   pageOut(0)
+                   pageOut(0), bodySize(10), out(NULL), anchor(-1), inPoem(false)
     {
         memset(&stats, 0, sizeof(stats));
     }

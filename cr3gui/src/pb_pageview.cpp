@@ -33,6 +33,8 @@
 #include "pb_marknames.h"
 #include "pb_pagecommon.h"
 #include "viewdlg.h"
+#include "pb_fileutil.h"
+#include "pb_uitext.h"
 
 extern V3DocViewWin * main_win;
 // mainwnd.cpp: a row of the table of "Book info"
@@ -47,11 +49,6 @@ namespace {
 const float PI_F = 3.14159265358979f;
 // where the state of the files and the documents taken out of archives are kept
 const char * const PAGES_DIR = STATEPATH "/cr3/pages";
-
-lString32 tr(const char * s)
-{
-    return lString32(_(s));
-}
 
 // The name of a bookmark being typed (PbPageWindow::markCommand): the page of the bookmark that is
 // named, or the place of the list a new bookmark is being set in (markNameNew); the mode the list
@@ -186,7 +183,8 @@ lString8 extractFromArchive(const lString32 & path)
         }
         done += got;
     }
-    fclose(out);
+    if (fclose(out) != 0)
+        ok = false;
     if (!ok || done != size) {
         unlink(target.c_str());
         return lString8::empty_str;
@@ -293,8 +291,8 @@ void PbPageWindow::setMode(const lString32 & path, int mode)
         fputs(lines[i].c_str(), f);
     if (lines.empty())
         fprintf(f, "file %s\n", UnicodeToUtf8(path).c_str());
-    fclose(f);
-    rename(temp.c_str(), name.c_str());
+    if (!pbCommitFile(f, true, temp.c_str(), name.c_str(), true))
+        CRLog::error("pages: %s is not written, it is left as it was", name.c_str());
     if (instance != NULL && instance->_path == path)
         instance->_mode = mode;
 }
@@ -534,8 +532,9 @@ void PbPageWindow::saveState()
         ++it;
     }
     fprintf(f, "file %s\n", UnicodeToUtf8(_path).c_str());
-    fclose(f);
-    rename(temp.c_str(), _stateFile.c_str());
+    // (on a full memory the page and the bookmarks written before stay)
+    if (!pbCommitFile(f, true, temp.c_str(), _stateFile.c_str(), true))
+        CRLog::error("pages: %s is not written, it is left as it was", _stateFile.c_str());
 }
 
 void PbPageWindow::changed()

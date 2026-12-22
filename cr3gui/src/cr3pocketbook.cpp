@@ -36,6 +36,7 @@
 #include "pb_fontpick.h"
 #include "pb_openwith.h"
 #include "pb_filemgr.h"
+#include "pb_fileutil.h"
 #include "pb_wifitransfer.h"
 #ifdef POCKETBOOK_PRO
 #include "pb_appitem.h"
@@ -220,6 +221,7 @@ static void pbLayoutWaitEnd()
 // question was asked once more and answered. So the program knows when such a question is open
 // and closes it itself when it is about to be drawn over: an answer not given is "no".
 static bool pbQuestionOpen = false;
+bool pbQuestionIsOpen() { return pbQuestionOpen; }
 static long long pbQuestionAt = 0; // moment of pbPerfNow() it was asked
 static void (*pbQuestionHandler)(int) = NULL;
 
@@ -382,6 +384,8 @@ struct PbPerf {
 };
 static PbPerf pbPerf;
 static long long pbPerfProcessStart = 0;
+// the start of the program, ms after the reader was turned on
+static long long pbStartAfterPowerOnMs = 0;
 static long long pbPerfLoadStart = 0;
 static long long pbPerfFormatStart = 0;
 static inline bool pbPerfOn() { return CRLog::isInfoEnabled(); }
@@ -2480,15 +2484,16 @@ void CRPocketBookScreen::update( const lvRect & rc2, bool full )
             pbFwPartialUpdateHQ(0, rc.top, _front->GetWidth(), rc.height());
             pbPerf.mode = "PartialUpdateHQ";
         } else if (!isDocWnd && rc.height() < 300) {
+            // The rows draw() has just put on the canvas. (The firmware takes a width and a height:
+            // given the right and the bottom edge here, it updated all the screen below the area.)
             if (_update_gray && !forcePartialBwUpdates) {
-                pbFwPartialUpdate(rc.left, rc.top, rc.right, rc.bottom);
+                pbFwPartialUpdate(0, rc.top, _front->GetWidth(), rc.height());
                 pbPerf.mode = "PartialUpdate";
-                CRLog::trace("PartialUpdate(%d, %d, %d, %d)", rc.left, rc.top, rc.right, rc.bottom);
             } else {
-                pbFwPartialUpdateBW(rc.left, rc.top, rc.right, rc.bottom);
+                pbFwPartialUpdateBW(0, rc.top, _front->GetWidth(), rc.height());
                 pbPerf.mode = "PartialUpdateBW";
-                CRLog::trace("PartialUpdateBW(%d, %d, %d, %d)", rc.left, rc.top, rc.right, rc.bottom);
             }
+            CRLog::trace("%s: rows %d..%d", pbPerf.mode, rc.top, rc.bottom);
         } else if( !forcePartialBwUpdates ) {
             pbFwSoftUpdate();
             pbPerf.mode = "SoftUpdate";
@@ -2695,7 +2700,9 @@ public:
     static CRPocketBookQuickMenuWindow* instance;
 
     CRPocketBookQuickMenuWindow( CRGUIWindowManager * wm, ibitmap *menu_bitmap, const char **strings)
-        : CRPocketBookInkViewWindow( wm ), _menuBitmap(menu_bitmap), _strings(strings) {
+        : CRPocketBookInkViewWindow( wm ), _menuBitmap(menu_bitmap), _strings(strings),
+          icon_width(0), icon_height(0), icon_space(0), bottomH(0), bottomY(0), barW(0), barX1(0), barX2(0), barY(0),
+          textW(0), textH(0), textX(0), textY(0), tapX(0), tapW(0), draggingPage(false) {
             instance = this;
         }
 
@@ -3732,8 +3739,9 @@ public:
 #ifdef CR3_PAGEDOC
     void setPages(PbPageWindow * pages) { _pages = pages; }
 #endif
-    CRPbDictionaryDialog(CRGUIWindowManager * wm) : CRGUIWindowBase(wm), _dictView(NULL),
-        _touchDownX(-1), _touchDownY(-1), _touchInDictView(false), _touchOnBook(false)
+    CRPbDictionaryDialog(CRGUIWindowManager * wm) : CRGUIWindowBase(wm), _docwin(NULL), _docview(NULL),
+        _dictView(NULL), _dictViewActive(false), _autoTranslate(false), _wordTranslated(false), _docDirty(false),
+        _curPage(0), _lastWordX(0), _lastWordY(0), _touchDownX(-1), _touchDownY(-1), _touchInDictView(false), _touchOnBook(false)
     {
 #ifdef CR3_PAGEDOC
         _pages = NULL;
@@ -5173,7 +5181,7 @@ public:
         }
         else {
             CRLog::trace("showFrontLight(): Front light isn't supported! You shouldn't be able to get here.");
-            Message(ICON_WARNING,  const_cast<char*>("CoolReader"), "Couldn't find the front light binary  @ "PB_FRONT_LIGHT_BIN, 2000);
+            Message(ICON_WARNING,  const_cast<char*>("CoolReader"), "Couldn't find the front light binary  @ " PB_FRONT_LIGHT_BIN, 2000);
         }
     }
 
@@ -6305,7 +6313,8 @@ void CRPbDictionaryView::searchDictionary()
 {
     _searchPattern.clear();
 
-    strcpy(key_buffer, UnicodeToUtf8(lString32(_word)).c_str());
+    // a "word" may be longer than the buffer: an address, a line of a text without spaces
+    strcpy(key_buffer, pbUtf8Head(UnicodeToUtf8(_word).c_str(), KEY_BUFFER_LEN - 1).c_str());
     // The keyboard of CoolReader: it follows the night mode. Without a touch screen it cannot be
     // used, the firmware keyboard is opened as before; it can also be chosen in the settings.
     if (pbDictCrKeyboard()) {
@@ -6793,22 +6802,20 @@ lString32 CRPbDictionaryView::detectDictionaryRedirectFor(const char* translatio
     regex_t pregx;
     regmatch_t pmatch[10];
     int rule, i;
-    char tmpvalue[256];
 
     static const char *regex_rules[2] = {
-        "^[\n\t ]+?\\([^\\)]+?\\)[\t ]+("CR_PB_DICT_REDIRECT_PREFIXES")[\t ]+([a-z]+)[\\. \t\n]+?$",
-        "^[\n\t ]+?\\([^\\)]+?\\)[\t ]+([a-z\\.]+[ ])?("CR_PB_DICT_REDIRECT_PREFIXES")[\t ]+([a-z]+)[\\. \n\t]+?$"
+        "^[\n\t ]+?\\([^\\)]+?\\)[\t ]+(" CR_PB_DICT_REDIRECT_PREFIXES ")[\t ]+([a-z]+)[\\. \t\n]+?$",
+        "^[\n\t ]+?\\([^\\)]+?\\)[\t ]+([a-z\\.]+[ ])?(" CR_PB_DICT_REDIRECT_PREFIXES ")[\t ]+([a-z]+)[\\. \n\t]+?$"
         };
 
     for( rule = 0; rule < 2; rule++ ) {
         if( regcomp(&pregx, regex_rules[rule], REG_ICASE|REG_EXTENDED) == 0 ) {
-            if( regexec(&pregx, translation, 5, pmatch,0) == 0 ) {
+            const bool matched = regexec(&pregx, translation, 5, pmatch,0) == 0;
+            regfree(&pregx);
+            if( matched ) {
                 for( i = 0 ; i < 5 && pmatch[i].rm_so!=-1 ; i++ );
-                if( i > 0 && pmatch[--i].rm_so!=-1 ) {
-                    memset(tmpvalue, 0, 256);
-                    strncpy(tmpvalue, &translation[pmatch[i].rm_so], pmatch[i].rm_eo-pmatch[i].rm_so);
-                    return lString32(tmpvalue);
-                }
+                if( i > 0 && pmatch[--i].rm_so!=-1 )
+                    return lString32(&translation[pmatch[i].rm_so], pmatch[i].rm_eo-pmatch[i].rm_so);
             }
         }
     }
@@ -6870,6 +6877,8 @@ bool CRPbDictionaryView::translateMulti(const lString32 &w)
     lString32 wanted = w;
     wanted.lowercase();
     lString8 parts;
+    lString8 firstWord, firstTranslation;
+    int firstResult = 0;
     PbDictSource * first = NULL;
     PbDictSource * nearest = NULL;
     int nearestLength = -1;
@@ -6900,15 +6909,26 @@ bool CRPbDictionaryView::translateMulti(const lString32 &w)
             parts << "<hr/>"; // line between the articles of two dictionaries (dict.css)
         parts << "<subtitle>" << pbXmlText(subtitle) << "</subtitle>";
         parts << createArticleBody(translation.c_str());
-        if (first == NULL)
+        if (first == NULL) {
             first = dict;
+            firstWord = word;
+            firstTranslation = translation;
+            firstResult = rc;
+        }
     }
 
     lString8 word, translation;
     if (first != NULL) {
         // the list button shows the words around it in the first dictionary that has it
         _dict = first;
-        int rc = _dict->lookup(w, word, translation);
+        int rc = firstResult;
+        // (a dictionary of the firmware was closed by the next one: it is opened at the word again)
+        if (_dict->type() == PB_DICT_TYPE_INKVIEW) {
+            rc = _dict->lookup(w, word, translation);
+        } else {
+            word = firstWord;
+            translation = firstTranslation;
+        }
         _translateResult = rc != 0 ? 2 : 0;
         _haveNewWord = rc != 0;
         _newWord = word;
@@ -8163,7 +8183,7 @@ void launchBrowser(lString32 url) {
     }
     else {
         CRLog::trace("launchBrowser(): The browser binary is not present @ %s", PB_BROWSER_BINARY);
-        Message(ICON_WARNING,  const_cast<char*>("CoolReader"), "Couldn't find the browser binary @ "PB_BROWSER_BINARY, 2000);
+        Message(ICON_WARNING,  const_cast<char*>("CoolReader"), "Couldn't find the browser binary @ " PB_BROWSER_BINARY, 2000);
     }
 }
 
@@ -8242,10 +8262,10 @@ int InitDoc(const char *exename, char *fileName)
 #endif
 
     lString32Collection fontDirs;
-    fontDirs.add(lString32(U""USERFONTDIR));
-    fontDirs.add(lString32(U""SYSTEMFONTDIR));
-    fontDirs.add(lString32(U""USERDATA"/share/cr3/fonts"));
-    fontDirs.add(lString32(U""USERDATA2"/fonts"));
+    fontDirs.add(lString32(U"" USERFONTDIR));
+    fontDirs.add(lString32(U"" SYSTEMFONTDIR));
+    fontDirs.add(lString32(U"" USERDATA "/share/cr3/fonts"));
+    fontDirs.add(lString32(U"" USERDATA2 "/fonts"));
     CRLog::info("INIT...");
     perfT[1] = pbPerfNow();
     // the list of the fonts is kept between the runs: the font files are not opened one by one
@@ -8261,10 +8281,10 @@ int InitDoc(const char *exename, char *fileName)
         CRLog::trace("choosing init file...");
         static const lChar32 * dirs[] = {
             dir.c_str(),
-            U""CONFIGPATH"/cr3/",
-            U""USERDATA2"/share/cr3/",
-            U""USERDATA"/share/cr3/",
-            U""CONFIGPATH"/cr3/",
+            U"" CONFIGPATH "/cr3/",
+            U"" USERDATA2 "/share/cr3/",
+            U"" USERDATA "/share/cr3/",
+            U"" CONFIGPATH "/cr3/",
             NULL
         };
         lString32 ini;
@@ -8996,7 +9016,7 @@ bool pbNetwork(const char *action) {
     }
     else {
         CRLog::error("pbNetwork(): Network isn't supported! You shouldn't be able to get here.");
-        Message(ICON_WARNING,  const_cast<char*>("CoolReader"), "Couldn't find the network binary  @ "PB_NETWORK_BIN, 2000);
+        Message(ICON_WARNING,  const_cast<char*>("CoolReader"), "Couldn't find the network binary  @ " PB_NETWORK_BIN, 2000);
     }
 
     bool connected = pbNetworkConnected();
@@ -9708,21 +9728,7 @@ static bool pbTakeOpenRequest()
     const char * why = "";
     // the screens of the file manager go: the book is shown
     PbFileManager::instance().closeForBook(CRPocketBookWindowManager::instance);
-    // Every other screen of the program over the book goes too (the card of a network folder, the
-    // OPDS catalog, the settings, the statistics...): a book given while one of them was open was
-    // opened under it and not seen. The picture view of a PDF or a DjVu is the book itself and is
-    // replaced by pbOpenHandedBook.
-    for (CRGUIWindowManager * wm = CRPocketBookWindowManager::instance; wm != NULL && wm->getWindowCount() > 0;) {
-        CRGUIWindow * top = wm->getTopVisibleWindow();
-        if (top == NULL || top == main_win)
-            break;
-#ifdef CR3_PAGEDOC
-        if (top == PbPageWindow::instance)
-            break;
-#endif
-        CRLog::info("one copy: a screen over the book is closed for the book given");
-        wm->closeWindow(top);
-    }
+    // (every other screen over the book is closed already: pbCloseMenusOverBook at EVT_FOREGROUND)
     const bool opened = pbOpenHandedBook(fn, why);
     if (CRPocketBookWindowManager::instance != NULL)
         CRPocketBookWindowManager::instance->update(true);
@@ -9732,6 +9738,81 @@ static bool pbTakeOpenRequest()
     CRLog::info("one copy: process %d: the book is %s in %.0f ms%s%s", pid, opened ? "opened" : "NOT opened",
                 PB_PERF_MS(pbPerfNow() - t), opened ? "" : ": ", opened ? "" : why);
     return CRPocketBookWindowManager::instance != NULL;
+}
+#endif
+
+#ifdef POCKETBOOK_PRO
+// A reader turned off in a book starts with that book, and starts its home screen and the scan of
+// the library after it. When that is done it puts the book on the screen once more: 9.4 to 10.0 s
+// after the start of the program in four logs of an InkPad 4 (14.3 to 14.8 s after the reader was
+// turned on in the two that tell it), with no other start of the program. A reader who had pressed
+// Home in those seconds was returned to the book. Such a return is given back: the program asks
+// for the home screen again and draws nothing.
+// A tap on the same book on the home screen comes the same way, the event 95 and EVT_FOREGROUND
+// with no start of the program (a tap on another book goes through the launcher and leaves the
+// book in PB_OPEN_FILE). What tells the two apart in those logs: the first EVT_FSCHANGED of the
+// run comes within 0.14 s of the return of the firmware (5 of 5); at a tap it is seconds old.
+// The time between the event 95 and EVT_FOREGROUND does not: 0.1 to 0.2 ms in four returns of
+// the firmware and 21 ms in the fifth, as at a tap; that fifth return was left as it was for it.
+// The return is taken for the one of the firmware when the program was started with the reader,
+// the reader was turned on less than PB_POWER_ON_RETURN_MS ago, the program had been off the
+// screen for 0.3 s or more, the first EVT_FSCHANGED is not older than a second and no start has
+// left a book for it; once in a run.
+// Not on a reader with a colour screen (GoToBackground is not called there, see
+// pbQuitViaBackground). When no EVT_BACKGROUND follows, the book is shown after all.
+#define PB_POWER_ON_START_MS 10000
+#define PB_POWER_ON_RETURN_MS 25000
+#define PB_POWER_ON_FALLBACK_MS 1500
+// moments of pbMonotonicMs(); 0: none yet
+static long long pbFirstFsChangedMs = 0;   // the first EVT_FSCHANGED of the run
+static long long pbLastEvent95Ms = 0;      // the last event 95
+static long long pbBackgroundMs = 0;       // the program left the screen; 0 while it is on it
+// the home screen was asked for again and EVT_BACKGROUND has not come yet
+static bool pbPowerOnReturnGiven = false;
+
+static void pbPowerOnReturnFallback()
+{
+    if (!pbPowerOnReturnGiven)
+        return;
+    pbPowerOnReturnGiven = false;
+    CRLog::info("back on the screen: no EVT_BACKGROUND in %d ms after the home screen was asked for, the book is shown",
+                PB_POWER_ON_FALLBACK_MS);
+    SendEvent(main_handler, EVT_FOREGROUND, 0, 0);
+}
+
+static bool pbReturnOfPowerOn()
+{
+    static bool done = false;
+    const long long now = pbMonotonicMs();
+    const long long away = pbBackgroundMs != 0 ? now - pbBackgroundMs : -1;
+    const long long gap = pbLastEvent95Ms != 0 ? now - pbLastEvent95Ms : -1;
+    const long long fs = pbFirstFsChangedMs != 0 ? now - pbFirstFsChangedMs : -1;
+    CRLog::info("back on the screen: the reader was turned on %.1f s ago, the program was started %.1f s after that, "
+                "it was off the screen for %lld ms, the event 95 came %lld ms ago, the first event 73 %lld ms ago",
+                now / 1000.0, pbStartAfterPowerOnMs / 1000.0, away, gap, fs);
+    if (away >= 0 && now < 40000)
+        pbTasksToLog("as the program comes back to the screen");
+    if (done || pbStartAfterPowerOnMs > PB_POWER_ON_START_MS || now > PB_POWER_ON_RETURN_MS || away < 300)
+        return false;
+    // the return of the firmware has passed: a tap of the reader
+    if (fs > 1000)
+        return false;
+    if (pbNetConnecting || exiting || pbQuitStage != 0 || access(PB_OPEN_FILE, F_OK) == 0 || !MultitaskingSupported()
+        || pbColorScreenFound())
+        return false;
+    void (*goToBackground)() = NULL;
+    void * lib = dlopen("libinkview.so", RTLD_LAZY);
+    if (lib != NULL)
+        *(void **)(&goToBackground) = dlsym(lib, "GoToBackground");
+    if (goToBackground == NULL)
+        return false;
+    done = true;
+    pbPowerOnReturnGiven = true;
+    SetHardTimer("PowerOnReturn", pbPowerOnReturnFallback, PB_POWER_ON_FALLBACK_MS);
+    CRLog::info("back on the screen: put back by the start of the reader after the Home key, "
+                "the firmware is asked for the home screen again");
+    goToBackground();
+    return true;
 }
 #endif
 
@@ -9789,10 +9870,23 @@ int main_handler(int type, int par1, int par2)
         CRLog::info("event of the firmware: %s (%d), values %d and %d; process %d", getEventName(type), type,
                     par1, par2, (int)getpid());
 #ifdef POCKETBOOK_PRO
-    if (type == EVT_BACKGROUND)
+    if (type == 95)
+        pbLastEvent95Ms = pbMonotonicMs();
+    else if (type == EVT_FSCHANGED && pbFirstFsChangedMs == 0)
+        pbFirstFsChangedMs = pbMonotonicMs();
+    if (type == EVT_BACKGROUND) {
         pbLogStep("to the background");
-    else if (type == EVT_FOREGROUND)
+        pbBackgroundMs = pbMonotonicMs();
+        CRLog::info("the reader was turned on %lld s ago", pbBackgroundMs / 1000);
+        if (pbPowerOnReturnGiven) {
+            pbPowerOnReturnGiven = false;
+            ClearTimer(pbPowerOnReturnFallback);
+        }
+    } else if (type == EVT_FOREGROUND) {
         pbLogStep("back on the screen");
+        if (pbReturnOfPowerOn())
+            return 0;
+    }
 #endif
     if (type == EVT_EXIT)
         pbLogStep("exit");
@@ -9840,6 +9934,7 @@ int main_handler(int type, int par1, int par2)
                                              pbBackgroundAt != 0 ? pbPerfNow() - pbBackgroundAt : -1, pbNetConnecting))
             pbMenusClosedOnReturn = pbCloseMenusOverBook() > 0;
         pbBackgroundAt = 0;
+        pbBackgroundMs = 0;
         pbQuitForegrounded();
         pbClockArm(true);
         break;
@@ -10018,6 +10113,8 @@ int main_handler(int type, int par1, int par2)
         ClearTimer(SetSaveStateTimer);
         // the thread of the automatic position sync: a request on its way is waited for
         PbKosync::instance().shutdown();
+        // and the one of the automatic update check: stopped
+        PbOta::instance().shutdown();
 #endif
         {
             long long perfExit = pbPerfNow();
@@ -10433,6 +10530,7 @@ int main(int argc, char **argv)
 {
     pbMainThread = pthread_self();
     pbPerfProcessStart = pbPerfNow();
+    pbStartAfterPowerOnMs = pbMonotonicMs();
     pbCpuStartMhz = pbCpuMhz();
     forcePartialBwUpdates = false;
     forcePartialUpdates = false;

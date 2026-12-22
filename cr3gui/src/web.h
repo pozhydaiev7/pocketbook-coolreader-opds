@@ -85,8 +85,11 @@ public:        // User declarations
     // that works with the libcurl of the firmware: its own certificates, the folder of the
     // certificates of the firmware, their file (an InkPad 4 with libcurl 7.82 and NSS refused the
     // file: code 77). The way that worked is kept for the next requests. When none of them checks
-    // the certificate, the request goes without the check, as the program update does: *checked
-    // tells which (NULL: not told). Other addresses go as they are.
+    // the certificate, the request goes without the check: *checked tells which (NULL: not told).
+    // A server whose own certificate is refused, while others are checked, goes without the check
+    // alone. Other addresses go as they are. The update of the program and the position sync go
+    // this way too: made on their own, their check failed at every request of a reader where none
+    // works, and every request was made twice.
     static bool requestChecked(const string &url, WebRequest &rq, string *body, const char *outFile,
                                bool *checked = NULL);
     // the address with its characters that are not letters, digits or "-._~/" written as %XX

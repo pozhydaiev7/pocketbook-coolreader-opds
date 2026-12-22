@@ -11,6 +11,7 @@
 #include "cr3pocketbook.h"
 #include "mainwnd.h"
 #include "settings.h"
+#include "pb_uitext.h"
 
 extern V3DocViewWin * main_win;
 
@@ -19,11 +20,6 @@ using namespace opdsui;
 namespace {
 
 DECL_DEF_CR_FONT_SIZES;
-
-lString32 tr(const char * s)
-{
-    return lString32(_(s));
-}
 
 // the weights of the item "Font weight" of the settings menu (font_weights in settings.cpp)
 const int fontWeights[] = { 300, 400, 425, 450, 475, 500, 525, 550, 600, 650, 700, 800, 900 };

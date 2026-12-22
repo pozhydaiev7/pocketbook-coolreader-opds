@@ -4590,7 +4590,7 @@ void LVDocView::adoptArchiveHistoryRecord(const lString32 & fileName, lvsize_t a
     int archivePercent = byArchive->getLastPos()->getPercent();
     int bookPercent = byBook != NULL ? byBook->getLastPos()->getPercent() : -1;
     if (archivePercent > bookPercent
-            || (archivePercent == bookPercent && byBook->getLastTime() < byArchive->getLastTime())) {
+            || (byBook != NULL && archivePercent == bookPercent && byBook->getLastTime() < byArchive->getLastTime())) {
         byArchive->setFileSize((lvsize_t)m_filesize);
         dropped = byBook;
     }

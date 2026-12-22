@@ -131,9 +131,8 @@ Result send(const Account & account, const char * method, const std::string & pa
     std::string url = urlOf(account, path);
     std::string text;
     Result r;
-    bool verify = true;
-    // at most: a redirect to the same host, and the request again without the check of the certificate
-    for (int attempt = 0; attempt < 4; attempt++) {
+    // at most: two redirects to the same host
+    for (int attempt = 0; attempt < 3; attempt++) {
         // told to stop: no request is started (no answer: the place stays in the queue)
         if (account.stopped()) {
             r.http = 0;
@@ -151,26 +150,17 @@ Result send(const Account & account, const char * method, const std::string & pa
         // the redirects are decided here (below): libcurl would send the key to any host
         rq.followRedirects = false;
         const bool https = url.size() > 8 && strncasecmp(url.c_str(), "https://", 8) == 0;
-        if (https && verify) {
-            rq.verifyPeer = true;
-            rq.caInfo = account.caInfo;
-        }
         if (auth) {
             rq.headers.push_back("x-auth-user: " + account.user);
             rq.headers.push_back("x-auth-key: " + account.key);
         }
-        web::request(url, rq, &text, NULL);
+        // A certificate the firmware does not know (old root certificates, a server of the user
+        // with a certificate of its own): the request goes without the check. A reader is for
+        // reading: the sync must work with the servers there are.
+        web::requestChecked(url, rq, &text, NULL);
         r.http = rq.httpCode;
         r.error = rq.error;
         r.curl = rq.curlCode;
-        // A certificate the firmware does not know (old root certificates, a server of the user
-        // with a certificate of its own): the request again without the check, as the update of
-        // the program and the catalogs make it. A reader is for reading: the sync must work with
-        // the servers there are.
-        if (https && verify && (web::isCertificateError(rq.curlCode) || rq.curlCode == CURLE_SSL_CONNECT_ERROR)) {
-            verify = false;
-            continue;
-        }
         // A redirect to the same host (http to https, a server behind a proxy) is followed; one to
         // another host is not: the login goes to the server that was set only. Nor one from https
         // down to http: no server needs it, and it would send the login in clear.

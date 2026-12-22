@@ -112,13 +112,7 @@ lString32 backTo(const lString32 & where)
 // Connects Wi-Fi through the firmware when it is not connected (system dialog / last network).
 bool ensureNetwork()
 {
-    int state = QueryNetwork();
-    CRLog::info("OPDS: QueryNetwork() = 0x%x", state);
-    if (state & NET_CONNECTED)
-        return true;
-    int rc = pbNetConnect();
-    CRLog::info("OPDS: NetConnect(NULL) = %d, QueryNetwork() = 0x%x", rc, QueryNetwork());
-    return rc == NET_OK;
+    return pbEnsureNetwork("OPDS");
 }
 
 bool endsWith(const std::string & s, const char * suffix)
@@ -971,6 +965,13 @@ void OpdsBrowser::download(CRGUIWindowManager * wm, int formatIndex)
             loginRefused();
             showBook(wm, _bookIndex);
             return;
+        }
+        if (ok && web::lastHttpCode >= 400) {
+            // the text of an error is no book, whatever it looks like (a short text would pass for a TXT)
+            char code[32];
+            snprintf(code, sizeof(code), "HTTP %ld", web::lastHttpCode);
+            reason = code;
+            ok = false;
         }
         if (!ok || !looksLikeBook(part, a.extension, reason)) {
             remove(part.c_str());

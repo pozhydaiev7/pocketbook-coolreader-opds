@@ -200,10 +200,14 @@ bool XdxfDict::readIndexCache(const std::string & file, long long dictSize, long
     char magic[32];
     long long size = 0, time = 0;
     unsigned long entries = 0, keyBytes = 0;
+    struct stat st;
+    const unsigned long long fileSize = fstat(fileno(f), &st) == 0 ? (unsigned long long)st.st_size : 0;
     if (fgets(line, sizeof(line), f) != NULL
             && sscanf(line, "%31s %lld %lld %lu %lu", magic, &size, &time, &entries, &keyBytes) == 5
             && strcmp(magic, XDXF_INDEX_MAGIC) == 0 && size == dictSize && time == dictTime
-            && entries > 0 && keyBytes > 0 && fgets(line, sizeof(line), f) != NULL) {
+            && entries > 0 && keyBytes > 0
+            // no more than the file has: the memory is asked for by these numbers
+            && keyBytes < fileSize && entries < fileSize / sizeof(XdxfDiskEntry) + 1 && fgets(line, sizeof(line), f) != NULL) {
         size_t len = strlen(line);
         if (len > 0 && line[len - 1] == '\n')
             line[--len] = 0;

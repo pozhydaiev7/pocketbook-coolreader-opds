@@ -393,7 +393,7 @@ V3DocViewWin::V3DocViewWin( CRGUIWindowManager * wm, lString32 dataDir )
 /// on starting file loading
 void V3DocViewWin::OnLoadFileStart( lString32 filename )
 {
-    _loadFileStart = time((time_t)0);
+    _loadFileStart = time(NULL);
     _lastLayoutMs = -1;
     _lastPageCount = 0;
 }
@@ -538,7 +538,7 @@ void V3DocViewWin::OnLoadFileEnd()
 void V3DocViewWin::OnLoadFileProgress( int percent )
 {
     CRLog::trace("OnLoadFileProgress(%d)", percent);
-    time_t t = time((time_t)0);
+    time_t t = time(NULL);
     if ( t - _loadFileStart >= SECONDS_BEFORE_PROGRESS_BAR ) {
         showProgress(PROGRESS_ICON_FILE, 10+percent/2);
 #ifdef TRACE_DOC_MEM_STATS
@@ -553,7 +553,7 @@ void V3DocViewWin::OnLoadFileProgress( int percent )
 // settings change shows no loading progress, it has the wait icon of its own (layoutWorkStarted).
 void V3DocViewWin::OnFormatStart()
 {
-    time_t t = time((time_t)0);
+    time_t t = time(NULL);
     if ( _loadFileStart != 0 && t - _loadFileStart >= SECONDS_BEFORE_PROGRESS_BAR )
         showProgress(PROGRESS_ICON_FILE, 60);
     layoutWorkStarted();
@@ -562,7 +562,7 @@ void V3DocViewWin::OnFormatStart()
 /// document formatting finished
 void V3DocViewWin::OnFormatEnd()
 {
-    time_t t = time((time_t)0);
+    time_t t = time(NULL);
     if ( _loadFileStart != 0 && t - _loadFileStart >= SECONDS_BEFORE_PROGRESS_BAR )
         showProgress(PROGRESS_ICON_FILE, 100);
     _loadFileStart = 0;
@@ -578,7 +578,7 @@ void V3DocViewWin::OnFormatEnd()
 void V3DocViewWin::OnFormatProgress( int percent )
 {
     CRLog::trace("OnFormatProgress(%d)", percent);
-    time_t t = time((time_t)0);
+    time_t t = time(NULL);
     if ( _loadFileStart != 0 && t - _loadFileStart >= SECONDS_BEFORE_PROGRESS_BAR ) {
         showProgress(PROGRESS_ICON_FILE, 60+percent*4/10);
 #ifdef TRACE_DOC_MEM_STATS

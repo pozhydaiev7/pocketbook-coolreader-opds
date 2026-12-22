@@ -170,8 +170,8 @@ enum CRPbCommands {
 
 #define PB_CR3_CACHE_SIZE (0x100000 * 64)
 
-#define CR_PB_VERSION "0.0.9.0-opds"
-#define CR_PB_BUILD_DATE "2026-12-21"
+#define CR_PB_VERSION "0.0.9.1-opds-alpha1"
+#define CR_PB_BUILD_DATE "2026-12-22"
 
 // Two switches for a package handed to a tester by hand and not published (the colour line had
 // 0 and 1 while it was a branch of its own). A published build has 1 and 0.
@@ -296,6 +296,7 @@ void pbRequestLibraryScan();
 void pbQuestion(int icon, const char * title, const char * text, const char * button1, const char * button2,
                 void (*handler)(int));
 void pbQuestionClose(const char * why);
+bool pbQuestionIsOpen();
 
 // Called by the handler of a menu of the firmware (OpenMenu) with the index the firmware gives:
 // when the menu was closed without a choice (index <= 0), the tap that closed it is not acted on
@@ -317,6 +318,11 @@ void pbMessageLater(int icon, const char * title, const char * text, int timeout
 // asked for the network is still at work).
 extern bool pbNetConnecting;
 int pbNetConnect();
+// The network for an action the reader asked for: true when it is connected. When it is not,
+// Wi-Fi is turned on through the firmware; when the thread of the automatic position sync is
+// turning it on already, that is waited for (the firmware is not asked for two connections at
+// once). who: the part of the program, for the log. (pb_kosync.cpp)
+bool pbEnsureNetwork(const char * who);
 
 #define MIN_PAGE_TURN_SWIPE_WIDTH 0.1 /* 10% */
 

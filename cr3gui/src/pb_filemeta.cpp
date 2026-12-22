@@ -2,6 +2,7 @@
  * What the file manager shows of a book. See pb_filemeta.h.
  */
 #include "pb_filemeta.h"
+#include "pb_fileutil.h"
 
 #include <inkview.h>
 #include <lvstreamutils.h>
@@ -28,6 +29,7 @@ extern "C" {
 }
 
 #define PB_META_CACHE_FILE STATEPATH "/cr3/books.cache"
+#define PB_META_MARK_FILE  STATEPATH "/cr3/books.reading"
 #define PB_THUMB_DIR       STATEPATH "/cr3/covers"
 /// a book of a bigger size is not opened to read its title: an FB2 of 60 MB has pictures only
 #define PB_META_MAX_FILE   (64LL * 1024 * 1024)
@@ -82,11 +84,8 @@ void split(const std::string & line, std::vector<std::string> & parts)
         }
 }
 
-void loadCache()
+void readCacheFile()
 {
-    if (cacheLoaded)
-        return;
-    cacheLoaded = true;
     FILE * f = fopen(PB_META_CACHE_FILE, "rb");
     if (f == NULL)
         return;
@@ -119,6 +118,68 @@ void loadCache()
         cache[parts[0]] = e;
     }
     CRLog::info("file manager: %d books in the cache of the titles", (int)cache.size());
+}
+
+/// The mark a run left that ended while it read a book: what was read ("meta" or "cover"), how
+/// many runs in a row ended there, the book.
+std::string markStage, markPath;
+int markTimes = 0;
+
+/// The book the program was reading when it ended (ReadingMark). Once may be a reader switched off:
+/// the book is read again. The second time it is kept as read, without its cover, and without its
+/// title when that was being read, until its file changes.
+void takeReadingMark()
+{
+    FILE * f = fopen(PB_META_MARK_FILE, "rb");
+    if (f == NULL)
+        return;
+    char block[4096];
+    const size_t got = fread(block, 1, sizeof(block), f);
+    fclose(f);
+    const std::string text(block, got);
+    char stage[16];
+    int times = 0;
+    const size_t eol = text.find('\n');
+    if (eol == std::string::npos || sscanf(text.c_str(), "%15s %d", stage, &times) != 2) {
+        unlink(PB_META_MARK_FILE);
+        return;
+    }
+    const std::string path = text.substr(eol + 1);
+    markStage = stage;
+    markPath = path;
+    markTimes = times;
+    CRLog::error("file manager: the program ended while it read %s (%s), %d time(s)", path.c_str(), stage, times);
+    struct stat st;
+    if (times >= 2 && stat(path.c_str(), &st) == 0) {
+        // the cover was being read: the title is good
+        PbBookMeta known;
+        if (markStage == "cover")
+            pbBookMeta(path, st.st_size, st.st_mtime, known, true);
+        CacheEntry & e = cache[path];
+        if (e.size != (long long)st.st_size || e.mtime != (long long)st.st_mtime)
+            e.meta = PbBookMeta();
+        e.size = st.st_size;
+        e.mtime = st.st_mtime;
+        const size_t slash = path.rfind('/');
+        if (e.meta.kind.empty())
+            e.meta.kind = pbBookKindOfName(slash == std::string::npos ? path : path.substr(slash + 1));
+        e.meta.cover = false;
+        e.meta.read = true;
+        cacheDirty = true;
+        CRLog::error("file manager: it is not read again until its file changes");
+        // kept before the mark goes: another book may end the program in this run
+        pbBookMetaSave();
+    }
+    unlink(PB_META_MARK_FILE);
+}
+
+void loadCache()
+{
+    if (cacheLoaded)
+        return;
+    cacheLoaded = true;
+    readCacheFile();
+    takeReadingMark();
 }
 
 /// a text of a book with its spaces made single and its ends trimmed (the authors of FB2 are put
@@ -432,6 +493,23 @@ std::string pbBookKindOfName(const std::string & name)
     return std::string();
 }
 
+// The book being read is named in a file until it is read. A book that ends the program (a damaged
+// one) is found there at the next start (takeReadingMark): the file manager, opened where it was
+// left, would end the program at every start.
+class ReadingMark
+{
+public:
+    ReadingMark(const char * stage, const std::string & path)
+    {
+        FILE * f = fopen(PB_META_MARK_FILE, "wb");
+        if (f != NULL) {
+            fprintf(f, "%s %d\n%s", stage, markPath == path && markStage == stage ? markTimes + 1 : 1, path.c_str());
+            fclose(f);
+        }
+    }
+    ~ReadingMark() { unlink(PB_META_MARK_FILE); }
+};
+
 bool pbBookMeta(const std::string & path, long long size, long long mtime, PbBookMeta & meta, bool fromFile)
 {
     loadCache();
@@ -446,6 +524,7 @@ bool pbBookMeta(const std::string & path, long long size, long long mtime, PbBoo
     if (!fromFile)
         return false;
     if (size <= PB_META_MAX_FILE && (meta.kind == "FB2" || meta.kind == "EPUB" || meta.kind == "ZIP")) {
+        ReadingMark mark("meta", path);
         LVStreamRef stream = LVOpenFileStream(path.c_str(), LVOM_READ);
         if (!stream.isNull()) {
             std::string kind = meta.kind;
@@ -484,6 +563,7 @@ LVColorDrawBuf * pbBookThumb(const std::string & path, long long size, long long
     LVColorDrawBuf * buf = readThumb(file, width, height, gray);
     if (buf != NULL)
         return buf;
+    ReadingMark mark("cover", path);
     LVStreamRef stream = coverStream(path, meta.kind);
     LVImageSourceRef img;
     if (!stream.isNull()) {
@@ -566,8 +646,7 @@ void pbBookMetaSave()
                      it->second.mtime, m.kind.c_str(), field(m.title).c_str(), field(m.authors).c_str(),
                      field(m.series).c_str(), m.seriesNumber, m.cover ? 1 : 0) > 0 && ok;
     }
-    if (fclose(f) != 0 || !ok || rename(temp.c_str(), PB_META_CACHE_FILE) != 0) {
-        unlink(temp.c_str());
+    if (!pbCommitFile(f, ok, temp, PB_META_CACHE_FILE, false)) {
         CRLog::error("file manager: the cache of the titles is not written");
         return;
     }

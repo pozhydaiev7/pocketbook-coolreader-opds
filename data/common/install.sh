@@ -90,43 +90,62 @@ carry_user_files() {
 fail() {
 	echo "Update failed: $1"
 	echo "$VERSION" > "$FAILED_MARKER"
+	rm -f "$UPDATE_MARKER"
 	rm -rf "$TEMP_DIR"
 	rm -f "$UPDATE_PACKAGE"
 	sh "$LAUNCHER" "$BOOK" &
 	exit 1
 }
 
-# the package is whole
-[ -f "$NEW_LAUNCHER" ] || fail "no launcher in the package"
-[ -f "$NEW_DIR/bin/cr3-pb.app" ] || fail "no program in the package"
-[ -f "$NEW_DIR/package.files" ] || fail "no list of files in the package"
-while IFS= read -r f; do
-	[ -z "$f" ] && continue
-	[ -f "$NEW_DIR/$f" ] || fail "the package is not whole: $f"
-done < "$NEW_DIR/package.files"
+# Checks the package and puts the new version in the place of the installed one
+put_in_place() {
+	# the package is whole
+	[ -f "$NEW_LAUNCHER" ] || fail "no launcher in the package"
+	[ -f "$NEW_DIR/bin/cr3-pb.app" ] || fail "no program in the package"
+	[ -f "$NEW_DIR/package.files" ] || fail "no list of files in the package"
+	while IFS= read -r f; do
+		[ -z "$f" ] && continue
+		[ -f "$NEW_DIR/$f" ] || fail "the package is not whole: $f"
+	done < "$NEW_DIR/package.files"
 
-# the installed version moves aside, the new one takes its place
-rm -rf "$OLD_DIR"
-rm -f "$LAUNCHER.old"
-if [ -d "$CR3_DIR" ]; then
-	mv "$CR3_DIR" "$OLD_DIR" || fail "cannot move the installed version aside"
-fi
-if ! mv "$NEW_DIR" "$CR3_DIR"; then
-	[ -d "$OLD_DIR" ] && mv "$OLD_DIR" "$CR3_DIR"
-	fail "cannot put the new version in place"
-fi
+	# The files just unpacked reach the disk before they take the place of the installed ones.
+	sync
+
+	# the installed version moves aside, the new one takes its place
+	rm -rf "$OLD_DIR"
+	rm -f "$LAUNCHER.old"
+	# Mark update: CR3 removes the mark at its first screen and shows "Updated to ...". Made before the
+	# first move: when the power is lost from here on, the launcher sees by it that the update was
+	# broken off, and keeps or puts back the installed version.
+	echo "$VERSION" > "$UPDATE_MARKER"
+	sync
+	if [ -d "$CR3_DIR" ]; then
+		mv "$CR3_DIR" "$OLD_DIR" || fail "cannot move the installed version aside"
+	fi
+	if ! mv "$NEW_DIR" "$CR3_DIR"; then
+		[ -d "$OLD_DIR" ] && mv "$OLD_DIR" "$CR3_DIR"
+		fail "cannot put the new version in place"
+	fi
+	sync
+}
+
+# "finish": the launcher found the new version in its place and the rest not done (the power was
+# lost): only what is below. Nothing below minds being done twice.
+[ "$2" = "finish" ] || put_in_place
 
 # files of the user
 if [ -d "$OLD_DIR" ]; then
 	carry_user_files "$OLD_DIR" "$CR3_DIR"
 fi
 
-# launcher: the old one is kept for the way back
-if [ -f "$LAUNCHER" ]; then
-	mv "$LAUNCHER" "$LAUNCHER.old"
-fi
-if ! mv "$NEW_LAUNCHER" "$LAUNCHER"; then
-	[ -f "$LAUNCHER.old" ] && mv "$LAUNCHER.old" "$LAUNCHER"
+# launcher: the old one is kept for the way back. A copy of it: there is no moment without a
+# launcher, the new one is renamed over the old one.
+if [ -f "$NEW_LAUNCHER" ]; then
+	if [ -f "$LAUNCHER" ]; then
+		# (a copy cut short by a full memory is none)
+		cp -f "$LAUNCHER" "$LAUNCHER.old" || rm -f "$LAUNCHER.old"
+	fi
+	mv -f "$NEW_LAUNCHER" "$LAUNCHER"
 fi
 chmod 755 "$LAUNCHER" "$CR3_DIR/bin/cr3-pb.app" 2>/dev/null
 
@@ -145,12 +164,12 @@ if [ ! -f "$WORK_DIR/system/config/cr3/associations.set" ]; then
 	rm -f "$WORK_DIR/applications/Cool Reader Selector.app"
 fi
 
+# All of it is on the disk before the unpacked package goes: it is what the update is finished from.
+sync
+
 # remove temporary dir and update package
 rm -rf "$TEMP_DIR"
 rm -f "$UPDATE_PACKAGE"
-
-# Mark update: CR3 removes the mark at its first screen and shows "Updated to ..."
-echo "$VERSION" > "$UPDATE_MARKER"
 
 # relaunch coolreader
 sh "$LAUNCHER" "$BOOK" "updated" &

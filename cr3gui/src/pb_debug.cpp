@@ -19,6 +19,7 @@
 #include "cr3pocketbook.h"
 #include "mainwnd.h"
 #include "opdsmenu.h"
+#include "pb_uitext.h"
 
 extern V3DocViewWin * main_win;
 
@@ -63,11 +64,6 @@ void pbLogStep(const char * what)
 }
 
 namespace {
-
-lString32 tr(const char * s)
-{
-    return lString32(_(s));
-}
 
 // Settings of the log as crlog.ini has them: the level in upper case ("" when there is no file)
 // and the log file.

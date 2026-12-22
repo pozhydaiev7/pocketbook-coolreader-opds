@@ -239,6 +239,8 @@ private:
     void readRecent();
     void readFavorites();
     void sortEntries();
+    /// the rows put in this order (indexes of the rows as they are)
+    void takeOrder(const std::vector<int> & order);
     void openEntry(CRGUIWindowManager * wm, int index);
     void openBook(CRGUIWindowManager * wm, const std::string & path);
     void showContextMenu(int index);

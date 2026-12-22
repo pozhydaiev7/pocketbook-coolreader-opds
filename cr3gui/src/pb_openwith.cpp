@@ -5,6 +5,7 @@
  * -DPB_OPENWITH_PC_TEST and gives the two lists as files.
  */
 #include "pb_openwith.h"
+#include "pb_fileutil.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -287,9 +288,7 @@ bool writeList(const List & user, const char * userList)
         const bool last = i + 1 == user.lines.size();
         ok = fputs(user.lines[i].c_str(), f) >= 0 && ((last && user.read && !user.endsWithEol) || fputs(end, f) >= 0);
     }
-    ok = fclose(f) == 0 && ok;
-    if (!ok || rename(temp.c_str(), userList) != 0) {
-        unlink(temp.c_str());
+    if (!pbCommitFile(f, ok, temp, userList, true)) {
         OW_ERROR("open with: %s is left as it was", userList);
         return false;
     }

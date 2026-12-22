@@ -20,7 +20,6 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
-#include <sys/time.h>
 #include <sys/vfs.h>
 #include <unistd.h>
 #include <vector>
@@ -29,6 +28,8 @@
 #include "cr3pocketbook.h"
 #include "opdsmenu.h"
 #include "pb_debug.h"
+#include "pb_fileutil.h"
+#include "pb_uitext.h"
 
 extern "C" {
 #include "civetweb.h"
@@ -47,21 +48,10 @@ using namespace opdsui;
 
 namespace {
 
+// (a clock nobody sets: the time of the reader may jump when Wi-Fi comes)
 long long nowMs()
 {
-    struct timeval tv;
-    gettimeofday(&tv, NULL);
-    return (long long)tv.tv_sec * 1000 + tv.tv_usec / 1000;
-}
-
-lString32 tr(const char * s)
-{
-    return lString32(_(s));
-}
-
-lString32 u32(const std::string & s)
-{
-    return Utf8ToUnicode(lString8(s.c_str()));
+    return pbMonotonicMs();
 }
 
 // The words the threads of the server put in their answers. They are translated in the thread of
@@ -96,15 +86,18 @@ struct WtFile {
 struct WtShared {
     pthread_mutex_t lock;
     std::string folder;
-    long long reserved;         // the sizes of the files being written: their room is taken
+    long long reserved;         // what the files being written have still to write: their room is taken
     long long lastActivity;     // the last request, ms
     int transfers;              // files being written
     std::string current;        // the file being written last
     long long currentDone, currentTotal;
-    std::vector<WtFile> files;  // the files taken or refused, the newest last
+    std::vector<WtFile> files;  // the files taken or refused, the newest last; the last 200 are kept
+    size_t dropped;             // how many went from the head of that list
+    int taken;                  // the files taken since the start
     int version;                // goes up with every change the screen shows
     int parts;                  // the files begun: the number in the name of a file being written
-    WtShared() : reserved(0), lastActivity(0), transfers(0), currentDone(0), currentTotal(0), version(0), parts(0)
+    WtShared() : reserved(0), lastActivity(0), transfers(0), currentDone(0), currentTotal(0), dropped(0), taken(0),
+                 version(0), parts(0)
     {
         pthread_mutex_init(&lock, NULL);
     }
@@ -118,34 +111,6 @@ public:
     WtLock() { pthread_mutex_lock(&shared.lock); }
     ~WtLock() { pthread_mutex_unlock(&shared.lock); }
 };
-
-/// a name of a file that stays in the folder: no folders, no characters the FAT32 of the reader
-/// refuses, not empty, not a hidden one
-std::string safeName(const std::string & given)
-{
-    std::string name = given;
-    const size_t slash = name.find_last_of("/\\");
-    if (slash != std::string::npos)
-        name = name.substr(slash + 1);
-    std::string r;
-    for (size_t i = 0; i < name.size(); i++) {
-        const unsigned char c = (unsigned char)name[i];
-        if (c < 32 || strchr("<>:\"|?*", c) != NULL)
-            r += '_';
-        else
-            r += (char)c;
-    }
-    while (!r.empty() && (r[0] == '.' || r[0] == ' '))
-        r = r.substr(1);
-    while (!r.empty() && (r[r.size() - 1] == '.' || r[r.size() - 1] == ' '))
-        r.resize(r.size() - 1);
-    if (r.size() > 200) {
-        const size_t dot = r.rfind('.');
-        const std::string ext = dot != std::string::npos && r.size() - dot <= 10 ? r.substr(dot) : std::string();
-        r = r.substr(0, 200 - ext.size()) + ext;
-    }
-    return r.empty() ? std::string("file") : r;
-}
 
 /// a name not taken in the folder: "name (2).ext", "name (3).ext"...
 std::string freeName(const std::string & folder, const std::string & name)
@@ -334,13 +299,17 @@ void recordFile(const std::string & name, long long size, bool ok, const std::st
     f.error = error;
     f.ms = ms;
     shared.files.push_back(f);
-    if (shared.files.size() > 200)
+    if (ok)
+        shared.taken++;
+    if (shared.files.size() > 200) {
         shared.files.erase(shared.files.begin());
+        shared.dropped++;
+    }
     shared.version++;
 }
 
 /// Why a file of this size is not taken now; empty: it is. Under the lock: the files being
-/// written have their room counted.
+/// written have the room they have still to fill counted.
 std::string refusal(const std::string & folder, long long size)
 {
     if (size > PB_WT_FAT_LIMIT && onFat(folder))
@@ -385,7 +354,7 @@ int uploadHandler(struct mg_connection * conn, void * data)
     if (ri->query_string == NULL || mg_get_var(ri->query_string, strlen(ri->query_string), "name", given, sizeof(given)) <= 0)
         strcpy(given, "file");
     const std::string folder = pageFolder;
-    const std::string name = safeName(given);
+    const std::string name = pbSafeFileName(given);
     const long long size = ri->content_length;
     if (size < 0) {
         recordFile(name, 0, false, msgNoSize, 0);
@@ -397,22 +366,24 @@ int uploadHandler(struct mg_connection * conn, void * data)
     {
         std::string why;
         {
+            // looked at and taken under one lock: two files sent at once do not take the same room
             WtLock lock;
             why = refusal(folder, size);
+            if (why.empty()) {
+                number = ++shared.parts;
+                shared.reserved += size;
+                shared.transfers++;
+                shared.current = name;
+                shared.currentDone = 0;
+                shared.currentTotal = size;
+                shared.version++;
+            }
         }
         if (!why.empty()) {
             recordFile(name, size, false, why, 0);
             sendJson(conn, 507, "Insufficient Storage", false, why);
             return 507;
         }
-        WtLock lock;
-        number = ++shared.parts;
-        shared.reserved += size;
-        shared.transfers++;
-        shared.current = name;
-        shared.currentDone = 0;
-        shared.currentTotal = size;
-        shared.version++;
     }
     // two files of one name sent at once (two browsers) do not write into one file
     char partEnd[32];
@@ -420,6 +391,7 @@ int uploadHandler(struct mg_connection * conn, void * data)
     const std::string part = folder + "/" + name + partEnd;
     FILE * out = fopen(part.c_str(), "wb");
     long long done = 0;
+    long long counted = 0;      // written and taken off the reserved room: the free space has less by it
     std::string error;
     if (out == NULL)
         error = msgWriteError;
@@ -442,11 +414,16 @@ int uploadHandler(struct mg_connection * conn, void * data)
             WtLock lock;
             shared.currentDone = done;
             shared.lastActivity = nowMs();
+            shared.reserved -= done - counted;
+            counted = done;
             const long long free = freeSpace(folder);
             if (free >= 0 && free < PB_WT_RESERVE / 2)
                 error = msgNoRoom;
         }
     }
+    // on the disk before the sender is told that the file is taken
+    if (out != NULL && error.empty() && (fflush(out) != 0 || fsync(fileno(out)) != 0))
+        error = msgWriteError;
     if (out != NULL && fclose(out) != 0 && error.empty())
         error = msgWriteError;
     std::string finalName = name;
@@ -460,7 +437,7 @@ int uploadHandler(struct mg_connection * conn, void * data)
         unlink(part.c_str());
     {
         WtLock lock;
-        shared.reserved -= size;
+        shared.reserved -= size - counted;
         shared.transfers--;
         shared.lastActivity = nowMs();
         shared.version++;
@@ -573,11 +550,12 @@ struct WtView {
     std::string address;    // "http://192.168.1.20:8080"; empty: no network
     std::string folder;
     std::vector<WtFile> files;
+    int taken;
     std::string current;
     long long currentDone, currentTotal;
     int transfers;
     int idleMinutes;
-    WtView() : currentDone(0), currentTotal(0), transfers(0), idleMinutes(10) {}
+    WtView() : taken(0), currentDone(0), currentTotal(0), transfers(0), idleMinutes(10) {}
 };
 
 WtView view;
@@ -623,13 +601,9 @@ public:
             snprintf(p, sizeof(p), "%d", (int)(view.currentDone * 100 / view.currentTotal));
             state.replaceParam(2, lString32(p));
         } else {
-            int ok = 0;
-            for (size_t i = 0; i < view.files.size(); i++)
-                if (view.files[i].ok)
-                    ok++;
             state = tr("Files taken: $1");
             char n[16];
-            snprintf(n, sizeof(n), "%d", ok);
+            snprintf(n, sizeof(n), "%d", view.taken);
             state.replaceParam(1, lString32(n));
         }
         y = drawLines(buf, r, y + pad / 2, tf, state, textColor, true);
@@ -703,7 +677,7 @@ int viewVersion = -1;
 long long startedAt = 0;
 long long lastAwake = 0;
 int lastPercent = -1;
-size_t filesLogged = 0;
+size_t filesLogged = 0;     // counted from the start, the files dropped from the list too
 bool fromSettings = false;
 
 std::string folderSetting()
@@ -773,6 +747,7 @@ bool takeView()
     view.address = address;
     view.folder = shared.folder;
     view.files = shared.files;
+    view.taken = shared.taken;
     view.current = shared.current;
     view.currentDone = shared.currentDone;
     view.currentTotal = shared.currentTotal;
@@ -813,9 +788,7 @@ void PbWifiTransfer::stopNow(const char * why)
     int ok = 0;
     {
         WtLock lock;
-        for (size_t i = 0; i < shared.files.size(); i++)
-            if (shared.files[i].ok)
-                ok++;
+        ok = shared.taken;
     }
     CRLog::info("transfer: stopped (%s) after %lld s, %d files taken; the server ended in %lld ms", why,
                 (nowMs() - startedAt) / 1000, ok, nowMs() - t);
@@ -835,8 +808,10 @@ void PbWifiTransfer::tick()
     // the files taken since the last tick to the log, from the thread of the screen
     {
         WtLock lock;
-        for (; filesLogged < shared.files.size(); filesLogged++) {
-            const WtFile & f = shared.files[filesLogged];
+        if (filesLogged < shared.dropped)
+            filesLogged = shared.dropped;
+        for (; filesLogged < shared.dropped + shared.files.size(); filesLogged++) {
+            const WtFile & f = shared.files[filesLogged - shared.dropped];
             CRLog::info("transfer: %s %s, %lld bytes, %lld ms%s%s", f.ok ? "taken" : "refused", f.name.c_str(), f.size,
                         f.ms, f.ok ? "" : ": ", f.ok ? "" : f.error.c_str());
         }
@@ -893,13 +868,9 @@ bool PbWifiTransfer::onCommand(CRGUIWindowManager * wm, int command, int params)
             showScreen(wm);
             return true;
         }
-        if (!(QueryNetwork() & NET_CONNECTED)) {
-            const int rc = pbNetConnect();
-            CRLog::info("transfer: NetConnect(NULL) = %d, QueryNetwork() = 0x%x", rc, QueryNetwork());
-            if (rc != NET_OK) {
-                pbMessageLater(ICON_WARNING, "CoolReader", _("No network connection. Turn on Wi-Fi and try again."), 4000);
-                return true;
-            }
+        if (!pbEnsureNetwork("transfer")) {
+            pbMessageLater(ICON_WARNING, "CoolReader", _("No network connection. Turn on Wi-Fi and try again."), 4000);
+            return true;
         }
         const std::string folder = folderSetting();
         LVCreateDirectory(u32(folder));
@@ -929,6 +900,8 @@ bool PbWifiTransfer::onCommand(CRGUIWindowManager * wm, int command, int params)
             WtLock lock;
             shared.folder = folder;
             shared.files.clear();
+            shared.dropped = 0;
+            shared.taken = 0;
             shared.reserved = 0;
             shared.transfers = 0;
             shared.parts = 0;
@@ -981,8 +954,7 @@ bool PbWifiTransfer::onCommand(CRGUIWindowManager * wm, int command, int params)
         }
         return true;
     case PB_WT_CMD_RECONNECT: {
-        const int rc = pbNetConnect();
-        CRLog::info("transfer: Wi-Fi again: NetConnect(NULL) = %d, QueryNetwork() = 0x%x", rc, QueryNetwork());
+        pbEnsureNetwork("transfer: Wi-Fi again");
         takeView();
         showScreen(wm);
         return true;

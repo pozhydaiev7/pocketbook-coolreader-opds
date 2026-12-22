@@ -908,7 +908,9 @@ public:
             }
         }
         smb2_close(_smb, fh);
-        if (fclose(out) != 0 && ok) {
+        // on the disk before it gets its name
+        const bool kept = !ok || (fflush(out) == 0 && fsync(fileno(out)) == 0);
+        if ((fclose(out) != 0 || !kept) && ok) {
             error = tr("The file cannot be written on the reader.");
             ok = false;
         }
@@ -926,8 +928,16 @@ public:
             return false;
         }
         struct stat st;
-        fstat(fileno(in), &st);
-        struct smb2fh * fh = smb2_open(_smb, full(pbNetJoin(folder, name)).c_str(), O_WRONLY | O_CREAT | O_TRUNC);
+        if (fstat(fileno(in), &st) != 0) {
+            fclose(in);
+            error = tr("The file of the reader cannot be read.");
+            return false;
+        }
+        // sent under another name and renamed when it is whole: a transfer broken off leaves the
+        // book the server had under this name as it was
+        const std::string target = full(pbNetJoin(folder, name));
+        const std::string part = target + ".part";
+        struct smb2fh * fh = smb2_open(_smb, part.c_str(), O_WRONLY | O_CREAT | O_TRUNC);
         if (fh == NULL) {
             fclose(in);
             error = failed("create");
@@ -962,11 +972,31 @@ public:
                 break;
             }
         }
-        smb2_close(_smb, fh);
+        if (ok && (ferror(in) != 0 || done != (long long)st.st_size)) {
+            error = tr("The file of the reader cannot be read.");
+            ok = false;
+        }
         fclose(in);
-        if (!ok)
-            smb2_unlink(_smb, full(pbNetJoin(folder, name)).c_str());
-        return ok;
+        if (smb2_close(_smb, fh) < 0 && ok) {
+            error = failed("close");
+            ok = false;
+        }
+        if (!ok) {
+            smb2_unlink(_smb, part.c_str());
+            return false;
+        }
+        // (SMB renames onto no file that is there: the old one goes first)
+        struct smb2_stat_64 old;
+        if (smb2_stat(_smb, target.c_str(), &old) == 0 && smb2_unlink(_smb, target.c_str()) < 0) {
+            error = failed("unlink");
+            smb2_unlink(_smb, part.c_str());
+            return false;
+        }
+        if (smb2_rename(_smb, part.c_str(), target.c_str()) < 0) {
+            error = failed("rename");
+            return false;
+        }
+        return true;
     }
 
     virtual bool remove(const std::string & path, bool dir)

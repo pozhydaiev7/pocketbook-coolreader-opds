@@ -9,13 +9,19 @@
 #include <inkplatform.h>
 #include <crengine.h>
 #include <cri18n.h>
+#include <pthread.h>
+#include <signal.h>
 #include <sys/statvfs.h>
 #include <time.h>
 #include <unistd.h>
 
 #include "mainwnd.h"
 #include "opdsmenu.h"
+#include "pb_uitext.h"
 #include "web.h"
+#ifdef CR3_PAGEDOC
+#include "pb_pageview.h"
+#endif
 
 extern V3DocViewWin * main_win;
 // language of the interface, as the firmware names it ("ru", "uk", "en")
@@ -28,16 +34,10 @@ using namespace opdsui;
 
 namespace {
 
-// The certificate of the server is checked with the root certificates of the firmware
-// (web::caFile, or the default of libcurl); when that check is refused, the request is made again
-// without it, as the OPDS catalogs are read; the log says which way a request went.
+// The certificate of the server is checked when the firmware can do it (web::requestChecked); the
+// log says which way a request went.
 
 const char * const WINDOW_TITLE = "CoolReader";
-
-lString32 tr(const char * s)
-{
-    return lString32(_(s));
-}
 
 std::string utf8(const lString32 & s)
 {
@@ -235,13 +235,9 @@ bool downloadProgress(double now, double total, void * data)
 // the host), so every request the user asked for starts with this, not only the first one.
 bool networkUp(bool connect)
 {
-    if (QueryNetwork() & NET_CONNECTED)
-        return true;
     if (!connect)
-        return false;
-    int rc = pbNetConnect();
-    CRLog::info("OTA: NetConnect(NULL) = %d, QueryNetwork() = 0x%x", rc, QueryNetwork());
-    return rc == NET_OK;
+        return (QueryNetwork() & NET_CONNECTED) != 0;
+    return pbEnsureNetwork("OTA");
 }
 
 // The downloaded file is the package GitHub lists: the size, the SHA-256 and the contents.
@@ -303,7 +299,7 @@ bool packageIsGood(const char * path, const ota::Release & release, lString32 & 
 
 PbOta::PbOta()
     : _cardBack(PB_OTA_CMD_MENU), _cardScreen(0), _cardInfoOnly(false), _listScreen(0), _mode(MODE_MENU), _fromSettings(false),
-      _fetched(0), _verified(-1)
+      _fetched(0), _opened(false)
 {
 }
 
@@ -368,6 +364,67 @@ void PbOta::started()
         SetWeakTimer("OtaAutoCheck", autoCheckTimer, 5000);
 }
 
+/// The request of the list and what it brought.
+struct OtaListAnswer {
+    std::string url;
+    long connectTimeout, timeout;
+    volatile int stop;          // set by the program when it ends: the transfer is broken off
+    volatile int done;          // set by the thread when it has ended
+    bool ok;
+    long httpCode;
+    std::string error, body;
+    OtaListAnswer() : connectTimeout(15), timeout(40), stop(0), done(0), ok(false), httpCode(0) {}
+};
+
+static bool otaListProgress(double, double, void * data)
+{
+    return ((OtaListAnswer *)data)->stop == 0;
+}
+
+// Touches nothing of the program but the requests (web): called by the thread too.
+static void otaAskList(OtaListAnswer & a)
+{
+    WebRequest rq;
+    rq.connectTimeout = a.connectTimeout;
+    rq.timeout = a.timeout;
+    rq.userAgent = "CoolReader-PocketBook/" CR_PB_VERSION;
+    rq.accept = "application/vnd.github+json";
+    rq.progress = otaListProgress;
+    rq.progressData = &a;
+    a.ok = web::requestChecked(a.url, rq, &a.body, NULL);
+    a.httpCode = rq.httpCode;
+    a.error = rq.error;
+}
+
+static std::string otaListUrl()
+{
+    const std::string url = utf8(props()->getStringDef(PROP_POCKETBOOK_OTA_URL, ""));
+    return url.empty() ? std::string(OTA_RELEASES_URL) : url;
+}
+
+// The automatic check: made in the thread of the program, it held the pages for as long as GitHub
+// took to answer, up to half a minute on a bad network, at every start.
+static OtaListAnswer * otaJob = NULL;
+static pthread_t otaThread;
+
+static void * otaJobRun(void * arg)
+{
+    OtaListAnswer * job = (OtaListAnswer *)arg;
+    otaAskList(*job);
+    job->done = 1;
+    return NULL;
+}
+
+static void otaJobTimer()
+{
+    PbOta::instance().autoFinish();
+}
+
+static void otaOfferTimer()
+{
+    PbOta::instance().offer();
+}
+
 // Gets the list of the releases. connect: Wi-Fi is turned on when it is off (a check asked by
 // the user); otherwise a disconnected network ends the check without a message.
 bool PbOta::fetch(bool connect, lString32 & error)
@@ -376,52 +433,37 @@ bool PbOta::fetch(bool connect, lString32 & error)
 #if !PB_OTA_ENABLED
     return false;
 #endif
-    std::string url = utf8(props()->getStringDef(PROP_POCKETBOOK_OTA_URL, ""));
-    if (url.empty())
-        url = OTA_RELEASES_URL;
-    if (!startsWith(url, "file:") && !networkUp(connect)) {
+    OtaListAnswer answer;
+    answer.url = otaListUrl();
+    if (!startsWith(answer.url, "file:") && !networkUp(connect)) {
         if (connect)
             error = tr("No network connection. Turn on Wi-Fi and try again.");
         return false;
     }
 
-    WebRequest rq;
-    // the automatic check runs while the user reads: short limits
-    rq.connectTimeout = connect ? 15 : 5;
-    rq.timeout = connect ? 40 : 15;
-    rq.userAgent = "CoolReader-PocketBook/" CR_PB_VERSION;
-    rq.accept = "application/vnd.github+json";
-    rq.verifyPeer = true;
-    rq.caInfo = web::caFile();
-    std::string body;
-    bool ok = web::request(url, rq, &body, NULL);
-    _verified = ok ? 1 : _verified;
-    // an old OpenSSL of a firmware may report a refused certificate as a failed handshake
-    if (!ok && (web::isCertificateError(rq.curlCode) || rq.curlCode == CURLE_SSL_CONNECT_ERROR)) {
-        CRLog::warn("OTA: the certificate of the server was not accepted (%s), the request goes without the check",
-                    rq.error.c_str());
-        rq.verifyPeer = false;
-        ok = web::request(url, rq, &body, NULL);
-        if (ok)
-            _verified = 0;
-    }
-    if (!ok) {
+    otaAskList(answer);
+    return takeList(answer, error);
+}
+
+bool PbOta::takeList(const OtaListAnswer & answer, lString32 & error)
+{
+    if (!answer.ok) {
         error = tr("Cannot get the list of versions. Check Wi-Fi.");
-        error << "\n(" << lString32(rq.error.c_str()) << ")";
+        error << "\n(" << lString32(answer.error.c_str()) << ")";
         return false;
     }
     std::vector<ota::Release> list;
     std::string reason;
-    bool parsed = ota::parseReleases(body, CR_PB_SDK, list, reason);
-    CRLog::info("OTA: %s: HTTP %ld, %d bytes, %d releases with a %s package%s%s", url.c_str(), rq.httpCode,
-                (int)body.size(), (int)list.size(), CR_PB_SDK, parsed ? "" : ": ", reason.c_str());
-    if (rq.httpCode == 403 || rq.httpCode == 429) {
+    bool parsed = ota::parseReleases(answer.body, CR_PB_SDK, list, reason);
+    CRLog::info("OTA: %s: HTTP %ld, %d bytes, %d releases with a %s package%s%s", answer.url.c_str(), answer.httpCode,
+                (int)answer.body.size(), (int)list.size(), CR_PB_SDK, parsed ? "" : ": ", reason.c_str());
+    if (answer.httpCode == 403 || answer.httpCode == 429) {
         error = tr("GitHub limits the number of requests. Try again in an hour.");
         return false;
     }
-    if (!parsed || (rq.httpCode != 0 && rq.httpCode != 200)) {
+    if (!parsed || (answer.httpCode != 0 && answer.httpCode != 200)) {
         char code[32];
-        snprintf(code, sizeof(code), "HTTP %ld", rq.httpCode);
+        snprintf(code, sizeof(code), "HTTP %ld", answer.httpCode);
         error = fill("GitHub answered with an error: $1", lString32(parsed ? code : reason.c_str()));
         return false;
     }
@@ -440,6 +482,7 @@ void PbOta::open(CRGUIWindowManager * wm, bool fromSettings)
     if (!supported())
         return;
     _fromSettings = fromSettings;
+    _opened = true;
     _error.clear();
     showMenu(wm);
 }
@@ -729,17 +772,64 @@ void PbOta::check(CRGUIWindowManager * wm)
 
 void PbOta::autoCheck()
 {
-    if (!supported() || !main_win || !autoCheckOn())
+    if (!supported() || !main_win || !autoCheckOn() || otaJob != NULL)
         return;
-    lString32 error;
-    if (!fetch(false, error)) {
-        if (error.empty()) {
-            // Wi-Fi is off: the check waits for a start with the network
-            CRLog::info("OTA: automatic check: the network is not connected");
-            return;
-        }
-        CRLog::warn("OTA: automatic check failed: %s", UnicodeToUtf8(error).c_str());
+    OtaListAnswer * job = new OtaListAnswer();
+    job->url = otaListUrl();
+    if (!startsWith(job->url, "file:") && !networkUp(false)) {
+        // Wi-Fi is off: the check waits for a start with the network
+        CRLog::info("OTA: automatic check: the network is not connected");
+        delete job;
+        return;
     }
+    // the check runs while the user reads: short limits
+    job->connectTimeout = 5;
+    job->timeout = 15;
+    // the signals of the program stay with the thread of the program (as in pb_kosync.cpp)
+    sigset_t all, before;
+    sigfillset(&all);
+    pthread_sigmask(SIG_BLOCK, &all, &before);
+    const int rc = pthread_create(&otaThread, NULL, otaJobRun, job);
+    pthread_sigmask(SIG_SETMASK, &before, NULL);
+    if (rc != 0) {
+        CRLog::error("OTA: no thread for the automatic check");
+        delete job;
+        return;
+    }
+    otaJob = job;
+    SetHardTimer("OtaJob", otaJobTimer, 500);
+}
+
+void PbOta::shutdown()
+{
+    ClearTimer(autoCheckTimer);
+    ClearTimer(otaJobTimer);
+    ClearTimer(otaOfferTimer);
+    if (otaJob == NULL)
+        return;
+    // libcurl asks about once a second whether to go on (otaListProgress)
+    otaJob->stop = 1;
+    pthread_join(otaThread, NULL);
+    delete otaJob;
+    otaJob = NULL;
+}
+
+void PbOta::autoFinish()
+{
+    if (otaJob == NULL)
+        return;
+    if (!otaJob->done) {
+        SetHardTimer("OtaJob", otaJobTimer, 500);
+        return;
+    }
+    pthread_join(otaThread, NULL);
+    lString32 error;
+    if (!takeList(*otaJob, error))
+        CRLog::warn("OTA: automatic check failed: %s", UnicodeToUtf8(error).c_str());
+    delete otaJob;
+    otaJob = NULL;
+    if (!main_win)
+        return;
     // the time of the check is shown on the screen "Program update"
     props()->setInt(PROP_POCKETBOOK_OTA_LAST_CHECK, (int)time(NULL));
     saveProps();
@@ -756,6 +846,29 @@ void PbOta::autoCheck()
         CRLog::info("OTA: automatic check: version %s was declined before", list[0].version.c_str());
         return;
     }
+    offer();
+}
+
+void PbOta::offer()
+{
+    // the reader has come to the screens of the update meanwhile: they show the version, and the
+    // card that may be open there stays the one that is installed by its button
+    if (_opened || main_win == NULL)
+        return;
+    // The answer comes some seconds after the start: a menu may be open by then, or a question of
+    // the position sync, which this one would close unanswered.
+    CRGUIWindow * top = main_win->getWindowManager()->getTopVisibleWindow();
+    bool book = top == main_win;
+#ifdef CR3_PAGEDOC
+    book = book || (top != NULL && top == PbPageWindow::instance);
+#endif
+    if (!book || pbQuestionIsOpen()) {
+        SetWeakTimer("OtaOffer", otaOfferTimer, 3000);
+        return;
+    }
+    std::vector<ota::Release> list = offered();
+    if (list.empty())
+        return;
     _card = list[0];
     lString32 text = fill("Version $1 is available.", u16(_card.version));
     std::string notes = ota::shortNotes(ota::notesForLanguage(_card.notes, utf8(currentLang)), 5, 400);
@@ -854,12 +967,8 @@ void PbOta::download()
     rq.userAgent = "CoolReader-PocketBook/" CR_PB_VERSION;
     rq.progress = downloadProgress;
     rq.progressData = &progress;
-    // the same way the list was got
-    rq.verifyPeer = _verified == 1;
-    if (rq.verifyPeer)
-        rq.caInfo = web::caFile();
     CRLog::info("OTA: download %s", _card.url.c_str());
-    bool ok = web::request(_card.url, rq, NULL, OTA_PACKAGE_PART);
+    bool ok = web::requestChecked(_card.url, rq, NULL, OTA_PACKAGE_PART);
     if (!ok && (rq.curlCode == CURLE_COULDNT_RESOLVE_HOST || rq.curlCode == CURLE_COULDNT_CONNECT)) {
         // the firmware told of a connection that was gone: connected anew, the download is
         // tried once more
@@ -868,7 +977,7 @@ void PbOta::download()
                     rc, QueryNetwork());
         if (rc == NET_OK) {
             iv_unlink(OTA_PACKAGE_PART);
-            ok = web::request(_card.url, rq, NULL, OTA_PACKAGE_PART);
+            ok = web::requestChecked(_card.url, rq, NULL, OTA_PACKAGE_PART);
         }
     }
     CloseProgressbar();

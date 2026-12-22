@@ -3,6 +3,7 @@
  * pb_appitem.h.
  */
 #include "pb_appitem.h"
+#include "pb_fileutil.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -48,13 +49,8 @@ bool writeFile(const char * path, const char * text)
     if (f == NULL)
         return false;
     const size_t n = strlen(text);
-    bool ok = fwrite(text, 1, n, f) == n && fputs("\n", f) >= 0;
-    ok = fclose(f) == 0 && ok;
-    if (!ok || rename(temp.c_str(), path) != 0) {
-        unlink(temp.c_str());
-        return false;
-    }
-    return true;
+    const bool ok = fwrite(text, 1, n, f) == n && fputs("\n", f) >= 0;
+    return pbCommitFile(f, ok, temp, path, true);
 }
 
 /// The list "apps" of the first group of the Applications screen; NULL when the file has none.

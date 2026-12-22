@@ -576,7 +576,7 @@ class PbPdfDoc : public PbPageDoc {
         // copy that stays in colour is brought down after that (pbHalfRgb).
         int colourReduce = reduce;
         while (inColour && colourReduce < 3
-               && (long)(image->w >> colourReduce) * (image->h >> colourReduce) > PB_KEPT_RGB_PIXELS)
+               && (long long)(image->w >> colourReduce) * (image->h >> colourReduce) > PB_KEPT_RGB_PIXELS)
             colourReduce++;
         size_t at = slot.sources.size();
         bool hasColour = false;     // known from the copy kept so far
@@ -603,7 +603,7 @@ class PbPdfDoc : public PbPageDoc {
         fz_var(rgb);
         fz_var(tint);
         if (!image->imagemask && image->mask == NULL && image->colorspace != NULL
-                && (long)image->w * image->h >= PB_KEPT_MIN_PIXELS) {
+                && (long long)image->w * image->h >= PB_KEPT_MIN_PIXELS) {
             fz_try(_ctx) {
                 if (reduce > 0) {
                     // asked for at this size, the picture is reduced while it is decoded
@@ -628,7 +628,7 @@ class PbPdfDoc : public PbPageDoc {
                     tint = rgb != NULL ? 1 : 2;
                     // it stays in colour: with no more pixels than such a copy may have
                     while (rgb != NULL && fz_pixmap_width(_ctx, rgb) >= 2 && fz_pixmap_height(_ctx, rgb) >= 2
-                           && (long)fz_pixmap_width(_ctx, rgb) * fz_pixmap_height(_ctx, rgb) > PB_KEPT_RGB_PIXELS) {
+                           && (long long)fz_pixmap_width(_ctx, rgb) * fz_pixmap_height(_ctx, rgb) > PB_KEPT_RGB_PIXELS) {
                         fz_pixmap * half = pbHalfRgb(_ctx, rgb);
                         fz_drop_pixmap(_ctx, rgb);
                         rgb = half;
@@ -1140,7 +1140,7 @@ class PbDjvuDoc : public PbPageDoc {
             fw = (pw + red - 1) / red;
             fh = (ph + red - 1) / red;
             rx = 0; ry = 0; rw = fw; rh = fh;
-            if ((long)fw * fh <= maxPixels || red >= 12)
+            if ((long long)fw * fh <= maxPixels || red >= 12)
                 break;
             // too many pixels to keep the page whole: the part the frame needs ...
             int nx0 = (int)floorf(x0 / red) - 2, ny0 = (int)floorf(y0 / red) - 2;
@@ -1157,10 +1157,10 @@ class PbDjvuDoc : public PbPageDoc {
             ry = ny0 - my > 0 ? ny0 - my : 0;
             rw = (nx1 + mx < fw ? nx1 + mx : fw) - rx;
             rh = (ny1 + my < fh ? ny1 + my : fh) - ry;
-            if ((long)rw * rh <= maxPixels)
+            if ((long long)rw * rh <= maxPixels)
                 break;
             rx = nx0; ry = ny0; rw = nx1 - nx0; rh = ny1 - ny0;
-            if ((long)rw * rh <= maxPixels)
+            if ((long long)rw * rh <= maxPixels)
                 break;
             // a frame that large is far from the pixels of the page: a coarser picture does
         }

@@ -20,6 +20,7 @@
 #include "cr3pocketbook.h"
 #include "opds/opdsmenu.h"
 #include "web.h"
+#include "pb_uitext.h"
 #ifdef CR3_PAGEDOC
 #include "pb_pageview.h"
 #include "pb_pdfbook.h"
@@ -30,11 +31,6 @@ extern V3DocViewWin * main_win;
 using namespace opdsui;
 
 namespace {
-
-lString32 tr(const char * s)
-{
-    return Utf8ToUnicode(lString8(_(s)));
-}
 
 void serverKeyboardHandler(char * s)
 {
@@ -79,8 +75,10 @@ bool networkOn()
 
 bool autoConnecting();
 
+} // namespace
+
 // Wi-Fi through the firmware for an action asked by the reader (the last network or its dialog)
-bool ensureNetwork()
+bool pbEnsureNetwork(const char * who)
 {
     if (networkOn())
         return true;
@@ -96,8 +94,15 @@ bool ensureNetwork()
             return true;
     }
     const int rc = pbNetConnect();
-    CRLog::info("kosync: NetConnect(NULL) = %d, QueryNetwork() = 0x%x", rc, QueryNetwork());
-    return rc == NET_OK && networkOn();
+    CRLog::info("%s: NetConnect(NULL) = %d, QueryNetwork() = 0x%x", who, rc, QueryNetwork());
+    return rc == NET_OK;
+}
+
+namespace {
+
+bool ensureNetwork()
+{
+    return pbEnsureNetwork("kosync") && networkOn();
 }
 
 // Wi-Fi for the automatic sync: KOReader turns it on only where that asks nothing of the reader
@@ -432,7 +437,6 @@ kosync::Account PbKosync::accountFor(bool progress)
         a.connectTimeout = 2;
         a.timeout = 5;
     }
-    a.caInfo = web::caFile();
     if (!_lookupLogged) {
         _lookupLogged = true;
         CRLog::info("kosync: libcurl looks up names %s", kosync::asyncNameLookup()

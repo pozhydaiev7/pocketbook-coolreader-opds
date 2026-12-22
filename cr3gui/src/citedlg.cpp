@@ -709,7 +709,7 @@ public:
     virtual void covered() {
         if ( _noClose ) {
             CRGUIWindowManager * wm = 0;
-            if ( this && ( wm = mainwin_->getWindowManager() ) )
+            if ( ( wm = mainwin_->getWindowManager() ) != 0 )
                 wm->activateWindow( this );
             else
                 close();

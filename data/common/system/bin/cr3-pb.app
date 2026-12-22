@@ -56,6 +56,31 @@ carry_user_files() {
 # CD to working dir
 cd "$WORK_DIR"
 
+# An update broken off (the power was lost, the reader was restarted by hand)
+if [ ! -f "$CR3_BIN" ] && [ -f "$OLD_DIR/bin/cr3-pb.app" ]; then
+    # between the two moves of the installer: the previous version is put back
+    if [ -d "$CR3_DIR" ]; then
+        carry_user_files "$CR3_DIR" "$OLD_DIR"
+        rm -rf "$CR3_DIR"
+    fi
+    # (no mark of a failure: the version is not a bad one, it is offered again)
+    if mv "$OLD_DIR" "$CR3_DIR"; then
+        rm -f "$UPDATE_MARKER"
+    fi
+elif [ -d "$TEMP_DIR" ] && [ -f "$UPDATE_MARKER" ] && [ "$2" != "updated" ]; then
+    if [ ! -d "$OLD_DIR" ]; then
+        # the moves did not reach the disk: the installed version is the one before
+        rm -f "$UPDATE_MARKER"
+    elif [ ! -d "$TEMP_DIR/system/share/cr3" ] && grep -q '"finish"' "$INSTALLER" 2>/dev/null; then
+        # the new version is in its place, the rest may not be: its installer ends its work (the
+        # files of the user, the launcher, the item of the Applications screen) and starts it
+        sh "$INSTALLER" "$1" finish
+        exit
+    else
+        carry_user_files "$OLD_DIR" "$CR3_DIR"
+    fi
+fi
+
 # Remove temporary dir if present
 if [ -d "$TEMP_DIR" ]; then
     rm -rf "$TEMP_DIR"
@@ -69,12 +94,17 @@ if [ -f "$UPDATE_PACKAGE" ]; then
 
     # Unzip package
     unzip "$UPDATE_PACKAGE" -d "$TEMP_DIR"
+    unzipStatus=$?
+    # 1 is a warning of Info-ZIP, and any failure of busybox
+    if [ $unzipStatus -eq 1 ] && unzip 2>&1 | grep -qi busybox; then
+        unzipStatus=2
+    fi
 
     # Remove the update package
     rm -f "$UPDATE_PACKAGE"
 
-    # If the update package has been removed and there's an installer
-    if [ -f "$INSTALLER" -a ! -f "$UPDATE_PACKAGE" ]; then
+    # If the package was unpacked whole (1: a warning), has been removed and has an installer
+    if [ $unzipStatus -le 1 ] && [ -f "$INSTALLER" -a ! -f "$UPDATE_PACKAGE" ]; then
 
         # Launch installer: it keeps the installed version in $OLD_DIR
         sh "$INSTALLER" "$1"
@@ -95,6 +125,8 @@ if [ ! -f "$UPDATE_MARKER" ]; then
     fi
 fi
 if [ -d "$FAILED_DIR" ]; then
+    # the way back may have been broken off before the files of the user were moved
+    carry_user_files "$FAILED_DIR" "$CR3_DIR"
     rm -rf "$FAILED_DIR" &
 fi
 
@@ -160,8 +192,7 @@ if [ -f "$UPDATE_MARKER" -a -d "$OLD_DIR" ] && [ $runTime -lt 10 ] && [ $status 
             rm -f "$UPDATE_MARKER" "$RESTART_MARK"
             echo "$failedVersion" > "$FAILED_MARKER"
             if [ -f "$SELF.old" ]; then
-                rm -f "$SELF"
-                mv "$SELF.old" "$SELF"
+                mv -f "$SELF.old" "$SELF"
             fi
             sh "$SELF" "$1" &
             exit

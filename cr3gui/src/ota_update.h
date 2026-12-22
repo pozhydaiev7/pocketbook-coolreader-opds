@@ -97,8 +97,15 @@ public:
     bool onCommand(CRGUIWindowManager * wm, int command, int params);
 
     /// the automatic check: only when the network is connected already; asks nothing when there
-    /// is no newer version
+    /// is no newer version. The request is made by a thread: the pages are turned meanwhile.
     void autoCheck();
+    /// by its timer: takes the answer when the thread has it
+    void autoFinish();
+    /// asks about the version the check has found: when the book is on the screen, with no menu and
+    /// no other question over it; otherwise a little later
+    void offer();
+    /// the program ends: a check on its way is stopped and waited for
+    void shutdown();
     /// answer of the window "version ... is available" of the automatic check
     void offerAnswered(int button);
     /// answer of the window "download and install?"
@@ -125,12 +132,13 @@ private:
     Mode _mode;                      // the screen shown last
     bool _fromSettings;              // opened from the settings menu
     long long _fetched;              // time of the last answer of GitHub in this run
-    int _verified;                   // certificate of the server: -1 no request yet, 0 not checked, 1 checked
+    bool _opened;                    // the screens of the update were opened in this run
     lString32 _result;               // result of the last check of this run, for the screen
     lString32 _error;                // why the last request of the list failed, for the screen
     lString8 _question;              // text of the question window: kept while the window is shown
 
     bool fetch(bool connect, lString32 & error);
+    bool takeList(const struct OtaListAnswer & answer, lString32 & error);
     std::vector<ota::Release> offered();
     void check(CRGUIWindowManager * wm);
     void showMenu(CRGUIWindowManager * wm);

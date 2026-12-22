@@ -23,6 +23,7 @@ public:
     bool read(unsigned long long start, unsigned size, std::string & out);
 private:
     FILE * _file;
+    long long _fileSize;
     bool _compressed;
     unsigned _chunkLength;
     std::vector<unsigned> _chunkSizes;

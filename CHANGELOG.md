@@ -1,5 +1,137 @@
 # Changelog
 
+## 0.0.9.1-opds (test versions)
+
+Test builds: 0.0.9.1-opds-alpha1.
+
+### The Home key right after the reader is turned on (alpha1)
+
+The owner, InkPad 4 (firmware 6.11): the reader turned off in an FB2 book and turned on again starts
+with the book; the Home key pressed in the first seconds gives a pause, a blink, and the book again.
+
+- **In the logs of four such runs** (0.0.9.1 three times, the release 0.0.9.0-opds once): the firmware
+  starts the program with four tasks and no home screen among them (`openbook`,
+  `reader_controller.app`, `eink-cache-reader.app`); the home screen (`bookshelf.app`) and the scanner
+  are started after it. 9.4 to 10.0 s after the start of the program (14.3 to 14.8 s after the reader
+  was turned on, in the two runs that tell it) the firmware puts the program on the screen, the event
+  95 and `EVT_FOREGROUND`, whenever the Home key was pressed before. No other start of the program is
+  made for it: the launcher writes nothing to `cr3log.copies.txt` and leaves no book to open. So in
+  the release 0.0.9.0-opds; not a change of this version.
+- **What it is taken for**: the home screen opens the last book when it has started, as the reader is
+  set to do when it is turned on, and the book is open already. Not proven: the code of the firmware
+  is not read.
+- **Changed** (`cr3pocketbook.cpp`, `pbReturnOfPowerOn`, called at `EVT_FOREGROUND`): such a return is
+  given back, the program asks the firmware for the home screen again (`GoToBackground`) and draws
+  nothing; with no `EVT_BACKGROUND` in 1.5 s the book is shown after all (`pbPowerOnReturnFallback`).
+  Not on a reader with a colour screen, where `GoToBackground` is not called.
+- **A tap on the same book comes the same way**, with no start of the program (a tap on another book
+  goes through the launcher). The first version of the change gave back three such taps, 23 to 33 s
+  after the reader was turned on: the owner could not enter the book. What tells the two apart in the
+  logs: the first `EVT_FSCHANGED` of the run comes within 0.14 s of the return of the firmware (5 of
+  5) and is seconds old at a tap. The return is given back when the program was started in the first
+  10 s after the reader was turned on, the reader was turned on less than 25 s ago, the program had
+  been off the screen for 0.3 s or more, the first `EVT_FSCHANGED` is not older than a second and no
+  start has left a book; once in a run. The log tells the times and the tasks at every return in the
+  first 40 s.
+- **A second sign, tried and taken out**: the event 95 came 0.1 to 0.2 ms before `EVT_FOREGROUND` in
+  four returns of the firmware and 20.4 to 20.7 ms before it at five taps, and was asked for as well.
+  In the next run the firmware took 21 ms, and its return was left as it was: the owner was in the
+  book again.
+- **Tried and taken out**: the page of the book told to the firmware 90 s later (`bsLoad` of
+  libbookstate gives nothing in 5 to 6 s in those seconds). It is asked by a thread and holds nothing
+  up; the return to the book came with it and without it.
+- **Left as it is**: the pause itself. The home screen is not started yet when the key is pressed,
+  and comes when the firmware has started it.
+- The change was read by a second reviewer (the colour screen, the fallback, the clock that is not
+  set, the two signs are from that review). Not checked on a reader in this form.
+
+### What a review of the whole code found (alpha1)
+
+A review of the code of 0.0.9.0 (about two thirds of the code of the program and most of the changes
+of the engine, read by the classes of errors of the C/C++ checklist of Trail of Bits), then a run of
+cppcheck 2.23 and clang-tidy 23.1, then a second review of the fixes themselves. "Checked on the PC"
+is said where it was. Nothing of it is checked on a reader yet.
+
+**The program ended, or data was lost**
+
+- **A damaged StarDict dictionary ended the program** (`pb_stardict.cpp`): the size of an article (up
+  to 4 GB) and the numbers of words were taken from the files of the dictionary and asked of the
+  memory at once; `std::bad_alloc` is caught nowhere. The size is held against the size of the file,
+  the numbers against what the index has room for; so are the numbers of the kept index of an XDXF
+  dictionary (`pb_xdxf.cpp`). Checked on the PC: a plain and a compressed dictionary.
+- **A word longer than 255 bytes** given to the keyboard of the dictionary was copied over the end of
+  `key_buffer` (`CRPbDictionaryView::searchDictionary`; so in the program this fork started from).
+- **A page of a DjVu over 46340 x 46340 pixels** at its own size: the product did not fit in the 32
+  bits of a `long` (`pb_pagedoc.cpp`).
+- **The bookmarks of a PDF or a DjVu on a full memory** (`PbPageWindow::saveState`, `setMode`): the
+  result of the writing was not looked at, and the file cut short took the place of the good one.
+- **The lists of the firmware** (`extensions.cfg`, `desktop/view.json`) are on the disk (`fsync`)
+  before they get their names: on FAT a file renamed without it may be empty after a loss of power.
+- **An update broken off by a loss of power** (`install.sh`, `system/bin/cr3-pb.app`): between the
+  two moves of the installer the launcher removed the unpacked version and the previous one. The mark
+  of the update is made before the first move; the launcher puts the previous version back when there
+  is no program, and has the installer end its work (`install.sh ... finish`: the files of the user,
+  the launcher, the item of the Applications screen) when the new version is in its place. `sync`
+  between the steps: FAT writes them to the disk in any order. The launcher is replaced by a rename,
+  there is no moment without one; a package `unzip` could not unpack is not installed. The way back
+  from a version that does not start is held the same way. Checked on the PC: the installer killed at
+  65 places and the way back at 17, a program that runs, its launcher, the fonts and `crlog.ini` were
+  there after the next starts each time. (The launcher that installs this version is the one of the
+  version before: its part works from the next update on.)
+- **A book sent to an SMB server over one with its name**: the old one was emptied at the start and
+  deleted when the transfer broke off. The book is sent as `<name>.part` and renamed when it is whole;
+  the result of the closing and of the reading is looked at (`pb_netsrc.cpp`).
+- **A book that ends the program while its title or cover is read** would end it at every start that
+  opens the file manager where it was left. The book being read is named in
+  `system/state/cr3/books.reading`; found there after two runs in a row, it is not read again (once
+  may be a reader switched off), and its title is kept when only the cover was being read.
+- **The log turned on and its file not made** (no card, no room): the first bytes were written through
+  a NULL pointer (`CRFileLogger`, found by clang-tidy; so in the engine).
+- **The touch menu** did not set at its creation whether the finger drags the bar of the pages: a menu
+  opened under a finger that moved on could take it for a drag to another page (found by clang-tidy;
+  so in the program this fork started from).
+- **A book sent or downloaded** is on the disk (`fsync`) before it gets its name, and before the
+  sender over Wi-Fi is told that it is taken.
+
+**It did not work as it should**
+
+- **A book of a server with `: ? * " < > |` in its name** could not be downloaded: the FAT of the
+  reader takes no such name; a name with `../` left the folder. The name goes through
+  `pbSafeFileName`, which the transfer over Wi-Fi had for itself.
+- **The transfer over Wi-Fi** (`pb_wifitransfer.cpp`): a long Cyrillic name was cut in the middle of a
+  letter; what a file being written had written already was counted twice against the free room; two
+  files sent at once could take the same room; after 200 files the count and the log stopped; the
+  minutes without files were counted by the clock of the reader, which jumps when Wi-Fi sets it.
+- **The text of an HTTP error of a catalog** (404, 500) could be kept as a book (`OpdsBrowser::download`);
+  a file cut short by a full memory was taken as whole (`web::easycurlBinary`).
+- **Two connections at once**: only the position sync waited for its own thread turning Wi-Fi on; the
+  catalogs, the file manager, the transfer and the update asked the firmware for another one. One
+  function for all of them: `pbEnsureNetwork`.
+- **The rows of Webster's 1913**: the compiled expressions were not freed at each word.
+
+**Speed**
+
+- **The automatic check for an update is made by a thread** (`PbOta::autoCheck`, `autoFinish`): in the
+  thread of the program it held the pages until GitHub answered, at every start with Wi-Fi on. The
+  question about a new version waits for the book on the screen, with no menu and no other question
+  over it (`PbOta::offer`); after the screens of the update were opened it is not asked.
+- **A key of the keyboard, a mark of a list**: `PartialUpdate` of the firmware takes a width and a
+  height and was given the right and the bottom edge: everything below the area was updated too (so in
+  the program this fork started from). The rows drawn are updated now.
+- **One request in place of two** for the update and the position sync on a reader where no check of a
+  certificate works (InkPad 4): they go through `web::requestChecked`, which keeps the way that works.
+  A server with a certificate of its own no longer turns the check off for the others, also when it
+  is the first one asked.
+- **The file manager sorts a folder** by texts made once for each row, not in every comparison.
+- "Selected dictionaries" looks a word up in the first dictionary once.
+
+**The code**
+
+- `pb_fileutil.h`: the end of the writing of a file under a temporary name (`pbCommitFile`), a name
+  of a file, a clock nobody sets. `pb_uitext.h`: the texts of the screens (`tr`, `u32`), eight copies
+  before. The loop that closed the windows over a book given by another start is gone: they are closed
+  before it (`pbCloseMenusOverBook`), and it would have dropped changed settings.
+
 ## 0.0.9.0-opds — 2026-12-21
 
 The plan of the version: an item of its own on the Applications screen, file associations without

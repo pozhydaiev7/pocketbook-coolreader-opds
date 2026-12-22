@@ -12,17 +12,13 @@
 #include "mainwnd.h"
 #include "cr3pocketbook.h"
 #include "opdsmenu.h"
+#include "pb_uitext.h"
 
 extern V3DocViewWin * main_win;
 
 using namespace opdsui;
 
 namespace {
-
-lString32 tr(const char * s)
-{
-    return lString32(_(s));
-}
 
 lString32 num(long long n)
 {

@@ -3,6 +3,7 @@
 #include <string.h>
 #include <unistd.h>
 #include <sys/stat.h>
+#include <set>
 #include "web.h"
 
 // One request at a time, whichever thread makes it. The automatic position sync makes its
@@ -346,7 +347,11 @@ bool web::easycurlBinary(const string &url, bool post, const string &postparamst
 
       // Close file handle
       CRLog::trace("web::easycurlBinary(): Close file handle");
-      fclose(fp);
+      // the end of the file is written here: without room for it the file is cut short
+      if (result == CURLE_OK && (fflush(fp) != 0 || fsync(fileno(fp)) != 0))
+          result = CURLE_WRITE_ERROR;
+      if (fclose(fp) != 0 && result == CURLE_OK)
+          result = CURLE_WRITE_ERROR;
 
       // Did we succeed?
       if (result == CURLE_OK)
@@ -368,6 +373,12 @@ bool web::easycurlBinary(const string &url, bool post, const string &postparamst
 static size_t requestToString(char *data, size_t size, size_t nmemb, void *target)
 {
     ((string *)target)->append(data, size * nmemb);
+    return size * nmemb;
+}
+
+// the caller wants no answer (an upload to an FTP server, a command)
+static size_t requestToNowhere(char *, size_t size, size_t nmemb, void *)
+{
     return size * nmemb;
 }
 
@@ -462,7 +473,7 @@ bool web::request(const string &url, WebRequest &rq, string *body, const char *o
         curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, requestToFile);
         curl_easy_setopt(curl, CURLOPT_WRITEDATA, (void *)fp);
     } else {
-        curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, requestToString);
+        curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, body ? requestToString : requestToNowhere);
         curl_easy_setopt(curl, CURLOPT_WRITEDATA, (void *)body);
     }
     if (headers)
@@ -549,6 +560,9 @@ bool web::request(const string &url, WebRequest &rq, string *body, const char *o
         curl_slist_free_all(quote);
     if (in)
         fclose(in);
+    // on the disk before the caller gives the file its name
+    if (fp && result == CURLE_OK && (fflush(fp) != 0 || fsync(fileno(fp)) != 0))
+        result = CURLE_WRITE_ERROR;
     if (fp && fclose(fp) != 0 && result == CURLE_OK)
         result = CURLE_WRITE_ERROR;
 
@@ -603,6 +617,15 @@ string web::unescape(const string &text)
 // The way the certificates are checked: -1 not known yet; 0 the certificates libcurl has of its
 // own; 1 the folder of the certificates of the firmware; 2 their file; 3 no check (none works)
 static int checkedWay = -1;
+// the servers with a certificate of their own, refused by the way that works for others
+static set<string> uncheckedHosts;
+
+// the request ended before the server answered it, and the check of the certificate may be why (an
+// old OpenSSL of a firmware may report a refused certificate as a failed handshake)
+static bool certificateMayBeWhy(int curlCode)
+{
+    return web::isCertificateError(curlCode) || curlCode == CURLE_SSL_CONNECT_ERROR;
+}
 
 bool web::requestChecked(const string &url, WebRequest &rq, string *body, const char *outFile, bool *checked)
 {
@@ -614,21 +637,32 @@ bool web::requestChecked(const string &url, WebRequest &rq, string *body, const 
         return request(url, rq, body, outFile);
     }
     static const char * const certFolder = "/ebrmain/share/ssl/certs";
-    for (int way = checkedWay < 0 ? 0 : checkedWay; way <= 3; way++) {
+    // the thread of the position sync and the one of the update check come here too
+    WebLock lock;
+    const string host = hostOf(url);
+    const int first = uncheckedHosts.count(host) ? 3 : checkedWay < 0 ? 0 : checkedWay;
+    // the reader itself cannot check (it has no certificates libcurl can read), whatever the server
+    bool noCertificates = first == 0;
+    for (int way = first; way <= 3; way++) {
         rq.verifyPeer = way < 3;
         rq.caInfo = way == 2 ? caFile() : NULL;
         rq.caPath = way == 1 ? certFolder : NULL;
         if ((way == 1 && access(certFolder, R_OK) != 0) || (way == 2 && rq.caInfo == NULL))
             continue;
         const bool ok = request(url, rq, body, outFile);
-        if (way < 3 && !ok && isCertificateError(rq.curlCode)) {
+        if (way < 3 && !ok && certificateMayBeWhy(rq.curlCode)) {
             CRLog::info("web: the certificate of %s is not checked in the way %d (curl %d), the next way",
-                        hostOf(url).c_str(), way, rq.curlCode);
+                        host.c_str(), way, rq.curlCode);
+            if (rq.curlCode != CURLE_SSL_CACERT_BADFILE)
+                noCertificates = false;
             continue;
         }
-        if (checkedWay != way && (ok || !isCertificateError(rq.curlCode))) {
+        if (checkedWay != way && first != 3) {
             // the way is known when the server answered at all: a refused connection tells nothing
-            if (ok || rq.httpCode != 0) {
+            if (way == 3 && !noCertificates && (ok || rq.httpCode != 0)) {
+                uncheckedHosts.insert(host);
+                CRLog::info("web: the certificate of %s is not checked from now on", host.c_str());
+            } else if (ok || rq.httpCode != 0) {
                 checkedWay = way;
                 CRLog::info("web: certificates are checked in the way %d (%s)", way,
                             way == 0 ? "of libcurl" : way == 1 ? "the folder of the firmware"

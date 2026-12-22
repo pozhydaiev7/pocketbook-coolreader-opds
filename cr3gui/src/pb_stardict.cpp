@@ -6,6 +6,7 @@
 
 #include <string.h>
 #include <stdlib.h>
+#include <sys/stat.h>
 #include <zlib.h>
 
 // ---------------------------------------------------------------------------------------------
@@ -88,7 +89,7 @@ static void appendEscaped(std::string & out, const char * s, size_t len)
 // SdDictData: .dict or dictzip .dict.dz
 
 SdDictData::SdDictData()
-    : _file(NULL), _compressed(false), _chunkLength(0), _cachedChunk(-1)
+    : _file(NULL), _fileSize(0), _compressed(false), _chunkLength(0), _cachedChunk(-1)
 {
 }
 
@@ -102,6 +103,7 @@ void SdDictData::close()
     if (_file)
         fclose(_file);
     _file = NULL;
+    _fileSize = 0;
     _compressed = false;
     _chunkLength = 0;
     _chunkSizes.clear();
@@ -116,6 +118,8 @@ bool SdDictData::open(const char * path)
     _file = fopen(path, "rb");
     if (!_file)
         return false;
+    struct stat st;
+    _fileSize = fstat(fileno(_file), &st) == 0 ? (long long)st.st_size : 0;
     unsigned char h[10];
     if (fread(h, 1, 10, _file) != 10 || h[0] != 0x1f || h[1] != 0x8b) {
         // not gzip: plain .dict
@@ -227,7 +231,10 @@ bool SdDictData::read(unsigned long long start, unsigned size, std::string & out
 {
     out.clear();
     if (!_compressed) {
-        if (!_file || fseek(_file, (long)start, SEEK_SET) != 0)
+        // the place comes from the index: a damaged one names bytes the file does not have, and
+        // the memory for them (up to 4 GB) must not be asked for
+        if (!_file || start > (unsigned long long)_fileSize || size > (unsigned long long)_fileSize - start
+                || fseek(_file, (long)start, SEEK_SET) != 0)
             return false;
         out.resize(size);
         if (size && fread(&out[0], 1, size, _file) != size) {
@@ -238,11 +245,15 @@ bool SdDictData::read(unsigned long long start, unsigned size, std::string & out
     }
     if (_chunkLength == 0) {
         // unpacked whole
-        if (start + size > _cache.size())
+        if (start > _cache.size() || size > _cache.size() - start)
             return false;
         out.assign(_cache, (size_t)start, size);
         return true;
     }
+    // (the same for a compressed file: a damaged index is not to unpack all of it into the memory)
+    const unsigned long long unpacked = (unsigned long long)_chunkSizes.size() * _chunkLength;
+    if (start > unpacked || size > unpacked - start)
+        return false;
     while (size > 0) {
         unsigned n = (unsigned)(start / _chunkLength);
         if (!loadChunk(n))
@@ -334,7 +345,9 @@ bool StarDict::load()
     }
     unsigned tail = (_offsetBits == 64 ? 8 : 4) + 4;
     _entries.clear();
-    _entries.reserve(_wordCount ? _wordCount : _idx.size() / 16);
+    // the count of the .ifo is trusted up to the entries the index has room for
+    const size_t most = _idx.size() / (tail + 1);
+    _entries.reserve(_wordCount && _wordCount < most ? _wordCount : _idx.size() / 16);
     size_t pos = 0;
     while (pos < _idx.size()) {
         const char * nul = (const char *)memchr(_idx.data() + pos, 0, _idx.size() - pos);
@@ -380,7 +393,7 @@ bool StarDict::loadSyn()
         return false;
     if (!readWholeFile(synPath, _syn))
         return false;
-    _synEntries.reserve(_synWordCount ? _synWordCount : _syn.size() / 16);
+    _synEntries.reserve(_synWordCount && _synWordCount < _syn.size() / 5 ? _synWordCount : _syn.size() / 16);
     size_t pos = 0;
     while (pos < _syn.size()) {
         const char * nul = (const char *)memchr(_syn.data() + pos, 0, _syn.size() - pos);
