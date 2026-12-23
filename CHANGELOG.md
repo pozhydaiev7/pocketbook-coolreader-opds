@@ -2,7 +2,47 @@
 
 ## 0.0.9.1-opds (test versions)
 
-Test builds: 0.0.9.1-opds-alpha1.
+Test builds: 0.0.9.1-opds-alpha1, 0.0.9.1-opds-alpha2.
+
+### A book opened in the file manager was not the first on the home screen (alpha2)
+
+The owner, InkPad 4 (firmware 6.11): a book opened with the file manager of the program does not come
+to the top of the home screen as the last one read; it does after the library was visited and left. A
+book opened from the home screen is there at once.
+
+- **How the home screen works** (`bookshelf.app` of the reader read on the PC): it asks the library
+  (`explorer-3.db`, `books_settings.opentime`) for the last opened books when it comes to the screen
+  (`EVT_FOREGROUND`), at the end of a scan (`EVT_SCANSTOPPED`, 216) and at a few other events, and
+  draws itself anew when the books or their order have changed. It does not read `lastopen.txt`.
+- **The cause**: the opening time went to the library only with the page, half a second after the
+  program had left the screen: the home screen had asked by then. And it goes there through
+  `scanner.app`, which answers `libbookstate` (`REQ_BOOKSTATE`): while it scans the library (after the
+  reader is turned on, after the USB cable, after a scan of our own) it answers nothing in 5 s, and
+  the record is lost. In the database of the reader two books opened that way had no record at all.
+- **Changed**: a book opened inside the program (the file manager, a catalog, the recent books) is
+  told to the firmware at once, after its page is drawn (`pbTellBookOpened`). The opening time and the
+  page are written to the library directly (new `pb_fwlibrary.cpp`, `pbLibraryTell`): one row of
+  `books_settings`, by a thread, with the SQLite of the firmware looked up at run time, another
+  program that writes is waited for 2 s; no table, no book and no database is made. A book the library
+  does not have yet is told again when it is left. `libbookstate` is called as before, after it, with
+  the same time. When the record of the page is written after the Home key, the home screen gets
+  `EVT_SCANSTOPPED` and asks again (`pbRefreshHome`). Not on a reader with a colour screen, where the
+  library is not written; not on firmware without `explorer-3.db`.
+- The book left and the book opened are told one after the other and could get the same second; the
+  new one gets the later one. A book chosen again in the file manager while it was open, and a book of
+  the list of the recent ones, are told too.
+- **Checked on the PC** on a copy of the database of the reader: the two lost books are written and
+  are the first two in the query of the home screen, also with another writer in the database;
+  a book, a profile and a database that are not there; `integrity_check` ok. Checked by the owner on
+  the reader.
+- **Tried and taken out**: `REQ_BOOKOPENED` and `EVT_FSCHANGED` to the home screen.
+
+### The log is not taken for a book (alpha2)
+
+The files of the log were `cr3log.txt`, `cr3log.prev.txt` and `cr3log.copies.txt` in the root of the
+memory: the reader took them for books and put them on its home screen. They are `cr3log.log`,
+`cr3log.prev.log` and `cr3log.copies.log` now. A log turned on by an earlier version keeps its name
+until it is turned off and on.
 
 ### The Home key right after the reader is turned on (alpha1)
 

@@ -14,9 +14,9 @@
 /// settings of the log, read at the start of the program
 #define PB_LOG_CONFIG_FILE "/mnt/ext1/system/share/cr3/crlog.ini"
 /// the log file the screen turns on: the root of the device memory, seen from a computer
-#define PB_LOG_FILE "/mnt/ext1/cr3log.txt"
+#define PB_LOG_FILE "/mnt/ext1/cr3log.log"
 /// the log of the previous run of the program, kept by InitCREngineLog
-#define PB_LOG_FILE_PREV "/mnt/ext1/cr3log.prev.txt"
+#define PB_LOG_FILE_PREV "/mnt/ext1/cr3log.prev.log"
 /// level of the log the screen turns on: INFO (the work of the program and errors) or ERROR
 #define PROP_POCKETBOOK_LOG_LEVEL "cr3.pocketbook.log.level"
 

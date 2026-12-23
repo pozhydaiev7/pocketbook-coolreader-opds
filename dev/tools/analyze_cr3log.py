@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reads logs of CoolReader on PocketBook (cr3log.txt, cr3log.prev.txt) and shows what to look at.
+"""Reads logs of CoolReader on PocketBook (cr3log.log, cr3log.prev.log) and shows what to look at.
 
 The program writes a "step:" line at the key moments of its work when the log is on (pbLogStep,
 cr3gui/src/pb_debug.cpp): the memory in use (rss) and the most it has used (peak), its threads and
@@ -12,7 +12,7 @@ three times in a row) should hold about the same; this script shows:
   * slow places: "perf:" lines over a limit, and a close of a book that took long;
   * errors and warnings of the log.
 
-Usage: python -I analyze_cr3log.py cr3log.prev.txt cr3log.txt [--slow-ms 1500]
+Usage: python -I analyze_cr3log.py cr3log.prev.log cr3log.log [--slow-ms 1500]
 The files are read in the order given (the previous run first).
 """
 import re

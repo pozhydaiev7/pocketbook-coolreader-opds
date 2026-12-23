@@ -37,6 +37,7 @@
 #include "pb_openwith.h"
 #include "pb_filemgr.h"
 #include "pb_fileutil.h"
+#include "pb_fwlibrary.h"
 #include "pb_wifitransfer.h"
 #ifdef POCKETBOOK_PRO
 #include "pb_appitem.h"
@@ -606,6 +607,7 @@ public:
     struct Job {
         std::string file;
         int cpage, npages;
+        time_t openTime;
         bsLoadFuncPtr_t load;
         bsSetPageFuncPtr_t setCPage, setNPage;
         bsSetOpenTimeFuncPtr_t setOpenTime;
@@ -622,7 +624,7 @@ public:
         {
             job.setCPage(bs, job.cpage + 1);
             job.setNPage(bs, job.npages);
-            job.setOpenTime(bs, time(0));
+            job.setOpenTime(bs, job.openTime);
             long long tSet = pbPerfNow();
             bool saved = job.save(bs) != 0;
             long long tSave = pbPerfNow();
@@ -678,9 +680,10 @@ public:
     // seconds was opened only after them. The thread is given all it needs (Job) and is not waited
     // for; a page told while it is at work is told when it is done. Without a thread the call is
     // made here, as before.
-    bool saveState(char *fileName, int cpage, int npages)
+    bool saveState(char *fileName, int cpage, int npages, time_t openTime)
     {
         Job * job = new Job;
+        job->openTime = openTime;
         job->file = fileName;
         job->cpage = cpage;
         job->npages = npages;
@@ -725,6 +728,96 @@ public:
 };
 #endif
 
+#ifdef POCKETBOOK_PRO
+// The opening time and the page of a book written to the library of the firmware (pb_fwlibrary.h)
+// by a thread, one after the other, in the order they were given. libbookstate does it through the
+// scanner of the firmware, which gives no answer while it scans the library: the record was lost,
+// and the home screen did not show the book as the last one read.
+namespace {
+struct PbLibraryRecord {
+    std::string file, profile;
+    long long openTime;
+    int page, pages;
+};
+pthread_mutex_t pbLibraryLock = PTHREAD_MUTEX_INITIALIZER;
+std::vector<PbLibraryRecord> pbLibraryQueue;    // under the lock
+bool pbLibraryRunning = false;                  // under the lock
+// the library did not take the last record (a book it has not scanned yet): told again when the
+// book is left, whatever its page is
+bool pbLibraryAgain = false;                    // under the lock
+
+void * pbLibraryThread(void *)
+{
+    for (;;) {
+        pthread_mutex_lock(&pbLibraryLock);
+        if (pbLibraryQueue.empty()) {
+            pbLibraryRunning = false;
+            pthread_mutex_unlock(&pbLibraryLock);
+            return NULL;
+        }
+        const PbLibraryRecord r = pbLibraryQueue.front();
+        pbLibraryQueue.erase(pbLibraryQueue.begin());
+        pthread_mutex_unlock(&pbLibraryLock);
+        const long long t = pbPerfNow();
+        std::string what;
+        const PbFwLibraryResult res = pbFwLibraryBookOpened(PB_FWLIBRARY_DB, r.file, r.profile, r.openTime, r.page,
+                                                            r.pages, what);
+        pthread_mutex_lock(&pbLibraryLock);
+        pbLibraryAgain = res == PB_FWLIB_NO_BOOK || res == PB_FWLIB_ERROR;
+        pthread_mutex_unlock(&pbLibraryLock);
+        CRLog::info("library of the firmware: the book opened at %lld, page %d of %d, %s%s in %.1f ms", r.openTime,
+                    r.page, r.pages, res == PB_FWLIB_WRITTEN ? "written" : res == PB_FWLIB_NO_BOOK
+                    ? "not written: the library does not have it yet" : res == PB_FWLIB_NOT_THERE
+                    ? "not written: no such database here" : "NOT written: ", what.c_str(), PB_PERF_MS(pbPerfNow() - t));
+    }
+}
+
+void pbLibraryTell(const PbLibraryRecord & record)
+{
+    pthread_mutex_lock(&pbLibraryLock);
+    pbLibraryQueue.push_back(record);
+    const bool start = !pbLibraryRunning;
+    pbLibraryRunning = true;
+    pthread_mutex_unlock(&pbLibraryLock);
+    if (!start)
+        return;
+    // the signals of the program stay with the thread of the program
+    sigset_t all, before;
+    sigfillset(&all);
+    pthread_sigmask(SIG_BLOCK, &all, &before);
+    pthread_t thread;
+    pthread_attr_t attr;
+    pthread_attr_init(&attr);
+    pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+    const bool started = pthread_create(&thread, &attr, pbLibraryThread, NULL) == 0;
+    pthread_attr_destroy(&attr);
+    pthread_sigmask(SIG_SETMASK, &before, NULL);
+    if (!started)
+        pbLibraryThread(NULL);
+}
+
+bool pbLibraryBusy()
+{
+    pthread_mutex_lock(&pbLibraryLock);
+    const bool busy = pbLibraryRunning;
+    pthread_mutex_unlock(&pbLibraryLock);
+    return busy;
+}
+
+bool pbLibraryAsksAgain()
+{
+    pthread_mutex_lock(&pbLibraryLock);
+    const bool again = pbLibraryAgain;
+    pthread_mutex_unlock(&pbLibraryLock);
+    return again;
+}
+} // namespace
+#endif
+
+// The home screen has not been told of what was written to the library since it read its books
+// (pbRefreshHome).
+static bool pbHomeStale = false;
+
 class CRPocketBookGlobals
 {
 private :
@@ -748,6 +841,8 @@ public:
         _fileName = fn;
         pbRememberLastBook(fn);
     }
+    // the page is told the next time whatever it is: the time the book was opened goes with it
+    void forgetToldPage() { _saved_page = -1; }
     int getKeepOrientation() { return _keepOrientation; }
     const char *getLang() { return _lang.c_str(); }
     const char *getDictionary() { return _pbDictionary.c_str(); }
@@ -825,7 +920,11 @@ bool CRPocketBookGlobals::createFile(char *fName)
 
 void CRPocketBookGlobals::saveState(int cpage, int npages)
 {
-    if (cpage != _saved_page) {
+    bool again = false;
+#ifdef POCKETBOOK_PRO
+    again = pbLibraryAsksAgain();
+#endif
+    if (cpage != _saved_page || again) {
         _saved_page = cpage;
         lString8 cf = UnicodeToLocal(_fileName);
         long long perfAssoc = pbPerfNow();
@@ -855,13 +954,41 @@ void CRPocketBookGlobals::saveState(int cpage, int npages)
                 CRLog::info("book state of the firmware: not written on a reader with a colour screen, "
                             "libbookstate is not called");
             }
-        } else if (proStateSaver.isSaveStateSupported())
-            proStateSaver.saveState((char *)cf.c_str(), cpage, npages);
+        } else {
+            // Never the same second twice: when another book is opened, the one left is told first
+            // and the new one right after it, and the new one is the last opened.
+            static time_t lastOpenTime = 0;
+            const time_t clock = time(0);
+            lastOpenTime = clock == lastOpenTime ? clock + 1 : clock;
+        #ifdef POCKETBOOK_PRO
+            PbLibraryRecord record;
+            record.file = UnicodeToUtf8(_fileName).c_str();
+            const char * profile = GetCurrentProfile();
+            record.profile = profile != NULL ? profile : "";
+            record.openTime = (long long)lastOpenTime;
+            record.page = cpage + 1;
+            record.pages = npages;
+            pbLibraryTell(record);
+            pbHomeStale = true;
+        #endif
+            if (proStateSaver.isSaveStateSupported())
+                proStateSaver.saveState((char *)cf.c_str(), cpage, npages, lastOpenTime);
+        }
     #endif
     }
 }
 
 class CRPocketBookGlobals * pbGlobals = NULL;
+
+// A book was opened inside the program (the file manager, a catalog, the recent books): the
+// firmware is told at once, as it learns it by itself when it starts the program for a book. Its
+// list of the last opened books, and the time and the page in its library: the time went there
+// only with the page, half a second after the program had left the screen, when the home screen
+// had read its books already.
+static void pbTellBookOpened();
+#ifdef POCKETBOOK_PRO
+static void pbRefreshHomeLater();
+#endif
 
 static int keyPressed = -1;
 static bool exiting = false;
@@ -4462,13 +4589,16 @@ public:
         _docview->savePosition();
         saveHistory(lString32::empty_str);
         pbGlobals->setFileName(fn);
+        bool opened = false;
         if (!loadDocument(fn)) {
             Message(ICON_WARNING, const_cast<char*>("CoolReader"), const_cast<char*>("@Cant_open_file"), 2000);
         } else {
-            pbAddLastOpen(fn);
             pbTellTaskBook(fn, _docview->getTitle());
+            opened = true;
         }
         _wm->update(true);
+        if (opened)
+            pbTellBookOpened();
     }
 
     // The files the program keeps itself: the statistics, the position in the book, the settings,
@@ -4953,6 +5083,7 @@ public:
             bool handled = V3DocViewWin::onCommand( command, params );
             // the firmware learns which book the program shows now
             pbTellTaskBook(pbGlobals->getFileName(), _docview->getTitle());
+            pbTellBookOpened();
             return handled;
         }
         case PB_CMD_PAGEUP_REPEAT:
@@ -8806,6 +8937,7 @@ void SetSaveStateTimer(){
         pbQuitStage = 2;
         long long t = pbPerfNow();
         CRPocketBookDocView::instance->quitTellFirmware();
+        pbRefreshHomeLater();
         CRLog::info("Close book: in the background %.1f ms after the command; the power-off cover and the page "
                     "for the firmware took %.1f ms", PB_PERF_MS(t - pbQuitAt), PB_PERF_MS(pbPerfNow() - t));
         pbQuitStage = 3;
@@ -8817,6 +8949,7 @@ void SetSaveStateTimer(){
     exiting = true;
     CRPocketBookDocView::instance->closing();
     exiting = false;
+    pbRefreshHomeLater();
 }
 
 bool pbQuitViaBackground()
@@ -9421,7 +9554,7 @@ static pthread_t pbMainThread;
 // took the new copy off the screen. That way is not taken.
 #define PB_INSTANCE_FILE "/tmp/cr3-pb.instance"
 #define PB_OPEN_FILE "/tmp/cr3-pb.open"
-#define PB_COPIES_LOG "/mnt/ext1/cr3log.copies.txt"
+#define PB_COPIES_LOG "/mnt/ext1/cr3log.copies.log"
 
 // A small file as a string; empty when it is not there
 static std::string pbSmallFile(const char * path)
@@ -10444,6 +10577,59 @@ bool isTouchFw5Skin() {
         pbSkinFileName == lString32("pb618fw5.cr3skin");
 }
 
+#ifdef POCKETBOOK_PRO
+// The home screen reads the last opened books from the library of the firmware when it comes to the
+// screen, and the page of the book left is written after that. When it is written, the home screen
+// gets the event it gets at the end of a scan of the library (EVT_SCANSTOPPED): it asks the library
+// again, and draws itself anew only when the books have changed (read in bookshelf.app of 6.11).
+#define PB_HOME_REFRESH_MS 300
+#define PB_HOME_REFRESH_TRIES 10
+static int pbHomeRefreshTries = 0;
+
+static void pbRefreshHome()
+{
+    // back on the screen meanwhile: told the next time
+    if (!pbHomeStale || pbBackgroundMs == 0 || !MultitaskingSupported())
+        return;
+    if (pbLibraryBusy() && ++pbHomeRefreshTries < PB_HOME_REFRESH_TRIES) {
+        SetHardTimer("RefreshHome", pbRefreshHome, PB_HOME_REFRESH_MS);
+        return;
+    }
+    pbHomeStale = false;
+    const std::vector<PbTaskRow> rows = pbTaskRows(false, GetCurrentTask());
+    for (size_t i = 0; i < rows.size(); i++) {
+        if (rows[i].app.find("bookshelf.app") == std::string::npos)
+            continue;
+        const int rc = SendEventTo(rows[i].task, EVT_SCANSTOPPED, 0, 0);
+        CRLog::info("home screen: told to read its books anew (task %d, SendEventTo = %d)", rows[i].task, rc);
+        return;
+    }
+    CRLog::info("home screen: not told of the change in the library, no task bookshelf.app");
+}
+
+static void pbRefreshHomeLater()
+{
+    if (!pbHomeStale)
+        return;
+    pbHomeRefreshTries = 0;
+    SetHardTimer("RefreshHome", pbRefreshHome, PB_HOME_REFRESH_MS);
+}
+#endif
+
+static void pbTellBookOpened()
+{
+    if (pbGlobals == NULL || main_win == NULL || pbGlobals->getFileName().empty())
+        return;
+    pbAddLastOpen(pbGlobals->getFileName());
+    pbGlobals->forgetToldPage();
+#ifdef CR3_PAGEDOC
+    if (PbPageWindow::instance != NULL)
+        pbGlobals->saveState(PbPageWindow::instance->page(), PbPageWindow::instance->pageCount());
+    else
+#endif
+        pbGlobals->saveState(main_win->getDocView()->getCurPage(), main_win->getDocView()->getPageCount());
+}
+
 // A book chosen in the file manager (pb_filemgr.h): the page of the book read is kept and told to
 // the firmware, the book is opened as one given by another start (the PDF and DjVu files in the
 // picture mode too), or the one that was open stays.
@@ -10454,6 +10640,7 @@ bool pbOpenBookOfManager(const lString32 & path)
         return false;
     if (path == pbGlobals->getFileName()) {
         wm->update(true);
+        pbTellBookOpened();
         return true;
     }
 #ifdef CR3_PAGEDOC
@@ -10465,9 +10652,9 @@ bool pbOpenBookOfManager(const lString32 & path)
     const long long t = pbPerfNow();
     const char * why = "";
     const bool opened = pbOpenHandedBook(path, why);
-    if (opened)
-        pbAddLastOpen(path);
     wm->update(true);
+    if (opened)
+        pbTellBookOpened();
     // after the screen is drawn: a message shown before it was drawn over at once (the owner saw
     // nothing when a book downloaded from FTP did not open)
     if (!opened)

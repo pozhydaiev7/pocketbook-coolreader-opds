@@ -152,7 +152,7 @@ if [ -z "$CR3_WORK_DIR" ] && [ -f "$INSTANCE_FILE" ]; then
             if [ -f "$CR3_DIR/crlog.ini" ]; then
                 echo "`date '+%Y/%m/%d %H:%M:%S'`.0000 INFO one copy: the launcher $$, started without a book, gives" \
                     "the screen to the running copy (task $INSTANCE_TASK, process $INSTANCE_PID) with $IV2SH and ends" \
-                    >> "$WORK_DIR/cr3log.copies.txt"
+                    >> "$WORK_DIR/cr3log.copies.log"
             fi
             exec "$IV2SH" SetActiveTask "$INSTANCE_TASK" 0
         fi
@@ -160,7 +160,7 @@ if [ -z "$CR3_WORK_DIR" ] && [ -f "$INSTANCE_FILE" ]; then
             if [ -f "$CR3_DIR/crlog.ini" ]; then
                 echo "`date '+%Y/%m/%d %H:%M:%S'`.0000 INFO one copy: the launcher $$ gives the book $1 to" \
                     "the running copy (task $INSTANCE_TASK, process $INSTANCE_PID) with $IV2SH and ends" \
-                    >> "$WORK_DIR/cr3log.copies.txt"
+                    >> "$WORK_DIR/cr3log.copies.log"
             fi
             exec "$IV2SH" SetActiveTask "$INSTANCE_TASK" 0
         fi

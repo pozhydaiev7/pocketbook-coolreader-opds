@@ -216,7 +216,7 @@ That build was published as a binary only. Its changes are re-implemented here f
 
 ### Other changes
 
-- **Debugging.** Logging is off by default. *Settings → Debugging* turns the log on and off on the device, with the level *Info* or *Error*. The log is `/mnt/ext1/cr3log.txt`; the log of the previous run is kept as `cr3log.prev.txt`. Turning the debugging off deletes both.
+- **Debugging.** Logging is off by default. *Settings → Debugging* turns the log on and off on the device, with the level *Info* or *Error*. The log is `/mnt/ext1/cr3log.log`; the log of the previous run is kept as `cr3log.prev.log`. Turning the debugging off deletes both.
 - **Font chosen by a sample** (since 0.0.7.1): the lists of the font face, the font size and the font weight have a sample under them, a sentence with every letter of the alphabet drawn with the value tapped. The value chosen is set when the list is left.
 - **Text windows** (the manual, *Key functions*, *Book information*): pages are turned by the tap zones and swipes of the book.
 - ***Document embedded fonts*** turned off also drops the font family named by the styles of a book, so the text is drawn with the chosen font.
