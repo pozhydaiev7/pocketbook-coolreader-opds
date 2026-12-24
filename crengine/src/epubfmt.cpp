@@ -33,6 +33,7 @@
 #include "../include/lvxmlparser.h"
 #include "../include/lvhtmlparser.h"
 #include "../include/lvxmlutils.h"
+#include "../include/booknotes.h"
 
 
 class EpubItem {
@@ -1620,6 +1621,10 @@ bool ImportEpubDocument( LVStreamRef stream, ldomDocument * m_doc, LVDocViewCall
     writer.OnTagClose(U"", U"body");
     writer.OnStop();
     CRLog::debug("EPUB: %d documents merged", fragmentCount);
+
+    // The styles of the marked blocks are made anew with the mark (setNodeStyle)
+    if ( fragmentCount>0 && markNotesOfBook( m_doc )>0 )
+        m_doc->forceReinitStyles();
 
     if ( fontList.length() != fontList_nb_before_head_parsing ) {
         // New fonts met when parsing <head><style> of some DocFragments

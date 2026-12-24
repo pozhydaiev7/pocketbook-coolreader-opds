@@ -115,3 +115,9 @@ nobr { display: inline; hyphenate: none; white-space: nowrap; }
 dl { margin-left: 0em; } 
 dt { display: block; margin-left: 0em; margin-top:0.3em; font-weight: bold; } 
 dd { display: block; margin-left: 1.3em; } 
+
+/* The notes found by the links to them (crengine/src/booknotes.cpp) look as the notes of FB2 do,
+   by the same settings. The attribute is named twice for the weight of a rule of the book. */
+*[NotePart="note"][NotePart] { $footnote.all }
+*[NotePart="number"][NotePart] { $footnote-title.all }
+a[NotePart="call"][NotePart] { $footnote-link.all }

@@ -55,6 +55,7 @@
 #include "../include/crtxtenc.h"
 #include "../include/crtrace.h"
 #include "../include/epubfmt.h"
+#include "../include/booknotes.h"
 #include "../include/chmfmt.h"
 #include "../include/wordfmt.h"
 #include "../include/pdbfmt.h"
@@ -5582,6 +5583,10 @@ bool LVDocView::ParseDocument() {
         }
 	}
 	//m_doc->persist();
+
+	// The notes fb2.css does not know: the styles of their blocks are made anew with the mark
+	if (m_doc_format == doc_format_fb2 && markNotesOfBook(m_doc) > 0)
+		m_doc->forceReinitStyles();
 
 	m_showCover = !getCoverPageImage().isNull();
 

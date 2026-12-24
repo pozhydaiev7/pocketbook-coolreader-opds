@@ -2,7 +2,45 @@
 
 ## 0.0.9.1-opds (test versions)
 
-Test builds: 0.0.9.1-opds-alpha1, 0.0.9.1-opds-alpha2.
+Test builds: 0.0.9.1-opds-alpha1, 0.0.9.1-opds-alpha2, 0.0.9.1-opds-alpha3.
+
+### Notes of EPUB and FB2 not shown at the bottom of the page (alpha3)
+
+The notes of an EPUB were never shown at the bottom of the page their numbers are on, only as links to
+the end of the book. The same with an FB2 that keeps its notes not the usual way.
+
+- **The cause**: the engine puts a block to the bottom of the page when it is marked with
+  `-cr-hint: footnote-inpage`. Only `fb2.css` marked anything: the sections of `<body name="notes">` and
+  `<body name="comments">`. An EPUB had no mark at all; an FB2 had none when the body of its notes has
+  another name ("Notes", "footnotes", a Russian one) or no name, or when the notes are a chapter at the
+  end; when the ids stand on the paragraphs of one section, only the first note was shown.
+- **Changed** (`markNotesOfBook`, new `crengine/src/booknotes.cpp`): when the book is parsed, its links
+  are looked through once. A link is a call of a note when the book says so (`epub:type="noteref"`,
+  `role="doc-noteref"`, `type="note"` of FB2 within a text), or when its text is a number or an
+  asterisk, it stands within a text and leads forward; a number neither raised nor in brackets needs the
+  note to begin with the same number or to link back. The block of the note gets the attribute
+  `NoteBody` with the id of the link, and `setNodeStyle` gives it the hint. Links back, rows of links
+  (contents, an index), headings, tables, sections with sections in them and targets over 8000
+  characters are left alone, and so are the notes `fb2.css` marks.
+- **The same look and the same settings** as the notes of `<body name="notes">`: what belongs to a found
+  note gets the attribute `NotePart` (`note`, `number`, `call`), and `fb2.css` and `epub.css` give it
+  the styles of the settings *Footnote*, *Footnote title* and *Footnote link* by it. The number of the
+  note that is a heading or a paragraph of its own over the text is brought to the first line of the
+  text (`joinNoteNumber`), as `fb2.css` does with the titles; a link the book raises itself (`<sup>`)
+  is left as the book has it.
+- The switch of the notes at the bottom of the page is the same as before. The notes stay at the end of
+  the book too.
+- **The cache files** of the books are made anew (their version is 3.12.90): every book is parsed once at
+  its first opening after the update.
+- **Not possible**: an asterisk without a link, a link to an id the file does not have, several asterisks
+  with a link to one and the same note.
+- **Checked on the PC** (new `BENCH_NOTES` of the bench): two EPUB books of the owner with 37 and 215
+  notes, none shown before and all marked now; two books of Project Gutenberg with notes (1627 and 486);
+  samples of eleven kinds of mark-up in EPUB and of nine in FB2; address and undefined behaviour
+  sanitizers silent; no notes found in the Bible, Pride and Prejudice, Moby Dick, War and Peace, The
+  Origin of Species and The Divine Comedy; the pages of books without such notes and of an ordinary FB2
+  are the same as before, pixel by pixel; with the settings of footnotes of the reader a found note and a
+  note of `<body name="notes">` are drawn alike. Not checked on a reader.
 
 ### A book opened in the file manager was not the first on the home screen (alpha2)
 

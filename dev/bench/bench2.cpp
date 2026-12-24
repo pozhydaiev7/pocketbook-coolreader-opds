@@ -19,6 +19,7 @@
 //                   functions, the book information): the css file is the stylesheet of the window,
 //                   no page header, margins of 4 px, one page
 //   BENCH_DUMP      folder: every drawn page is written there as <book>-p<N>.pgm (8 bpp only)
+//   BENCH_NOTES     1: only the number of notes shown at the bottom of the pages, and the time of opening
 //   BENCH_FACE      font face of the text (Georgia by default; Arial is registered too)
 #include <crengine.h>
 #include <lvrend.h>
@@ -48,6 +49,23 @@ typedef lString16 benchString;
 #else
 typedef lString32 benchString;
 #define BENCH_SET_KERNING(on) fontMan->SetKerning(on)
+#endif
+
+#ifndef BENCH_ENGINE_OLD
+/// the notes found by booknotes.cpp (attribute NoteBody)
+static int benchCountNotes(ldomNode * node)
+{
+    benchString id = node->getAttributeValue("NoteBody");
+    int count = !id.empty() ? 1 : 0;
+    for (int i = 0; i < node->getChildCount(); i++) {
+        ldomNode * child = node->getChildNode(i);
+        if (child && child->isElement())
+            count += benchCountNotes(child);
+    }
+    return count;
+}
+#else
+static int benchCountNotes(ldomNode *) { return 0; }
 #endif
 
 static double nowMs()
@@ -1010,6 +1028,16 @@ int main(int argc, char ** argv)
         return (differ || wrongPage || repeated) ? 2 : 0;
     }
 #endif
+    if (getenv("BENCH_NOTES") != NULL) {
+        int notes = 0;
+        LVRendPageList * list = view.getPageList();
+        for (int i = 0; i < list->length(); i++)
+            notes += (*list)[i]->footnotes.length();
+        printf("%-28s blocks marked as notes: %d\n", name, benchCountNotes(view.getDocument()->getRootNode()));
+        printf("%-28s notes at the bottom of pages: %5d, pages %4d, parse %6.0f ms, layout %6.0f ms\n",
+               name, notes, pages, tParse, tLoad - tParse);
+        return 0;
+    }
     double tDraw = 0, tCopy = 0, tPoint = 0;
     for (int i = 0; i < count; i++) {
         int p = i * step;

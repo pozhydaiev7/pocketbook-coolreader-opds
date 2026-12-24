@@ -132,3 +132,9 @@ img {
    border-style: solid; 
    border-width: medium; 
 } 
+
+/* The notes found by the links to them (crengine/src/booknotes.cpp) look as the notes of FB2 do,
+   by the same settings. The attribute is named twice for the weight of a rule of the book. */
+*[NotePart="note"][NotePart] { $footnote.all }
+*[NotePart="number"][NotePart] { $footnote-title.all }
+a[NotePart="call"][NotePart] { $footnote-link.all }

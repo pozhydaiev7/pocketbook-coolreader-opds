@@ -4484,7 +4484,10 @@ int renderBlockElementLegacy( LVRendPageContext & context, ldomNode * enode, int
         // to it, when -cr-hint: footnote-inpage is set on the footnote block container.
         if ( STYLE_HAS_CR_HINT(style, FOOTNOTE_INPAGE) &&
                     enode->getDocument()->getDocFlag(DOC_FLAG_ENABLE_FOOTNOTES)) {
-            footnoteId = enode->getFirstInnerAttributeValue(attr_id);
+            // a note found by booknotes.cpp: the id its links lead to, which may be of an element inside
+            footnoteId = enode->getAttributeValue(attr_NoteBody);
+            if ( footnoteId.empty() )
+                footnoteId = enode->getFirstInnerAttributeValue(attr_id);
             if ( !footnoteId.empty() )
                 isFootNoteBody = true;
             // Notes:
@@ -6917,7 +6920,10 @@ void renderBlockElementEnhanced( FlowState * flow, ldomNode * enode, int x, int 
     // to it, when -cr-hint: footnote-inpage is set on the footnote block container.
     if ( STYLE_HAS_CR_HINT(style, FOOTNOTE_INPAGE) &&
                 enode->getDocument()->getDocFlag(DOC_FLAG_ENABLE_FOOTNOTES)) {
-        footnoteId = enode->getFirstInnerAttributeValue(attr_id);
+        // a note found by booknotes.cpp: the id its links lead to, which may be of an element inside
+        footnoteId = enode->getAttributeValue(attr_NoteBody);
+        if ( footnoteId.empty() )
+            footnoteId = enode->getFirstInnerAttributeValue(attr_id);
         if ( !footnoteId.empty() )
             isFootNoteBody = true;
         // Notes:
@@ -10369,6 +10375,36 @@ void setNodeStyle( ldomNode * enode, css_style_ref_t parent_style, LVFontRef par
         // quoting nested levels. setNodeStyle() is actually the good
         // place to do that, as we're visiting all the nodes recursively.
         update_style_content_property(pstyle, enode);
+    }
+
+    // The notes found by booknotes.cpp. What must hold whatever the styles of the book say is set here;
+    // the look (font size and the rest of the settings of footnotes) comes from fb2.css and epub.css.
+    if ( enode->hasAttribute( attr_NotePart ) ) {
+        const lString32 & part = enode->getAttributeValue( attr_NotePart );
+        if ( part == "group" ) {
+            // a section with several notes in it, each of them marked
+            pstyle->cr_hint.value &= ~CSS_CR_HINT_FOOTNOTE_INPAGE;
+        }
+        else if ( part == "number" || part == "part" ) {
+            // the number of the note, a block of its own in the book: in the line of the text
+            if ( pstyle->display != css_d_none )
+                pstyle->display = part == "number" ? css_d_run_in : css_d_inline;
+            if ( part == "part" )
+                pstyle->font_size = parent_style->font_size;
+            for ( int i=0; i<4; i++ ) {
+                pstyle->margin[i] = css_length_t(css_val_px, 0);
+                pstyle->padding[i] = css_length_t(css_val_px, 0);
+            }
+            pstyle->page_break_before = css_pb_auto;
+            pstyle->page_break_after = css_pb_auto;
+        }
+    }
+    if ( enode->hasAttribute( attr_NoteBody ) ) {
+        // the note goes to the bottom of the page, as the notes marked by fb2.css do
+        pstyle->cr_hint.value |= CSS_CR_HINT_FOOTNOTE_INPAGE;
+        pstyle->cr_hint.type = css_val_unspecified;
+        if ( pstyle->display == css_d_inline ) // <span id="n1"> with the whole note in it
+            pstyle->display = css_d_block;
     }
 
     pstyle->flags = 0; // cleanup, before setStyle() adds it to cache

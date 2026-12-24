@@ -109,7 +109,8 @@
 extern const int gDOMVersionCurrent = DOM_VERSION_CURRENT;
 
 /// change in case of incompatible changes in swap/cache file format to avoid using incompatible swap file
-#define CACHE_FILE_FORMAT_VERSION "3.12.80"
+// 3.12.90: the notes of a book are marked when it is parsed (booknotes.cpp)
+#define CACHE_FILE_FORMAT_VERSION "3.12.90"
 
 /// increment following value to force re-formatting of old book after load
 // 0x0028: a picture that is all its part of the book has fills the page (the cover of an EPUB)

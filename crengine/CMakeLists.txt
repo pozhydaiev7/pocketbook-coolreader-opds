@@ -62,6 +62,7 @@ if ( NOT ${GUI} STREQUAL FB2PROPS )
         src/wolutil.cpp
         src/hist.cpp      
         src/chmfmt.cpp     
+        src/booknotes.cpp
         src/epubfmt.cpp     
         src/pdbfmt.cpp     
         src/wordfmt.cpp

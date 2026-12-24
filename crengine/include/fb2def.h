@@ -528,6 +528,11 @@ XS_ATTR( rowalign )
 XS_ATTR( rowlines )
 #endif // MATHML_SUPPORT==1
 
+// The block is a note called from the text, the value is the id its links lead to (booknotes.cpp).
+// The last one: the numbers of the others are in the cache files of the books.
+XS_ATTR( NoteBody )
+// What the element is to a note found by booknotes.cpp: note, number, part, group, call
+XS_ATTR( NotePart )
 XS_END_ATTRS
 
 
