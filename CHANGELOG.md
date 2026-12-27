@@ -2,7 +2,57 @@
 
 ## 0.0.9.1-opds (test versions)
 
-Test builds: 0.0.9.1-opds-alpha1, 0.0.9.1-opds-alpha2, 0.0.9.1-opds-alpha3.
+Test builds: 0.0.9.1-opds-alpha1, 0.0.9.1-opds-alpha2, 0.0.9.1-opds-alpha3, 0.0.9.1-opds-alpha4.
+
+### Books written from right to left: Arabic, Hebrew, Persian (alpha4)
+
+Such books could not be read: the letters stood from left to right, the Arabic ones were not joined, the
+paragraphs were set from the left.
+
+- **The cause**: the engine has the code for right-to-left text, but it was built for PocketBook without
+  the two libraries the code needs, HarfBuzz (the shapes and places of the letters) and FriBidi (their
+  order), `USE_HARFBUZZ` and `USE_FRIBIDI` in `crengine/include/crsetup.h`.
+- **The libraries**: HarfBuzz 15.2.0 and FriBidi 1.0.18 in `thirdparty`, static. Three lines of HarfBuzz
+  are changed for gcc 4.8.1 (`thirdparty/versions.json`); it is built without threads (`HB_NO_MT`), as
+  KOReader builds it for PocketBook. The program is 0.5 MB larger.
+- **HarfBuzz takes the right-to-left letters only** (`HARFBUZZ_RTL_ONLY`; `LVFreeTypeFace::shapedByHB`):
+  all other text is measured and drawn by FreeType as before, so other books keep their pages. The
+  HarfBuzz font of a face is made at its first right-to-left letter (`prepareHBFont`). The setting
+  `font.shaping.mode` is held at FreeType: the settings files have 1 in it, which did nothing until now.
+- **Taken from KOReader** ([koreader/crengine](https://github.com/koreader/crengine), commits of poire-z
+  `1e825cf4`, `096bb42c`, `c3e5d43f`, `5532772a`, `ca4d165a`, `aad5b461`, `eb1b3c19`): the direction of
+  inline elements after a line break, spaces next to direction marks, preformatted text, the rectangles
+  of a selection in a line of two directions. The fork of
+  [dderugin](https://github.com/dderugin/pocketbook-coolreader) has the same fixes since its 1.0.13; it
+  showed the places to change.
+- **A selection** (the word of the dictionary, a found text, a citation, a bookmark) in such a line is
+  drawn by its parts (`rangeEndsInBidiLine`, `ldomXRangeList::getRanges`); in other lines as before.
+- **The page turns**: the next page of such a book is on the left. A swipe to the right turns forward,
+  over the dictionary window too, and a left and a right tap zone that both turn pages change places
+  (`pbTurnsRightToLeft`, `pbCommandForBookZone`). The keys are not changed. New setting *Control settings
+  → Right-to-left books*: *Next page on the left* (the default) or *on the right*. A book is taken for
+  such a one by the `page-progression-direction` of its EPUB, then by its language, then by the lines of
+  its pages (`LVDocView::isRightToLeftBook`).
+- **Titles and names** in the status line, the lists, the contents, the file manager and the dictionary
+  are in the right order: a text drawn without a known direction is split into runs by FriBidi
+  (`LVFreeTypeFace::drawMixedText`, `measureMixedText`).
+- **The fonts**: letters the chosen font does not have come from the fallback fonts; *Droid Sans*, *DejaVu
+  Sans* and *Liberation Sans* of the firmware are added to their list. *Liberation Sans* of the SDK draws
+  four Arabic letters wrong (their first and middle forms are lower than the line): such a font is found
+  out (`hasBrokenArabic`), and its Arabic letters come from the fallback font.
+- **Fixed in passing** (`LVFontCache::findFallback`): the first font registered was never found as a
+  fallback font.
+- **Every book is laid out once more** at its first opening after the update (`FORMATTING_VERSION_ID`).
+- **Not done**: the interface and the keyboard in these languages; the turn of the pages of a PDF or a
+  DjVu; a search that does not mind the vowel marks.
+- **Checked on the PC**: 22 other books in two settings, 1164 pages: the five pages that differ are those
+  with Arabic or Hebrew words. Sample books in Arabic, Hebrew and Persian looked through with Arial and
+  with four faces of the firmware; selections in lines of two directions; address and undefined
+  behaviour sanitizers silent. The parse and the drawing of other books take the same time, a layout
+  2-5 % more.
+- **The bench**: `BENCH_SELECT` (a selection by a found text), `BENCH_ALLFONTS`, `BENCH_FALLBACK`;
+  `make_rtl_books.py` makes the sample books.
+- **Not checked on a reader.**
 
 ### Notes of EPUB and FB2 not shown at the bottom of the page (alpha3)
 

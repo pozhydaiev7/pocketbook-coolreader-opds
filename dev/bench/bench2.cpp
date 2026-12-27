@@ -20,6 +20,9 @@
 //                   no page header, margins of 4 px, one page
 //   BENCH_DUMP      folder: every drawn page is written there as <book>-p<N>.pgm (8 bpp only)
 //   BENCH_NOTES     1: only the number of notes shown at the bottom of the pages, and the time of opening
+//   BENCH_SELECT    "text" or "from..to": the text is searched for in the book and selected (from the
+//                   first letter of "from" to the last one of "to"); the rectangles of the
+//                   selection are printed, the page is drawn (BENCH_DUMP: <book>-sel.pgm)
 //   BENCH_FACE      font face of the text (Georgia by default; Arial is registered too)
 #include <crengine.h>
 #include <lvrend.h>
@@ -394,10 +397,29 @@ int main(int argc, char ** argv)
             fonts++;
     }
 #endif
+    // BENCH_ALLFONTS=1: every font file of the folder (the fonts of a firmware), not the list above
+    if (getenv("BENCH_ALLFONTS") != NULL) {
+        DIR * d = opendir(fontDir);
+        struct dirent * e;
+        while (d != NULL && (e = readdir(d)) != NULL) {
+            const char * dot = strrchr(e->d_name, '.');
+            if (dot != NULL && (strcasecmp(dot, ".ttf") == 0 || strcasecmp(dot, ".otf") == 0)
+                    && fontMan->RegisterFont(lString8(fontDir) + "/" + e->d_name))
+                fonts++;
+        }
+        if (d != NULL)
+            closedir(d);
+    }
     if (fonts == 0) {
         fprintf(stderr, "no fonts in %s\n", fontDir);
         return 3;
     }
+    // BENCH_FALLBACK="face; face": the list of the fallback fonts (crengine.font.fallback.faces,
+    // which BENCH_PROPS cannot hold: its values end at a ";")
+#ifndef BENCH_ENGINE_OLD
+    if (getenv("BENCH_FALLBACK") != NULL)
+        fontMan->SetFallbackFontFaces(lString8(getenv("BENCH_FALLBACK")));
+#endif
     BENCH_SET_KERNING(kerning);
     // The folder must end with "/": without it the engines take the name for an archive, find no
     // dictionaries and hyphenate by their built-in algorithm (the runs before 2026-11-12 night
@@ -699,6 +721,62 @@ int main(int argc, char ** argv)
     int pages = view.getPageCount();
     double tLoad = nowMs() - t0;
 
+#ifndef BENCH_ENGINE_OLD
+    if (getenv("BENCH_SELECT") != NULL) {
+        benchStage = "selection";
+        printf("right-to-left book: %s\n", view.isRightToLeftBook() ? "yes" : "no");
+        lString32 from = Utf8ToUnicode(lString8(getenv("BENCH_SELECT"))), to;
+        int dots = from.pos("..");
+        if (dots >= 0) {
+            to = from.substr(dots + 2);
+            from = from.substr(0, dots);
+        }
+        LVArray<ldomWord> a, b;
+        ldomDocument * doc = view.getDocument();
+        if (!doc->findText(from, true, false, -1, -1, a, 1, 0x7fffffff) || a.length() == 0) {
+            printf("select: \"%s\" is not found\n", UnicodeToUtf8(from).c_str());
+            return 0;
+        }
+        ldomXRange range(a[0]);
+        if (!to.empty()) {
+            int y = a[0].getStartXPointer().toPoint().y;
+            if (doc->findText(to, true, false, y, -1, b, 1, 0x7fffffff) && b.length() > 0)
+                range = ldomXRange(ldomXPointerEx(a[0].getStartXPointer()), ldomXPointerEx(b[0].getEndXPointer()));
+        }
+        LVArray<lvRect> rects;
+        range.getSegmentRects(rects);
+        printf("select: [%s] %d rectangles\n", UnicodeToUtf8(range.getRangeText()).c_str(), rects.length());
+        for (int i = 0; i < rects.length(); i++)
+            printf("   %d..%d x %d..%d\n", rects[i].left, rects[i].right, rects[i].top, rects[i].bottom);
+        // the word a tap at the start of the selection gives
+        view.goToBookmark(range.getStart());
+        lvPoint pt = range.getStart().toPoint();
+        view.docToWindowPoint(pt);
+        ldomXRange word;
+        ldomXPointer tap = view.getNodeByPoint(lvPoint(pt.x, pt.y + 10));
+        if (!tap.isNull() && ldomXRange::getWordRange(word, tap))
+            printf("tap at the start: [%s]\n", UnicodeToUtf8(word.getRangeText()).c_str());
+        range.setFlags(1);
+        view.selectRange(range);
+        LVDocImageRef img = view.getPageImage(0);
+        LVDrawBuf * page = img->getDrawBuf();
+        LVGrayDrawBuf shot(dx, dy, 8);
+        page->DrawTo(&shot, 0, 0, 0, NULL);
+        const char * dir = getenv("BENCH_DUMP");
+        if (dir != NULL && *dir) {
+            char file[1024];
+            snprintf(file, sizeof(file), "%s/%s-sel.pgm", dir, name);
+            FILE * f = fopen(file, "wb");
+            if (f != NULL) {
+                fprintf(f, "P5\n%d %d\n255\n", shot.GetWidth(), shot.GetHeight());
+                for (int y = 0; y < shot.GetHeight(); y++)
+                    fwrite(shot.GetScanLine(y), 1, shot.GetWidth(), f);
+                fclose(f);
+            }
+        }
+        return 0;
+    }
+#endif
 #ifdef BENCH_HAS_CITE
     if (getenv("BENCH_CITE") != NULL) {
         benchStage = "citation selection";

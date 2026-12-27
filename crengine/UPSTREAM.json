@@ -16,8 +16,6 @@
     "src/lvstream/lvrararc.cpp"
   ],
   "optional_features_not_enabled": [
-    "HarfBuzz",
-    "FriBidi",
     "libunibreak",
     "Zstd",
     "NanoSVG",

@@ -1082,6 +1082,8 @@ public:
     bool goToPage(int page, bool updatePosBookmark = true, bool regulateTwoPages = true);
     /// returns page count
     int getPageCount() const;
+    /// true when the pages of the book are turned from right to left (Arabic, Hebrew...)
+    bool isRightToLeftBook();
     /// get the flow the specified page belongs to
     int getPageFlow(int pageIndex);
     /// returns whether there are any flows besides the linear flow 0

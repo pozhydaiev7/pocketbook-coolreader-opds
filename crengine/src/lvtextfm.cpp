@@ -1344,11 +1344,50 @@ public:
                 for ( int k=0; k<len; k++ ) {
                     lChar32 c = m_text[pos];
 
+                    // We flag some chars as we want them to be ignored: some font
+                    // would render a glyph (like "[PDI]") for some control chars
+                    // that shouldn't be rendered (Harfbuzz would skip them by itself,
+                    // but we also want to skip them when using FreeType directly).
+                    // We don't skip them when filling these buffer, as some of them
+                    // can give valuable information to the bidi algorithm.
+                    // Ignore the unicode direction hints (that we may have added ourselves
+                    // in lvrend.cpp when processing <bdi>, <bdo> and the dir= attribute).
+                    // Try to balance the searches:
+                    bool is_to_ignore = false;
+                    if ( c >= 0x202A ) {
+                        if ( c <= 0x2069 ) {
+                            if ( c <= 0x202E ) is_to_ignore = true;      // 202A>202E
+                            else if ( c >= 0x2066 ) is_to_ignore = true; // 2066>2069
+                        }
+                    }
+                    else if ( c <= 0x009F ) {
+                        // Also ignore some ASCII and Unicode control chars
+                        // in the ranges 00>1F and 7F>9F, except a few.
+                        // (Some of these can be found in old documents or
+                        // badly converted ones)
+                        if ( c <= 0x001F ) {
+                            // Let \t \n \r be (they might have already been
+                            // expanded to spaces, converted or skipped)
+                            if ( c != 0x000A && c!= 0x000D && c!= 0x0009 )
+                                is_to_ignore = true; // 0000>001F except those above
+                        }
+                        else if ( c >= 0x007F ) {
+                            is_to_ignore = true;     // 007F>009F
+                        }
+                    }
+                    // We might want to add some others when we happen to meet them.
+                    // todo: see harfbuzz hb-unicode.hh is_default_ignorable() for how
+                    // to do this kind of check fast
+
                     // If not on a 'pre' text node, we should strip trailing
                     // spaces and collapse consecutive spaces (other spaces
                     // like UNICODE_NO_BREAK_SPACE should not collapse).
                     bool is_space = (c == ' ');
-                    if ( is_space && !preformatted ) {
+                    if ( is_to_ignore ) {
+                        m_flags[pos] = LCHAR_IS_TO_IGNORE;
+                        // Don't update any space related state when meeting an ignorable
+                    }
+                    else if ( is_space && !preformatted ) {
                         if ( prev_was_space ) {
                             // On non-pre text nodes, flag spaces following a space
                             // so we can discard them later.
@@ -1389,6 +1428,7 @@ public:
                                 }
                             }
                         }
+                        prev_was_space = true;
                     }
                     else {
                         // don't strip traling spaces if pre
@@ -1400,11 +1440,11 @@ public:
                                 has_non_space = true;
                             }
                         }
+                        prev_was_space = is_space || (c == '\n');
+                            // We might meet '\n' in PRE text, which shouldn't make any space
+                            // collapsed - except when "white-space: pre-line". So, have
+                            // a space following a \n be allowed to collapse.
                     }
-                    prev_was_space = is_space || (c == '\n');
-                        // We might meet '\n' in PRE text, which shouldn't make any space
-                        // collapsed - except when "white-space: pre-line". So, have
-                        // a space following a \n be allowed to collapse.
 
                     /* non-optimized implementation of "(a) A sequence of segment breaks
                      * and other white space between two Chinese, Japanese, or Yi characters
@@ -1426,40 +1466,6 @@ public:
                     // We may also want to flags CJK chars to distinguish
                     // left|right punctuations, and those that can have their
                     // ideograph width expanded/collapsed if needed.
-
-                    // We flag some chars as we want them to be ignored: some font
-                    // would render a glyph (like "[PDI]") for some control chars
-                    // that shouldn't be rendered (Harfbuzz would skip them by itself,
-                    // but we also want to skip them when using FreeType directly).
-                    // We don't skip them when filling these buffer, as some of them
-                    // can give valuable information to the bidi algorithm.
-                    // Ignore the unicode direction hints (that we may have added ourselves
-                    // in lvrend.cpp when processing <bdi>, <bdo> and the dir= attribute).
-                    // Try to balance the searches:
-                    if ( c >= 0x202A ) {
-                        if ( c <= 0x2069 ) {
-                            if ( c <= 0x202E ) m_flags[pos] = LCHAR_IS_TO_IGNORE;      // 202A>202E
-                            else if ( c >= 0x2066 ) m_flags[pos] = LCHAR_IS_TO_IGNORE; // 2066>2069
-                        }
-                    }
-                    else if ( c <= 0x009F ) {
-                        // Also ignore some ASCII and Unicode control chars
-                        // in the ranges 00>1F and 7F>9F, except a few.
-                        // (Some of these can be found in old documents or
-                        // badly converted ones)
-                        if ( c <= 0x001F ) {
-                            // Let \t \n \r be (they might have already been
-                            // expanded to spaces, converted or skipped)
-                            if ( c != 0x000A && c!= 0x000D && c!= 0x0009 )
-                                m_flags[pos] = LCHAR_IS_TO_IGNORE; // 0000>001F except those above
-                        }
-                        else if ( c >= 0x007F ) {
-                            m_flags[pos] = LCHAR_IS_TO_IGNORE;     // 007F>009F
-                        }
-                    }
-                    // We might want to add some others when we happen to meet them.
-                    // todo: see harfbuzz hb-unicode.hh is_default_ignorable() for how
-                    // to do this kind of check fast
 
                     // Note: the overhead of using one of the following is quite minimal, so do if needed
                     /*
@@ -1596,6 +1602,8 @@ public:
             for ( int k=last_non_space_pos+1; k<=pos; k++ ) {
                 if (m_flags[k] == LCHAR_IS_OBJECT)
                     continue; // don't unflag floats
+                if (m_flags[k] & LCHAR_IS_TO_IGNORE)
+                    continue;
                 m_flags[k] = LCHAR_IS_COLLAPSED_SPACE | LCHAR_ALLOW_WRAP_AFTER;
                 // m_text[k] = '='; // uncomment when debugging
             }
@@ -1626,8 +1634,90 @@ public:
             // Compute bidi levels
             fribidi_get_bidi_types( (const FriBidiChar*)m_text, m_length, m_bidi_ctypes);
             fribidi_get_bracket_types( (const FriBidiChar*)m_text, m_length, m_bidi_ctypes, m_bidi_btypes);
-            int max_level = fribidi_get_par_embedding_levels_ex(m_bidi_ctypes, m_bidi_btypes,
-                                m_length, (FriBidiParType*)&m_para_bidi_type, m_bidi_levels);
+
+            // We would have simply done:
+            //   int max_level = fribidi_get_par_embedding_levels_ex(m_bidi_ctypes, m_bidi_btypes,
+            //                     m_length, (FriBidiParType*)&m_para_bidi_type, m_bidi_levels);
+            // But unfortunately, fribidi_get_par_embedding_levels_ex() only works on a single
+            // paragraph, and will set bogus levels for the text following the first \n (or other
+            // Unicode Block Separators, BS), which may happen if this text is white-space:pre.
+            // FriBiDi expects us to work only on individual paragraphs. But we
+            // still want to process the whole text here so that we're done with it.
+            // So, split on BS and call fribidi_get_par_embedding_levels_ex() on
+            // each segment - hoping doing it that way is OK...
+            // Note that if we added Unicode BiDi control chars to ensure dir='rtl' carried
+            // by inner inline elements encompassing text nodes containing '\n', we will
+            // lose their state/balancing and get wrong results... We anyway try to remember
+            // and forward the latest active one met (enough or not? better than nothing...).
+            FriBidiCharType active_ctrl_char = 0;
+            int restore_bs_idx = -1;
+            src_text_fragment_t * cur_src = NULL;
+            int max_level = 0;
+            int s_start = 0;
+            int i = 0;
+            while ( i <= m_length ) {
+                if ( i == m_length || m_bidi_ctypes[i] == FRIBIDI_TYPE_BS ) {
+                    int s_length = i - s_start;
+                    if (i < m_length)
+                        s_length += 1; // include BS at i in segment
+                    FriBidiCharType *    bidi_ctypes = (FriBidiCharType *)   (m_bidi_ctypes + s_start);
+                    FriBidiBracketType * bidi_btypes = (FriBidiBracketType *)(m_bidi_btypes + s_start);
+                    FriBidiLevel *       bidi_levels = (FriBidiLevel *)      (m_bidi_levels + s_start);
+                    int this_max_level = fribidi_get_par_embedding_levels_ex(bidi_ctypes, bidi_btypes,
+                                                                s_length, &m_para_bidi_type, bidi_levels);
+                    if ( this_max_level > max_level )
+                        max_level = this_max_level;
+                    if ( restore_bs_idx >= 0 ) {
+                        // Be polite and restore the original bidi type (not certain it is
+                        // really needed, but we reuse these array again in AddLine().)
+                        m_bidi_ctypes[restore_bs_idx] = FRIBIDI_TYPE_BS;
+                        restore_bs_idx = -1;
+                    }
+                    if ( i == m_length )
+                        break;
+                    if ( active_ctrl_char ) {
+                        // We can override this \n bidi type, by the one still active,
+                        // and include this masqueraded char in the next segment handling
+                        s_start = i;
+                        m_bidi_ctypes[i] = active_ctrl_char;
+                        restore_bs_idx = i;
+                    }
+                    else {
+                        // Otherwise, skip this \n, and handle next segment
+                        s_start = i+1;
+                    }
+                }
+                if ( m_srcs[i] != cur_src ) { // (Only waste time checking this when we're crossing sources)
+                    cur_src = m_srcs[i];
+                    if ( cur_src->flags & LTEXT_FLAG_OWNTEXT && cur_src->t.len == 1 && cur_src->object && ((ldomNode *)cur_src->object)->isElement() ) {
+                        // This char is from a 1-char text fragment, and not from a regular text node: it is
+                        // text we have explicitely added in renderFinalBlock(), and it may be one of our
+                        // BiDi control char we added when handling dir='rtl'.
+                        // (This is ok because we ended up using only single-char such BiDi control
+                        // chars, and not the 2-chars combinations.)
+                        switch ( m_bidi_ctypes[i] ) {
+                            case FRIBIDI_TYPE_LRI:
+                                active_ctrl_char = FRIBIDI_TYPE_LRI;
+                                break;
+                            case FRIBIDI_TYPE_RLI:
+                                active_ctrl_char = FRIBIDI_TYPE_RLI;
+                                break;
+                            case FRIBIDI_TYPE_FSI:
+                                // Possibly wrong to forward this one, as it's about the first strong
+                                // isolate following it - not the first on we will meet on the next
+                                // segment... But this might be better than nothing.
+                                active_ctrl_char = FRIBIDI_TYPE_FSI;
+                                break;
+                            case FRIBIDI_TYPE_PDI:
+                                // pop (no stack, so we won't restore a previous one)
+                                active_ctrl_char = 0;
+                                break;
+                        }
+                    }
+                }
+                i++;
+            }
+
             // If computed max level == 1, we are in plain and only LTR, so no need for
             // more bidi work later.
             if ( max_level > 1 ) {
@@ -1790,10 +1880,16 @@ public:
         #if (USE_FRIBIDI==1)
             FriBidiLevel lastBidiLevel = 0;
             FriBidiLevel newBidiLevel;
+            const bool hasBidi = m_has_bidi; // does not change in the loop
         #endif
         #if (USE_HARFBUZZ==1)
+            #if HARFBUZZ_RTL_ONLY==1
+            // decided once: only a paragraph with right-to-left text has runs HarfBuzz shapes
+            const bool usingHarfbuzz = m_has_bidi;
+            #else
             bool checkIfHarfbuzz = true;
             bool usingHarfbuzz = false;
+            #endif
             // Unicode script change (note: hb_script_t is uint32_t)
             lUInt32 prevScript = HB_SCRIPT_COMMON;
             hb_unicode_funcs_t* _hb_unicode_funcs = hb_unicode_funcs_get_default();
@@ -1815,7 +1911,7 @@ public:
                 isObject = m_flags[i] & LCHAR_IS_OBJECT; // image, float or inline box
                 newFont = isObject ? NULL : (LVFont *)newSrc->t.font;
                 newLetterSpacing = newSrc->letter_spacing; // 0 for objects
-                #if (USE_HARFBUZZ==1)
+                #if (USE_HARFBUZZ==1) && HARFBUZZ_RTL_ONLY!=1
                     // Check if we are using Harfbuzz kerning with the first font met
                     if ( checkIfHarfbuzz && newFont ) {
                         if ( newFont->getShapingMode() == SHAPING_MODE_HARFBUZZ ) {
@@ -1848,7 +1944,7 @@ public:
             int lastDirection = 0; // unknown
             #if (USE_FRIBIDI==1)
                 lastDirection = 1; // direction known: LTR if no bidi found
-                if (m_has_bidi) {
+                if (hasBidi) {
                     newBidiLevel = m_bidi_levels[i];
                     if (i == 0)
                         lastBidiLevel = newBidiLevel;
@@ -2256,7 +2352,7 @@ public:
             lastSrc = newSrc;
             lastLetterSpacing = newLetterSpacing;
             #if (USE_FRIBIDI==1)
-                if (m_has_bidi)
+                if (hasBidi)
                     lastBidiLevel = newBidiLevel;
             #endif
         }
@@ -2715,7 +2811,27 @@ public:
                 // Anyway, we handle collapsed spaces and their widths
                 // as we would expect them to be with LTR text just out
                 // of copyText().
-                bool prev_was_space = true; // start as true to make leading spaces collapsed
+
+                // Starting with prev_was_space=true like in copyText() may kill some
+                // legitimate spaces at start of line (with some specific BiDi LTR test
+                // cases, compared to Firefox that keeps some spaces).
+                // But starting with prev_was_space=false keeps a space at left
+                // on the first line of pure Hebrew/Arabic document paragraphs, killing
+                // text justification.
+                // I think I've read that the BiDi would by itself push any irrelevant spaces
+                // at the end of the visual reordering, and any space still at the (visual)
+                // start is relevant, and should not collapsed to nothing.
+                // Given that, it feels we can go with this:
+                bool prev_was_space = m_para_dir_is_rtl;
+                // - in a RTL paragraph, irrelevant spaces will be on the left, and we will
+                //   be collpasing/dropping them.
+                // - in a LTR paragraph, only BiDi-releavant spaces should be on the left,
+                //   and we will keep them.
+                // If this leads to bad results, we could go with prev_was_space=true, as in
+                // our context where we may favor text justification, it is preferable to avoid
+                // leading and trailing spaces, rather than getting spurious ones (even if the
+                // BiDi algo thinks there should be kept).
+
                 int prev_non_collapsed_space = -1;
                 int w = start > 0 ? m_widths[start-1] : 0;
                 for (int i=start; i<end; i++) {
@@ -2734,6 +2850,7 @@ public:
                         if ( m_text[i] == ' ' ) {
                             if (prev_was_space) {
                                 m_flags[i] |= LCHAR_IS_COLLAPSED_SPACE;
+                                m_flags[i] &= ~LCHAR_IS_SPACE;
                                 // Put this (now collapsed, but possibly previously non-collapsed)
                                 // space width on the preceeding now non-collapsed space
                                 int w_orig = bidi_tmp_widths[bidx];
@@ -2745,14 +2862,15 @@ public:
                             }
                             else {
                                 m_flags[i] &= ~LCHAR_IS_COLLAPSED_SPACE;
+                                m_flags[i] |= LCHAR_IS_SPACE;
                                 prev_was_space = true;
                                 prev_non_collapsed_space = i;
                             }
                         }
-                        else {
+                        else if ( !(m_flags[i] & LCHAR_IS_TO_IGNORE) ) {
+                            // (Don't update any space related state when meeting an ignorable)
                             prev_was_space = false;
                             prev_non_collapsed_space = -1;
-                            m_flags[i] &= ~LCHAR_IS_COLLAPSED_SPACE;
                         }
                     }
                     w += bidi_tmp_widths[bidx];
@@ -2760,10 +2878,13 @@ public:
                     // printf("%x:f%x,w%d ", m_text[i], m_flags[i], m_widths[i]);
                 }
                 // Also flag as collapsed the trailing spaces on the reordered line
-                if (prev_non_collapsed_space >= 0) {
+                // (but not if the paragraph is RTL as these are not at the visual
+                // end, so not trailing, and may be relevant).
+                if ( !m_para_dir_is_rtl && prev_non_collapsed_space >= 0) {
                     int prev_width = prev_non_collapsed_space > 0 ? m_widths[prev_non_collapsed_space-1] :0 ;
                     for (int i=prev_non_collapsed_space; i<end; i++) {
-                        m_flags[i] |= LCHAR_IS_COLLAPSED_SPACE;
+                        if ( !(m_flags[i] & LCHAR_IS_TO_IGNORE) )
+                            m_flags[i] |= LCHAR_IS_COLLAPSED_SPACE;
                         m_widths[i] = prev_width;
                     }
                 }
@@ -2873,6 +2994,7 @@ public:
         // Bidi
         bool lastIsRTL = false;
         bool isRTL = false;
+        const bool multipleScripts = m_has_multiple_scripts; // does not change in the loop
         bool bidiLogicalIndicesShift = false;
         // Unicode script change
         bool scriptChanged = false;
@@ -2900,7 +3022,7 @@ public:
                 #if (USE_HARFBUZZ==1)
                     // To be done only when we met multiple scripts in a same paragraph
                     // while measuring (which we checked only when using Harfbuzz kerning)
-                    if ( m_has_multiple_scripts && !(m_flags[i] & LCHAR_IS_OBJECT) ) {
+                    if ( multipleScripts && !(m_flags[i] & LCHAR_IS_OBJECT) ) {
                         hb_script_t script = hb_unicode_script(_hb_unicode_funcs, m_text[i]);
                         if ( script != HB_SCRIPT_COMMON && script != HB_SCRIPT_INHERITED && script != HB_SCRIPT_UNKNOWN ) {
                             if ( prevScript != HB_SCRIPT_COMMON && script != prevScript ) {
@@ -2911,8 +3033,10 @@ public:
                     }
                 #endif
                 isToIgnore = m_flags[i] & LCHAR_IS_TO_IGNORE;
-                isRTL = m_flags[i] & LCHAR_IS_RTL;
-                bidiLogicalIndicesShift = false;
+                if ( lineIsBidi ) { // (the flag is set in such lines only)
+                    isRTL = m_flags[i] & LCHAR_IS_RTL;
+                    bidiLogicalIndicesShift = false;
+                }
                 if ( lineIsBidi && isRTL == lastIsRTL && i > 0) {
                     // The bidi algo may have reordered logical chars, and
                     // put side by side same-direction chars that where
@@ -2997,7 +3121,7 @@ public:
                 // create and add new word with chars from wstart to i-1
 
                 #if (USE_HARFBUZZ==1)
-                    if ( m_has_multiple_scripts ) {
+                    if ( multipleScripts ) {
                         // Reset as next segment can start with any script
                         prevScript = HB_SCRIPT_COMMON;
                         scriptChanged = false;
@@ -3269,7 +3393,7 @@ public:
                         // If not using Harfbuzz, procede to mirror parens & al (don't
                         // do that if Harfbuzz is used, as it does that by itself, and
                         // would mirror back our mirrored chars!)
-                        if ( font->getShapingMode() != SHAPING_MODE_HARFBUZZ) {
+                        if ( HARFBUZZ_RTL_ONLY != 1 && font->getShapingMode() != SHAPING_MODE_HARFBUZZ) {
                             lChar32 * str = (lChar32*)(srcline->t.text + word->t.start);
                             FriBidiChar mirror;
                             for (int i=0; i < word->t.len; i++) {

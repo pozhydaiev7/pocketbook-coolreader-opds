@@ -1454,6 +1454,15 @@ msgstr "Ширина центральной тап-зоны"
 msgid "Page Turn Swipes"
 msgstr "Перелистывание страниц жестом"
 
+msgid "Right-to-left books"
+msgstr "Книги справа налево"
+
+msgid "Next page on the left"
+msgstr "Следующая страница слева"
+
+msgid "Next page on the right"
+msgstr "Следующая страница справа"
+
 #: ../src/settings.cpp:1850
 msgid "Front Light Swipes"
 msgstr "Регулировка подсветки жестом"

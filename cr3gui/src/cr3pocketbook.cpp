@@ -3978,7 +3978,7 @@ public:
                 if (CRTOUCH_UP == evType) {
                     _touchDownX = _touchDownY = -1;
                     if (abs(dx) > swipeWidth)
-                        return turnBookPage(dx < 0 ? DCMD_PAGEDOWN : DCMD_PAGEUP, 1);
+                        return turnBookPage((dx < 0) != pbTurnsRightToLeft() ? DCMD_PAGEDOWN : DCMD_PAGEUP, 1);
                 }
                 // no word selection while the finger is swiping
                 return true;
@@ -4454,7 +4454,7 @@ protected:
             if( CRTOUCH_DOWN_LONG != evType && abs(finger1.start.x-pt.x) >= ScreenWidth() * MIN_PAGE_TURN_SWIPE_WIDTH &&
                 CRPocketBookDocView::instance->getProps()->getIntDef(PROP_CTRL_PAGE_TURN_SWIPES, 1) == 1 ) {
 
-                if( finger1.start.x-pt.x > 0 )
+                if( (finger1.start.x-pt.x > 0) != pbTurnsRightToLeft() )
                     SendEvent(main_handler, EVT_NEXTPAGE, 0, 0);
                 else
                     SendEvent(main_handler, EVT_PREVPAGE, 0, 0);
@@ -4465,7 +4465,7 @@ protected:
             int tapZone = getTapZone(pt.x, pt.y, getProps());
             if( tapZone == getTapZone(finger1.start.x, finger1.start.y, getProps()) ) {
                 int command = 0, param = 0;
-                getCommandForTapZone(tapZone, getProps(), CRTOUCH_DOWN_LONG == evType, command, param);
+                pbCommandForBookZone(tapZone, getProps(), CRTOUCH_DOWN_LONG == evType, command, param);
 
                 // the text node under the finger is used by the dictionary, a link and a long tap only
                 ldomXPointer p;
@@ -9061,6 +9061,40 @@ void setFrontLightColorValue(int value) {
 }
 
 #endif
+
+// The next page of a right-to-left book is on the left: a swipe and the tap zones turn its pages
+// the other way ("Right-to-left books" of the control settings). The keys of the reader are not
+// changed: they are named "next" and "back", not left and right.
+bool pbTurnsRightToLeft()
+{
+    CRPocketBookDocView * win = CRPocketBookDocView::instance;
+    if (win == NULL || win->getProps()->getIntDef(PROP_CTRL_RTL_PAGE_TURN, 1) != 1)
+        return false;
+    return win->getDocView()->isRightToLeftBook();
+}
+
+static bool isPageTurnCommand(int command)
+{
+    return command == DCMD_PAGEDOWN || command == DCMD_PAGEUP
+        || command == PB_CMD_PAGEDOWN_REPEAT || command == PB_CMD_PAGEUP_REPEAT;
+}
+
+void pbCommandForBookZone(int zone, CRPropRef props, bool longTap, int & command, int & param)
+{
+    getCommandForTapZone(zone, props, longTap, command, param);
+    if (zone < 1 || zone > 9 || !isPageTurnCommand(command) || !pbTurnsRightToLeft())
+        return;
+    // The zones are in rows of three. The left and the right one change places only when both
+    // turn pages: "next" set on both sides stays so, and a zone with another action keeps it.
+    const int row = (zone - 1) / 3;
+    const int column = (zone - 1) % 3;
+    int otherCommand = 0, otherParam = 0;
+    getCommandForTapZone(row * 3 + (2 - column) + 1, props, longTap, otherCommand, otherParam);
+    if (isPageTurnCommand(otherCommand)) {
+        command = otherCommand;
+        param = otherParam;
+    }
+}
 
 // A vertical drag of a finger sets the front light ("Front Light Swipes" of the control
 // settings): the color in the left half of the screen where the device has one, the brightness

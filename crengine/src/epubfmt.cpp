@@ -1335,6 +1335,12 @@ bool ImportEpubDocument( LVStreamRef stream, ldomDocument * m_doc, LVDocViewCall
             ldomNode * spine = doc->nodeFromXPath( cs32("package/spine") );
             if ( spine ) {
 
+                // <spine page-progression-direction="rtl">: which way the pages are turned
+                lString32 direction = spine->getAttributeValue("page-progression-direction");
+                direction.lowercase();
+                if ( direction == U"rtl" || direction == U"ltr" )
+                    m_doc_props->setString(DOC_PROP_PAGE_DIRECTION, direction);
+
                 // <spine toc="ncx" page-map="page-map">
                 EpubItem * ncx = epubItems.findById( spine->getAttributeValue("toc") ); //TODO
                 if ( ncx!=NULL )

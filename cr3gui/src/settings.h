@@ -103,6 +103,7 @@ enum MainMenuItems_t {
     mm_TapZoneSize,
     mm_Standby,
     mm_CtrlPageTurnSwipes,
+    mm_CtrlRtlPageTurn,
     mm_CtrlFrontLightSwipes,
     mm_CtrlPinchZoom,
 #ifdef POCKETBOOK_PRO

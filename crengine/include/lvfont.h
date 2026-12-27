@@ -52,6 +52,30 @@ enum shaping_mode_t {
 // Hint flags for measuring and drawing (some used only with full Harfbuzz)
 // These 4 translate (after mask & shift) from LTEXT_WORD_* equivalents
 // (see lvtextfm.h). Keep them in sync.
+/// true for the characters that make FriBidi take a text for right-to-left (the ranges of
+/// fribidi/lib/bidi-type.tab.i: Hebrew, Arabic and the scripts next to them, their presentation
+/// forms, the direction marks)
+inline bool isRtlChar( lChar32 c )
+{
+    if ( c < 0x0590 )
+        return false;
+    if ( c <= 0x2067 )
+        return c <= 0x08FF || c == 0x200F || c == 0x202B || c == 0x202E || c == 0x2067;
+    if ( c < 0xFB1D )
+        return false;
+    return c <= 0xFDFF || ( c >= 0xFE70 && c <= 0xFEFF )
+        || ( c >= 0x10800 && c <= 0x10FFF ) || ( c >= 0x1E800 && c <= 0x1EEBB );
+}
+/// true when the text has a character of right-to-left writing
+inline bool hasRtlChar( const lChar32 * text, int len )
+{
+    for ( int i = 0; i < len; i++ ) {
+        if ( isRtlChar( text[i] ) )
+            return true;
+    }
+    return false;
+}
+
 #define LFNT_HINT_DIRECTION_KNOWN        0x0001 /// segment direction is known
 #define LFNT_HINT_DIRECTION_IS_RTL       0x0002 /// segment direction is RTL
 #define LFNT_HINT_BEGINS_PARAGRAPH       0x0004 /// segment is at start of paragraph

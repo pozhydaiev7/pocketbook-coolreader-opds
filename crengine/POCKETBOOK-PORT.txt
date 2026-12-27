@@ -37,8 +37,9 @@ Ported integration
 Feature baseline
 ----------------
 The initial port keeps the previous dependency footprint for text shaping and
-cache compression: HarfBuzz, FriBidi, libunibreak, Zstd, NanoSVG and utf8proc are
-not enabled. Upstream parser/layout/font code is modernized; this milestone
+cache compression: libunibreak, Zstd, NanoSVG and utf8proc are not enabled.
+HarfBuzz and FriBidi are enabled since 0.0.9.1-opds, for right-to-left text only
+(HARFBUZZ_RTL_ONLY in include/crsetup.h). Upstream parser/layout/font code is modernized; this milestone
 does not claim every optional feature of upstream CoolReader or KOReader.
 Adding these integrations is separate from getting the current PocketBook UI
 and saved preferences working with the modern engine.

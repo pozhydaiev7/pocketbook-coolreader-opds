@@ -1275,6 +1275,12 @@ CRSettingsMenu::CRSettingsMenu( CRGUIWindowManager * wm, CRPropRef newProps, int
         {NULL, NULL},
     };
 
+    item_def_t rtl_page_turn[] = {
+        {_("Next page on the left"), "1"},
+        {_("Next page on the right"), "0"},
+        {NULL, NULL},
+    };
+
     item_def_t time_format_option[] = {
         {_("AM/PM"), "1"},
         {_("24h"), "0"},
@@ -2208,6 +2214,8 @@ CRSettingsMenu::CRSettingsMenu( CRGUIWindowManager * wm, CRPropRef newProps, int
 
         createSettingsMenuItem(controlSettingsMenu, mm_CtrlPageTurnSwipes, _("Page Turn Swipes"),
                                "cr3_option_ctrl_page_turn_swipes", valueFont, PROP_CTRL_PAGE_TURN_SWIPES, on_off_option);
+        createSettingsMenuItem(controlSettingsMenu, mm_CtrlRtlPageTurn, _("Right-to-left books"),
+                               "cr3_option_ctrl_rtl_page_turn", valueFont, PROP_CTRL_RTL_PAGE_TURN, rtl_page_turn);
         #ifdef POCKETBOOK_PRO_FW5
         createSettingsMenuItem(controlSettingsMenu, mm_CtrlFrontLightSwipes, _("Front Light Swipes"),
                                "cr3_option_ctrl_front_light_swipes", valueFont, PROP_CTRL_FRONT_LIGHT_SWIPES, front_light_swipes);

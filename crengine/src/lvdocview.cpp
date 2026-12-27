@@ -2445,6 +2445,36 @@ int LVDocView::getPageCount() const {
 	return m_pages.length();
 }
 
+/// true when the pages of the book are turned from right to left (Arabic, Hebrew...)
+bool LVDocView::isRightToLeftBook() {
+	if (m_doc == NULL)
+		return false;
+	// what the EPUB says of itself comes first, then the language of the book, then its text
+	CRPropRef props = getDocProps();
+	lString32 direction = props->getStringDef(DOC_PROP_PAGE_DIRECTION, "");
+	if (!direction.empty())
+		return direction == U"rtl";
+	lString32 lang = props->getStringDef(DOC_PROP_LANGUAGE, "");
+	lang.lowercase();
+	int end = 0;
+	while (end < lang.length() && lang[end] >= 'a' && lang[end] <= 'z')
+		end++;
+	lang = lang.substr(0, end);
+	static const char * rtlLanguages[] = { "ar", "ara", "he", "heb", "iw", "fa", "fas", "per", "ur",
+			"urd", "yi", "yid", "ji", "ps", "sd", "ug", "ckb", "dv", "syr", NULL };
+	for (int i = 0; rtlLanguages[i] != NULL; i++) {
+		if (lang == rtlLanguages[i])
+			return true;
+	}
+	// the splitter of pages has counted the lines of every page
+	int rtlPages = 0;
+	for (int i = 0; i < m_pages.length(); i++) {
+		if (m_pages[i]->flags & RN_PAGE_MOSTLY_RTL)
+			rtlPages++;
+	}
+	return rtlPages > m_pages.length() / 2;
+}
+
 //============================================================================
 // Navigation code
 //============================================================================
@@ -7063,7 +7093,7 @@ void LVDocView::propsUpdateDefaults(CRPropRef props) {
     lString8 defFontFace;
     static const char * goodFonts[] = { "DejaVu Sans", "FreeSans",
                                         "Noto Sans", "Liberation Sans", "Arial", "Verdana", NULL };
-    static const char * fallbackFonts = "Noto Color Emoji; Droid Sans Fallback; Noto Sans CJK SC; Noto Sans Arabic UI; Noto Sans Devanagari UI; FreeSans; FreeSerif; Noto Serif; Noto Sans; Arial Unicode MS";
+    static const char * fallbackFonts = "Noto Color Emoji; Droid Sans Fallback; Noto Sans CJK SC; Noto Sans Arabic UI; Noto Sans Devanagari UI; FreeSans; FreeSerif; Noto Serif; Noto Sans; Arial Unicode MS; Droid Sans; DejaVu Sans; Liberation Sans"; // the last three: Hebrew and Arabic letters in the fonts of the PocketBook firmware
     for (int i = 0; goodFonts[i]; i++) {
         if (list.contains(lString32(goodFonts[i]))) {
             defFontFace = lString8(goodFonts[i]);
@@ -7114,7 +7144,13 @@ void LVDocView::propsUpdateDefaults(CRPropRef props) {
         props->setInt(PROP_FONT_HINTING, 2);
 #endif
     props->limitValueMinMax(PROP_FONT_HINTING, 0, 2, 0);
+#if HARFBUZZ_RTL_ONLY == 1
+    // Right-to-left text is always shaped, all other text never is (see crsetup.h). The settings
+    // of earlier versions hold 1, which did nothing while the engine was built without HarfBuzz.
+    props->setInt(PROP_FONT_SHAPING, (int)SHAPING_MODE_FREETYPE);
+#else
     props->limitValueMinMax(PROP_FONT_SHAPING, 0, 2, 1);
+#endif
     props->limitValueMinMax(PROP_LANDSCAPE_PAGES, 1, 2, 2);
     props->setBoolDef(PROP_PAGE_VIEW_MODE, true);
     props->setBoolDef(PROP_FOOTNOTES, true);

@@ -149,11 +149,21 @@
 #undef USE_FRIBIDI
 #undef USE_LIBUNIBREAK
 #define USE_ZSTD 0
-#define USE_HARFBUZZ 0
-#define USE_FRIBIDI 0
+// Right-to-left text: FriBidi gives the order of the letters, HarfBuzz their shapes and places.
+// HARFBUZZ_RTL_ONLY: HarfBuzz takes the runs of right-to-left letters only. All other text is
+// measured and drawn by FreeType as before, so the pages and the speed of a book without such
+// letters are the same as without the two libraries.
+#define USE_HARFBUZZ 1
+#define HARFBUZZ_RTL_ONLY 1
+#define USE_FRIBIDI 1
+#define BUNDLED_FRIBIDI 1
 #define USE_LIBUNIBREAK 0
 #define USE_NANOSVG 0
 #define USE_UTF8PROC 0
+#endif
+
+#ifndef HARFBUZZ_RTL_ONLY
+#define HARFBUZZ_RTL_ONLY 0
 #endif
 
 //==================================================

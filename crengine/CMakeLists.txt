@@ -117,5 +117,8 @@ ADD_LIBRARY(crengine STATIC ${CRENGINE_SOURCES})
 
 
 
+# the include folders of both come with the targets, to the program too (textlang.h needs hb.h)
+target_link_libraries(crengine PUBLIC harfbuzz fribidi)
+
 # pnglibconf.h and zconf.h are made by the builds of libpng and zlib
 add_dependencies(crengine jpeg_external png_static zlibstatic)

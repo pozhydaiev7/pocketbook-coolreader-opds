@@ -663,6 +663,10 @@
      <p>Turn the pages with a horizontal swipe.</p>
      <p><emphasis>Value:</emphasis> on / off</p>
      <image l:href="#i_026.png"/>
+     <subtitle>Right-to-left books</subtitle>
+     <p>Books in Arabic, Hebrew, Persian and other languages written from right to left: where their next page is. On the left, a swipe to the right turns forward, and the left and the right tap zone that turn pages change places. The keys of the reader and other books are not changed.</p>
+     <p><emphasis>Value:</emphasis> next page on the left / next page on the right</p>
+     <image l:href="#i_026.png"/>
      <subtitle>Front Light Swipes</subtitle>
      <p>Change the front light with a vertical swipe.</p>
      <p><emphasis>Value:</emphasis> off / fixed / dynamic</p>

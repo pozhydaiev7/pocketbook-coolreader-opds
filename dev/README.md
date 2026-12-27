@@ -173,6 +173,9 @@ harmless (every page of every book the same) and how a speed-up is measured befo
   generated, so they are free to share. The other books of the bench list (`ALLBOOKS` in
   `bench2.sh`: public domain books and the books of the owner) are not in the repository: put your
   own into `dev/bench/books/<any>/` or run the bench with the lab books only.
+- `dev/bench/make_rtl_books.py <folder>`: sample books in Arabic, Hebrew and Persian and a mixed FB2
+  (public texts). `BENCH_FACE`, `BENCH_ALLFONTS`, `BENCH_FALLBACK` choose the fonts, `BENCH_SELECT`
+  draws a selection.
 - `timeit.sh`, `prepare_test.sh`, `xdxf_test.sh`, `exp_elemfaces.sh`: narrower checks named in
   `CHANGELOG.md` next to the change they proved.
 

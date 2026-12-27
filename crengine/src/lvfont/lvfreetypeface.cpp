@@ -66,6 +66,16 @@
 #if (USE_HARFBUZZ == 1)
 #include <hb-ot.h>
 #endif
+#if HARFBUZZ_RTL_ONLY == 1
+#include <fribidi.h>
+#endif
+#if USE_HARFBUZZ == 1
+static inline bool isArabicChar(lChar32 c)
+{
+    return (c >= 0x0600 && c <= 0x06FF) || (c >= 0x0750 && c <= 0x077F) || (c >= 0x08A0 && c <= 0x08FF)
+        || (c >= 0xFB50 && c <= 0xFDFF) || (c >= 0xFE70 && c <= 0xFEFF);
+}
+#endif
 
 // Helpers with font metrics (units are 1/64 px)
 // #define FONT_METRIC_FLOOR(x)    ((x) & -64)
@@ -548,6 +558,7 @@ LVFreeTypeFace::LVFreeTypeFace(LVMutex &mutex, FT_Library library,
     _hintingMode = fontMan->GetHintingMode();
 #if USE_HARFBUZZ == 1
     _hb_font = 0;
+    _arabicIsBroken = false;
     _hb_buffer = hb_buffer_create();
     _hb_features.reserve(22);
     setupHBFeatures();
@@ -604,9 +615,12 @@ void LVFreeTypeFace::setHintingMode(hinting_mode_t mode) {
     // Also update HB load flags with the updated hinting mode.
     // We need this destroy/create, as only these will clear some internal HB caches
     // (ft_font->advance_cache, ft_font->cached_x_scale); hb_ft_font_set_load_flags will not.
-    if (_hb_font)
+    if (_hb_font) {
         hb_font_destroy(_hb_font);
-    _hb_font = hb_ft_font_create(_face, NULL);
+        _hb_font = 0;
+    }
+    if (HARFBUZZ_RTL_ONLY != 1) // else made anew by prepareHBFont() when it is needed
+        _hb_font = hb_ft_font_create(_face, NULL);
     if (_hb_font) {
         // Use the same load flags as we do when using FT directly, to avoid mismatching advances & raster
         int flags = FT_LOAD_DEFAULT;
@@ -787,9 +801,12 @@ bool LVFreeTypeFace::loadFromBuffer(LVByteArrayRef buf, int index, int size, css
         }
     }
 #if USE_HARFBUZZ == 1
-    if (FT_Err_Ok == error) {
-        if (_hb_font)
-            hb_font_destroy(_hb_font);
+    // HARFBUZZ_RTL_ONLY: made by prepareHBFont() at the first run of right-to-left letters
+    if (_hb_font) {
+        hb_font_destroy(_hb_font);
+        _hb_font = 0;
+    }
+    if (FT_Err_Ok == error && HARFBUZZ_RTL_ONLY != 1) {
         _hb_font = hb_ft_font_create(_face, 0);
         if ( _hb_font ) {
             // Use the same load flags as we do when using FT directly, to avoid mismatching advances & raster
@@ -935,9 +952,12 @@ LVFreeTypeFace::loadFromFile(const char *fname, int index, int size, css_font_fa
         }
     }
 #if USE_HARFBUZZ == 1
-    if (FT_Err_Ok == error) {
-        if (_hb_font)
-            hb_font_destroy(_hb_font);
+    // HARFBUZZ_RTL_ONLY: made by prepareHBFont() at the first run of right-to-left letters
+    if (_hb_font) {
+        hb_font_destroy(_hb_font);
+        _hb_font = 0;
+    }
+    if (FT_Err_Ok == error && HARFBUZZ_RTL_ONLY != 1) {
         _hb_font = hb_ft_font_create(_face, 0);
         if (!_hb_font) {
             error = FT_Err_Invalid_Argument;
@@ -1462,7 +1482,7 @@ bool LVFreeTypeFace::delHBFeature(const char *tag)
 void LVFreeTypeFace::setupHBFeatures()
 {
     _hb_features.clear();
-    if ( _shapingMode == SHAPING_MODE_HARFBUZZ ) {
+    if ( _shapingMode == SHAPING_MODE_HARFBUZZ || HARFBUZZ_RTL_ONLY == 1 ) {
         setHBFeatureValue("kern", _allowKerning ? 1 : 0);
         addHBFeature("+liga");
     }
@@ -1590,7 +1610,7 @@ bool LVFreeTypeFace::getGlyphExtraMetric( glyph_extra_metric_t metric, lUInt32 c
 #if MATHML_SUPPORT==1
     case glyph_metric_math_italics_correction:
         {
-            #if USE_HARFBUZZ==1
+            #if USE_HARFBUZZ==1 && HARFBUZZ_RTL_ONLY!=1
             if ( hb_ot_math_has_data(hb_font_get_face(_hb_font)) ) {
                 value = hb_ot_math_get_glyph_italics_correction(_hb_font, glyph_index);
                 if ( scaled_to_px )
@@ -1603,7 +1623,7 @@ bool LVFreeTypeFace::getGlyphExtraMetric( glyph_extra_metric_t metric, lUInt32 c
         break;
     case glyph_metric_math_top_accent_attachment:
         {
-            #if USE_HARFBUZZ==1
+            #if USE_HARFBUZZ==1 && HARFBUZZ_RTL_ONLY!=1
             if ( hb_ot_math_has_data(hb_font_get_face(_hb_font)) ) {
                 value = hb_ot_math_get_glyph_top_accent_attachment(_hb_font, glyph_index);
                 if ( scaled_to_px )
@@ -1619,6 +1639,182 @@ bool LVFreeTypeFace::getGlyphExtraMetric( glyph_extra_metric_t metric, lUInt32 c
     return false;
 }
 
+#if USE_HARFBUZZ == 1
+bool LVFreeTypeFace::shapedByHB(const lChar32 *text, int len, lUInt32 hints) const
+{
+    if (_shapingMode == SHAPING_MODE_HARFBUZZ)
+        return true;
+#if HARFBUZZ_RTL_ONLY == 1
+    // The direction found for the run decides: a run of digits or of brackets alone belongs to
+    // the text around it. A run without a known direction has no right-to-left letters here: it
+    // is split into runs first (measureMixedText, drawMixedText), but for the stretched signs of
+    // formulas.
+    CR_UNUSED2(text, len);
+    return (hints & LFNT_HINT_DIRECTION_KNOWN) && (hints & LFNT_HINT_DIRECTION_IS_RTL);
+#else
+    return false;
+#endif
+}
+
+bool LVFreeTypeFace::prepareHBFont()
+{
+    if (!_hb_font && _face) {
+        _hb_font = hb_ft_font_create(_face, NULL);
+        if (_hb_font) {
+            // the load flags of FreeType: the advances and the pictures of the glyphs must agree
+            int flags = FT_LOAD_DEFAULT;
+            flags |= (!_drawMonochrome ? getLoadTargetForAA(_aa_mode) : FT_LOAD_TARGET_MONO);
+            if (_hintingMode == HINTING_MODE_BYTECODE_INTERPRETOR)
+                flags |= FT_LOAD_NO_AUTOHINT;
+            else if (_hintingMode == HINTING_MODE_AUTOHINT)
+                flags |= FT_LOAD_FORCE_AUTOHINT;
+            else if (_hintingMode == HINTING_MODE_DISABLED)
+                flags |= FT_LOAD_NO_AUTOHINT | FT_LOAD_NO_HINTING;
+            hb_ft_font_set_load_flags(_hb_font, flags);
+            _arabicIsBroken = hasBrokenArabic();
+        }
+    }
+    return _hb_font != NULL;
+}
+
+bool LVFreeTypeFace::hasBrokenArabic()
+{
+    // Liberation Sans of the PocketBook firmware holds the first and the middle forms of beh, teh,
+    // noon and yeh with their body moved down from the line the letters are joined on. The first
+    // forms of noon and feh have their dots above and stand on that line: their bottoms are the
+    // same in a good font.
+    static const lChar32 forms[] = { 0xFEE7, 0xFED3 }; // noon, feh
+    FT_Pos bottom[2];
+    for (int i = 0; i < 2; i++) {
+        FT_UInt glyph = FT_Get_Char_Index(_face, forms[i]);
+        if (glyph == 0 || FT_Load_Glyph(_face, glyph, FT_LOAD_NO_SCALE | FT_LOAD_NO_BITMAP) != 0
+                || _face->glyph->format != FT_GLYPH_FORMAT_OUTLINE)
+            return false;
+        FT_BBox box;
+        FT_Outline_Get_CBox(&_face->glyph->outline, &box);
+        bottom[i] = box.yMin;
+    }
+    return bottom[0] < bottom[1] - (FT_Pos)_face->units_per_EM / 20;
+}
+#endif
+
+#if HARFBUZZ_RTL_ONLY == 1
+
+namespace {
+
+// A text split into runs of one direction, in the order of the text (Unicode Bidirectional
+// Algorithm); the direction of the whole is that of its first letter.
+struct DirectionRun {
+    int start;
+    int len;
+    int level; // odd: right to left
+};
+
+void splitByDirection( const lChar32 * text, int len, LVArray<DirectionRun> & runs )
+{
+    LVArray<FriBidiCharType> types( len, 0 );
+    LVArray<FriBidiBracketType> brackets( len, 0 );
+    LVArray<FriBidiLevel> levels( len, 0 );
+    const FriBidiChar * chars = (const FriBidiChar *)text;
+    fribidi_get_bidi_types( chars, len, types.get() );
+    fribidi_get_bracket_types( chars, len, types.get(), brackets.get() );
+    FriBidiParType direction = FRIBIDI_PAR_ON;
+    if ( fribidi_get_par_embedding_levels_ex( types.get(), brackets.get(), len, &direction, levels.get() ) == 0 ) {
+        // no memory for the algorithm
+        for ( int i = 0; i < len; i++ )
+            levels[i] = 0;
+    }
+    for ( int i = 0; i < len; i++ ) {
+        if ( runs.length() > 0 && runs[runs.length()-1].level == levels[i] ) {
+            runs[runs.length()-1].len++;
+        } else {
+            DirectionRun run = { i, 1, levels[i] };
+            runs.add( run );
+        }
+    }
+}
+
+lUInt32 directionHints( lUInt32 hints, const DirectionRun & run, int len )
+{
+    hints |= LFNT_HINT_DIRECTION_KNOWN;
+    if ( run.level & 1 )
+        hints |= LFNT_HINT_DIRECTION_IS_RTL;
+    if ( run.start > 0 )
+        hints &= ~LFNT_HINT_BEGINS_PARAGRAPH;
+    if ( run.start + run.len < len )
+        hints &= ~LFNT_HINT_ENDS_PARAGRAPH;
+    return hints;
+}
+
+} // namespace
+
+lUInt16 LVFreeTypeFace::measureMixedText(const lChar32 *text, int len, lUInt16 *widths, lUInt8 *flags,
+                                         int max_width, lChar32 def_char, TextLangCfg *lang_cfg,
+                                         int letter_spacing, bool allow_hyphenation, lUInt32 hints,
+                                         lUInt32 fallbackPassMask)
+{
+    LVArray<DirectionRun> runs;
+    splitByDirection( text, len, runs );
+    int width = 0;
+    for ( int r = 0; r < runs.length(); r++ ) {
+        const DirectionRun & run = runs[r];
+        int fit = measureText( text + run.start, run.len, widths + run.start, flags + run.start,
+                               max_width - width, def_char, lang_cfg, letter_spacing, allow_hyphenation,
+                               directionHints( hints, run, len ), fallbackPassMask );
+        for ( int i = 0; i < fit; i++ )
+            widths[run.start + i] += width;
+        if ( fit < run.len ) {
+            for ( int i = run.start + run.len; i < len; i++ )
+                flags[i] = GET_CHAR_FLAGS( text[i] );
+            return (lUInt16)(run.start + fit);
+        }
+        width = widths[run.start + run.len - 1];
+    }
+    return (lUInt16)len;
+}
+
+int LVFreeTypeFace::drawMixedText(LVDrawBuf *buf, int x, int y, const lChar32 *text, int len, lChar32 def_char,
+                                  lUInt32 *palette, bool addHyphen, TextLangCfg *lang_cfg, lUInt32 flags,
+                                  int letter_spacing, lUInt32 fallbackPassMask)
+{
+    LVArray<DirectionRun> runs;
+    splitByDirection( text, len, runs );
+    // from the order of the text to the order on the screen: at every level, from the deepest to
+    // the first, the neighbours of that level or a deeper one change places (rule L2)
+    int deepest = 0;
+    for ( int r = 0; r < runs.length(); r++ ) {
+        if ( runs[r].level > deepest )
+            deepest = runs[r].level;
+    }
+    for ( int level = deepest; level > 0; level-- ) {
+        int r = 0;
+        while ( r < runs.length() ) {
+            if ( runs[r].level < level ) {
+                r++;
+                continue;
+            }
+            int first = r;
+            while ( r < runs.length() && runs[r].level >= level )
+                r++;
+            for ( int a = first, b = r - 1; a < b; a++, b-- ) {
+                DirectionRun run = runs[a];
+                runs[a] = runs[b];
+                runs[b] = run;
+            }
+        }
+    }
+    int x0 = x;
+    for ( int r = 0; r < runs.length(); r++ ) {
+        const DirectionRun & run = runs[r];
+        x += DrawTextString( buf, x, y, text + run.start, run.len, def_char, palette,
+                             addHyphen && run.start + run.len == len, lang_cfg,
+                             directionHints( flags, run, len ), letter_spacing, -1, 0, -1, -1, fallbackPassMask );
+    }
+    return x - x0;
+}
+
+#endif // HARFBUZZ_RTL_ONLY
+
 lUInt16 LVFreeTypeFace::measureText(const lChar32 *text,
                                     int len,
                                     lUInt16 *widths,
@@ -1631,6 +1827,11 @@ lUInt16 LVFreeTypeFace::measureText(const lChar32 *text,
     FONT_GUARD
     if (len <= 0 || _face == NULL)
         return 0;
+#if HARFBUZZ_RTL_ONLY == 1
+    if (!(hints & LFNT_HINT_DIRECTION_KNOWN) && hasRtlChar(text, len))
+        return measureMixedText(text, len, widths, flags, max_width, def_char, lang_cfg, letter_spacing,
+                                allow_hyphenation, hints, fallbackPassMask);
+#endif
     LVFont* fallbackFont = getFallbackFont(fallbackPassMask);
     // if this font is fallback font but already processed
     // delegate this function to next fallback font (if exist)
@@ -1654,7 +1855,7 @@ lUInt16 LVFreeTypeFace::measureText(const lChar32 *text,
     // measure character widths
 
 #if USE_HARFBUZZ == 1
-    if (_shapingMode == SHAPING_MODE_HARFBUZZ) {
+    if (shapedByHB(text, len, hints) && prepareHBFont()) {
         // HarfBuzz full rendering mode
         /** from harfbuzz/src/hb-buffer.h
          * hb_glyph_info_t:
@@ -1703,7 +1904,10 @@ lUInt16 LVFreeTypeFace::measureText(const lChar32 *text,
         // codepoint, re-shape with filterChar()...
         if ( fallbackFont != NULL ) { // It has a fallback font, add chars as-is
             for (i = 0; i < len; i++) {
-                hb_buffer_add(_hb_buffer, (hb_codepoint_t)(text[i]), i);
+                // letters the font draws wrong are given as a code no font has: the fallback font
+                // takes them, as it takes the letters the font does not have
+                lChar32 c = _arabicIsBroken && isArabicChar(text[i]) ? 0x10FFFF : text[i];
+                hb_buffer_add(_hb_buffer, (hb_codepoint_t)c, i);
             }
         }
         else { // No fallback font, check codepoint presence or get replacement char
@@ -2412,7 +2616,7 @@ int LVFreeTypeFace::getExtraMetric(font_extra_metric_t metric, bool scaled_to_px
         TT_OS2 * os2 = (TT_OS2 *)FT_Get_Sfnt_Table(_face, FT_SFNT_OS2);
         bool has_ot_math_data = false;
 #if MATHML_SUPPORT==1
-        #if USE_HARFBUZZ==1
+        #if USE_HARFBUZZ==1 && HARFBUZZ_RTL_ONLY!=1
             has_ot_math_data = hb_ot_math_has_data(hb_font_get_face(_hb_font));
             #define VALUE_FROM_OT_MATH_CONSTANT(x) if ( has_ot_math_data ) { \
                     value = hb_ot_math_get_constant(_hb_font, HB_OT_MATH_CONSTANT_##x); \
@@ -2492,7 +2696,7 @@ int LVFreeTypeFace::getExtraMetric(font_extra_metric_t metric, bool scaled_to_px
         // Reference (and fallback values) from
         // https://mathml-refresh.github.io/mathml-core/#layout-constants-mathconstants
         case font_metric_underline_thickness: {
-            #if USE_HARFBUZZ==1
+            #if USE_HARFBUZZ==1 && HARFBUZZ_RTL_ONLY!=1
             // This will make HB fetch the value from post->table.underlineThickness
             if ( hb_ot_metrics_get_position(_hb_font, HB_OT_METRICS_TAG_UNDERLINE_SIZE, &value) )
                 value_set = true;
@@ -2755,7 +2959,7 @@ int LVFreeTypeFace::getExtraMetric(font_extra_metric_t metric, bool scaled_to_px
 }
 
 bool LVFreeTypeFace::hasOTMathSupport() const {
-#if USE_HARFBUZZ==1
+#if USE_HARFBUZZ==1 && HARFBUZZ_RTL_ONLY!=1
     return hb_ot_math_has_data(hb_font_get_face(_hb_font));
 #endif
     return false;
@@ -2768,6 +2972,11 @@ int LVFreeTypeFace::DrawTextString(LVDrawBuf *buf, int x, int y, const lChar32 *
     FONT_GUARD
     if (len <= 0 || _face == NULL)
         return 0;
+#if HARFBUZZ_RTL_ONLY == 1
+    if (!(flags & (LFNT_HINT_DIRECTION_KNOWN | LFNT_HINT_TRANSFORM_STRETCH)) && hasRtlChar(text, len))
+        return drawMixedText(buf, x, y, text, len, def_char, palette, addHyphen, lang_cfg, flags,
+                             letter_spacing, fallbackPassMask);
+#endif
     LVFont* fallbackFont = getFallbackFont(fallbackPassMask);
     // if this font is fallback font and already processed
     // delegate this function to next fallback font (if exist)
@@ -2796,7 +3005,7 @@ int LVFreeTypeFace::DrawTextString(LVDrawBuf *buf, int x, int y, const lChar32 *
     bool isHyphen = false;
     int x0 = x;
 #if USE_HARFBUZZ == 1
-    if (_shapingMode == SHAPING_MODE_HARFBUZZ) {
+    if (shapedByHB(text, len, flags) && prepareHBFont()) {
         // Full HarfBuzz text shaping
 
         // See measureText() for more comments on how to work with Harfbuzz,
@@ -2810,7 +3019,10 @@ int LVFreeTypeFace::DrawTextString(LVDrawBuf *buf, int x, int y, const lChar32 *
         // Fill HarfBuzz buffer
         if ( fallbackFont ) { // It has a fallback font, add chars as-is
             for (i = 0; i < len; i++) {
-                hb_buffer_add(_hb_buffer, (hb_codepoint_t)(text[i]), i);
+                // letters the font draws wrong are given as a code no font has: the fallback font
+                // takes them, as it takes the letters the font does not have
+                lChar32 c = _arabicIsBroken && isArabicChar(text[i]) ? 0x10FFFF : text[i];
+                hb_buffer_add(_hb_buffer, (hb_codepoint_t)c, i);
             }
         }
         else { // No fallback font, check codepoint presence or get replacement char

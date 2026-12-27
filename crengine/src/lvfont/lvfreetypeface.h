@@ -383,7 +383,7 @@ public:
 
     virtual bool kerningEnabled() {
 #if (ALLOW_KERNING==1)
-    #if USE_HARFBUZZ==1
+    #if USE_HARFBUZZ==1 && HARFBUZZ_RTL_ONLY!=1
         return _allowKerning;
 #else
         return _allowKerning && FT_HAS_KERNING( _face );
@@ -419,6 +419,23 @@ protected:
     bool getGlyphIndexInfo(lUInt32 glyph_index, glyph_info_t *glyph);
     void DrawStretchedGlyph(LVDrawBuf * buf, int glyph_index, int x, int y, int w, int h, lUInt32 * palette=NULL);
 #if USE_HARFBUZZ==1
+    /// true when HarfBuzz is to shape this run of text
+    bool shapedByHB(const lChar32 *text, int len, lUInt32 hints) const;
+    /// makes the HarfBuzz font of this face, if it is not made yet
+    bool prepareHBFont();
+    /// true when the font has Arabic letters with a wrong place of their parts
+    bool hasBrokenArabic();
+    bool _arabicIsBroken; // found by prepareHBFont()
+#if HARFBUZZ_RTL_ONLY==1
+    /// measureText() and DrawTextString() of a text with right-to-left letters and no direction
+    /// known (a title in a list, the status line): done run by run
+    lUInt16 measureMixedText(const lChar32 *text, int len, lUInt16 *widths, lUInt8 *flags,
+                             int max_width, lChar32 def_char, TextLangCfg *lang_cfg, int letter_spacing,
+                             bool allow_hyphenation, lUInt32 hints, lUInt32 fallbackPassMask);
+    int drawMixedText(LVDrawBuf *buf, int x, int y, const lChar32 *text, int len, lChar32 def_char,
+                      lUInt32 *palette, bool addHyphen, TextLangCfg *lang_cfg, lUInt32 flags,
+                      int letter_spacing, lUInt32 fallbackPassMask);
+#endif
     LVFontGlyphCacheItem *getGlyphByIndex(lUInt32 index);
     lChar32 filterChar(lChar32 code, lChar32 def_char=0);
     bool hbCalcCharWidth(struct LVCharPosInfo *posInfo, const struct LVCharTriplet &triplet,

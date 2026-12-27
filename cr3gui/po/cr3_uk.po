@@ -1438,6 +1438,15 @@ msgstr "Ширина центральної ділянки дотику"
 msgid "Page Turn Swipes"
 msgstr "Гортання сторінок жестом"
 
+msgid "Right-to-left books"
+msgstr "Книжки справа наліво"
+
+msgid "Next page on the left"
+msgstr "Наступна сторінка ліворуч"
+
+msgid "Next page on the right"
+msgstr "Наступна сторінка праворуч"
+
 #: ../src/settings.cpp:1850
 msgid "Front Light Swipes"
 msgstr "Регулювання підсвічування жестом"

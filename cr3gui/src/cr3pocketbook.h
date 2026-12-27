@@ -170,8 +170,8 @@ enum CRPbCommands {
 
 #define PB_CR3_CACHE_SIZE (0x100000 * 64)
 
-#define CR_PB_VERSION "0.0.9.1-opds-alpha3"
-#define CR_PB_BUILD_DATE "2026-12-24"
+#define CR_PB_VERSION "0.0.9.1-opds-alpha4"
+#define CR_PB_BUILD_DATE "2026-12-27"
 
 // Two switches for a package handed to a tester by hand and not published (the colour line had
 // 0 and 1 while it was a branch of its own). A published build has 1 and 0.
@@ -330,6 +330,11 @@ bool pbEnsureNetwork(const char * who);
 // (cr3pocketbook.cpp). A vertical drag sets the front light (pb_lightswipe.h): true when the
 // drag is a vertical one, startY moved to the finger when the light follows its way.
 bool pbFrontLightSwipe(int startX, int & startY, int x, int y);
+/// true when a swipe to the right shows the next page of the open book (right-to-left books)
+bool pbTurnsRightToLeft();
+/// the command of a tap zone over the text of a book: the page turns change sides in a
+/// right-to-left book
+void pbCommandForBookZone(int zone, CRPropRef props, bool longTap, int & command, int & param);
 // True, once, when the finger lifted has set the front light on its way: no tap, no page turn.
 bool pbTouchReleaseTaken();
 // True while two fingers are on the screen.

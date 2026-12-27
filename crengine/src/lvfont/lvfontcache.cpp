@@ -63,7 +63,9 @@ LVFontCacheItem *LVFontCache::findFallback(lString8 face, int size) {
             best_index = i;
         }
     }
-    if (best_index <= 0)
+    // no font of that name: nothing matches at all. (The test was "best_index <= 0": it refused
+    // the first registered font too, when it is the one asked for.)
+    if (best_index < 0 || best_match <= 0)
         return NULL;
     if (best_instance_match >= best_match)
         return _instance_list[best_instance_index];

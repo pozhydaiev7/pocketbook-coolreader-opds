@@ -62,4 +62,8 @@ set(FREETYPE_LIBRARIES freetype)
 # libcurl of the firmware is used (cr3gui links "curl"): a private curl would need the OpenSSL
 # of one firmware generation and would not start on the other.
 
+# right-to-left text of the engine: HarfBuzz shapes the letters, FriBidi orders them
+add_subdirectory(thirdparty/harfbuzz)
+add_subdirectory(thirdparty/fribidi)
+
 add_subdirectory(thirdparty/qimagescale)

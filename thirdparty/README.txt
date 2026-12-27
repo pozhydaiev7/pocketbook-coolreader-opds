@@ -16,8 +16,9 @@ InkView and the firmware's own transitive dependencies remain unchanged.
 JPEG and curl use separate ExternalProject builds to avoid upstream CMake
 integration restrictions and configure-check conflicts. They use the same
 B288 toolchain. The build uses vendored sources without network downloads.
-Application builds exclude upstream tools, tests, examples and optional
-HarfBuzz/Brotli/HVF integrations. curl supports only HTTP and HTTPS, using
+Application builds exclude upstream tools, tests, examples and the optional
+HarfBuzz/Brotli/HVF integrations of FreeType. HarfBuzz and FriBidi are built as
+libraries of their own for right-to-left text (crengine/include/crsetup.h). curl supports only HTTP and HTTPS, using
 firmware OpenSSL and the updated private zlib. Unused curl integrations
 (libssh2, libpsl, libidn2, nghttp2, c-ares, Brotli and Zstd) are disabled.
 Disabled UnRAR 4.10 sources and the unused RAR engine path were removed;

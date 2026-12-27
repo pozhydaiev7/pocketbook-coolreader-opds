@@ -35,6 +35,7 @@ of [dderugin/pocketbook-coolreader](https://github.com/dderugin/pocketbook-coolr
 
 - **Page layout by CSS:** tables, floats, borders and margins of a book are drawn as its stylesheet asks.
 - **More formats:** DOCX, ODT and FB3 books.
+- **Right-to-left books** (since 0.0.9.1): Arabic, Hebrew, Persian and other languages written from right to left, with joined letters, vowel marks and mixed lines. A swipe to the right turns their pages forward, and the tap zones change sides (*Control settings → Right-to-left books*).
 - **Font weight** from 300 to 900, *Letter spacing in justified lines*, hyphenation dictionaries in the format of the new engine.
 - **Speed:**
   - the page is written straight to the screen canvas of the firmware instead of the firmware call `Stretch()`, which took 88 ms of the 145 ms of a page turn on InkPad 4;
