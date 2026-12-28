@@ -89,6 +89,8 @@ enum CRPbCommands {
     // the file manager (pb_filemgr.h): the folder icon of the touch menu (param 0), a start from
     // the item of the Applications screen (param 1)
     PB_CMD_FILE_MANAGER,
+    // the picture under a long tap, on the whole screen (pb_imageview.h)
+    PB_CMD_VIEW_PICTURE,
 
     PB_CMD_NONE
 };
@@ -170,7 +172,7 @@ enum CRPbCommands {
 
 #define PB_CR3_CACHE_SIZE (0x100000 * 64)
 
-#define CR_PB_VERSION "0.0.9.2-opds-alpha1"
+#define CR_PB_VERSION "0.0.9.2-opds-alpha2"
 #define CR_PB_BUILD_DATE "2026-12-28"
 
 // Two switches for a package handed to a tester by hand and not published (the colour line had
@@ -339,6 +341,8 @@ void pbCommandForBookZone(int zone, CRPropRef props, bool longTap, int & command
 bool pbTouchReleaseTaken();
 // True while two fingers are on the screen.
 bool pbTwoFingersDown();
+// The places of the two fingers on the screen; false when there are not two.
+bool pbTwoFingersAt(int & x1, int & y1, int & x2, int & y2);
 // Night mode as the reader sees it: the page of a book is darker than its text.
 bool pbNightMode();
 

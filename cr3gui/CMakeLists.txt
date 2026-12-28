@@ -87,7 +87,7 @@ if (${GUI} STREQUAL CRGUI_PB)
         message("PDF and DjVu: libraries of ${PDFDJVU_DIR}")
         ADD_DEFINITIONS(-DCR3_PAGEDOC=1)
         include_directories( ${PDFDJVU_DIR}/mupdf-1.28.6-source/include ${PDFDJVU_DIR}/djvulibre-3.5.29 )
-        SET (CR3_SOURCES ${CR3_SOURCES} src/pb_pageview.cpp src/pb_pdfbook.cpp)
+        SET (CR3_SOURCES ${CR3_SOURCES} src/pb_pageview.cpp src/pb_pdfbook.cpp src/pb_imageview.cpp)
         SET (CR3_PAGEDOC_SOURCES src/pb_pagedoc.cpp src/pb_pdftext.cpp src/pb_djvutext.cpp)
         SET (CR3_PAGEDOC_LIBS ${PDFDJVU_DIR}/arm/lib/libmupdf.a ${PDFDJVU_DIR}/arm/lib/libmupdf-third.a
                               ${PDFDJVU_DIR}/arm/lib/libdjvulibre.a pthread)

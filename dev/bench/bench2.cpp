@@ -35,6 +35,14 @@
 #include <unistd.h>
 #include <zlib.h>
 
+// BENCH_FIND=<text>: the list of the search against the search by pages (cr3gui/src/pb_searchlist.h
+// and pb_findpage.h, copied next to this file by bench2.sh sync).
+#if __has_include("pb_searchlist.h") && !defined(BENCH_ENGINE_OLD)
+#include "pb_findpage.h"
+#include "pb_searchlist.h"
+#define BENCH_HAS_FIND 1
+#endif
+
 // BENCH_CITE=<page>: the selection of the citation window (cr3gui/src/citecore.h, copied next to
 // this file by the caller) is made on that page and moved by every action of the toolbar buttons;
 // the selection after each action is printed.
@@ -721,6 +729,135 @@ int main(int argc, char ** argv)
     int pages = view.getPageCount();
     double tLoad = nowMs() - t0;
 
+#ifndef BENCH_ENGINE_OLD
+    if (getenv("BENCH_PRINT") != NULL) {
+        // The fingerprint of a book in the history (hist.h): kept in the file, a renamed file
+        // found by it, a copy not taken for the book, the merge of two copies of the program.
+        // BENCH_PRINT names a folder for the files of the test.
+        const lString32 dir = Utf8ToUnicode(lString8(getenv("BENCH_PRINT"))) + "/";
+        const lString8 histFile = UnicodeToUtf8(dir) + "hist.xml";
+        int failed = 0;
+#define HIST_CHECK(what, cond) do { const bool ok_ = (cond); printf("%s: %s\n", ok_ ? "ok  " : "FAIL", what); if (!ok_) failed++; } while (0)
+        struct Make {
+            static CRFileHistRecord * record(const lString32 & dir, const char * name, int size, const char * print) {
+                CRFileHistRecord * rec = new CRFileHistRecord();
+                rec->setFileName(lString32(name));
+                rec->setFilePath(dir);
+                rec->setFileSize(size);
+                rec->setFingerprint(lString32(print));
+                rec->setTitle(lString32(name));
+                return rec;
+            }
+            static void touch(const lString32 & path) {
+                FILE * f = fopen(UnicodeToUtf8(path).c_str(), "wb");
+                if (f) { fputs("x", f); fclose(f); }
+            }
+        };
+        CRFileHist a;
+        a.getRecords().add(Make::record(dir, "old-name.fb2", 1000, "aaaa"));
+        a.getRecords().add(Make::record(dir, "copy-source.fb2", 2000, "bbbb"));
+        a.getRecords().add(Make::record(dir, "no-print.fb2", 3000, ""));
+        Make::touch(dir + "copy-source.fb2");
+        Make::touch(dir + "new-name.fb2");
+        unlink((UnicodeToUtf8(dir) + "old-name.fb2").c_str());
+        {
+            LVStreamRef out = LVOpenFileStream(histFile.c_str(), LVOM_WRITE);
+            HIST_CHECK("history written", !out.isNull() && a.saveToStream(out.get()));
+        }
+        CRFileHist b;
+        {
+            LVStreamRef in = LVOpenFileStream(histFile.c_str(), LVOM_READ);
+            HIST_CHECK("history read", !in.isNull() && b.loadFromStream(in));
+        }
+        HIST_CHECK("three records read", b.getRecords().length() == 3);
+        CRFileHistRecord * r = b.getRecord(dir + "old-name.fb2", 1000);
+        HIST_CHECK("fingerprint kept in the file", r != NULL && r->getFingerprint() == "aaaa");
+        r = b.getRecord(dir + "no-print.fb2", 3000);
+        HIST_CHECK("no fingerprint stays none", r != NULL && r->getFingerprint().empty());
+        HIST_CHECK("a name the history has is not looked for", !b.renamedTo(dir + "copy-source.fb2", lString32("aaaa")));
+        HIST_CHECK("another fingerprint is not the book", !b.renamedTo(dir + "new-name.fb2", lString32("cccc")));
+        HIST_CHECK("an empty fingerprint finds nothing", !b.renamedTo(dir + "new-name.fb2", lString32::empty_str));
+        HIST_CHECK("a copy beside its source is not renamed", !b.renamedTo(dir + "copy-of.fb2", lString32("bbbb")));
+        HIST_CHECK("a renamed file is found", b.renamedTo(dir + "new-name.fb2", lString32("aaaa")));
+        HIST_CHECK("the record has the new name", b.getRecord(dir + "new-name.fb2", 1000) != NULL
+                   && b.getRecord(dir + "old-name.fb2", 1000) == NULL);
+        HIST_CHECK("asked again: known by its name", !b.renamedTo(dir + "new-name.fb2", lString32("aaaa")));
+        // renamed back while the program runs: the old name is a name of the history again
+        Make::touch(dir + "old-name.fb2");
+        unlink((UnicodeToUtf8(dir) + "new-name.fb2").c_str());
+        HIST_CHECK("renamed back: found", b.renamedTo(dir + "old-name.fb2", lString32("aaaa")));
+        unlink((UnicodeToUtf8(dir) + "old-name.fb2").c_str());
+        Make::touch(dir + "new-name.fb2");
+        HIST_CHECK("and forth again: found", b.renamedTo(dir + "new-name.fb2", lString32("aaaa")));
+        // the merge: this copy (b) has the book under its new name; the file still has the old name
+        // and a record with no fingerprint that this copy has counted
+        b.getRecord(dir + "no-print.fb2", 3000)->setFingerprint(lString32("dddd"));
+        CRFileHist file;
+        {
+            LVStreamRef in = LVOpenFileStream(histFile.c_str(), LVOM_READ);
+            file.loadFromStream(in);
+        }
+        const lString8 mergedFile = UnicodeToUtf8(dir) + "merged.xml";
+        {
+            LVStreamRef out = LVOpenFileStream(mergedFile.c_str(), LVOM_WRITE);
+            HIST_CHECK("merge written", !out.isNull()
+                       && b.saveMergedToStream(out.get(), file, b.getRecord(dir + "new-name.fb2", 1000), 32));
+        }
+        CRFileHist m;
+        {
+            LVStreamRef in = LVOpenFileStream(mergedFile.c_str(), LVOM_READ);
+            m.loadFromStream(in);
+        }
+        HIST_CHECK("merged: the old name is not taken back", m.getRecord(dir + "old-name.fb2", 1000) == NULL);
+        HIST_CHECK("merged: the new name is there with its fingerprint", m.getRecord(dir + "new-name.fb2", 1000) != NULL
+                   && m.getRecord(dir + "new-name.fb2", 1000)->getFingerprint() == "aaaa");
+        HIST_CHECK("merged: a fingerprint counted here goes to the record of the file",
+                   m.getRecord(dir + "no-print.fb2", 3000) != NULL
+                   && m.getRecord(dir + "no-print.fb2", 3000)->getFingerprint() == "dddd");
+        HIST_CHECK("merged: three records", m.getRecords().length() == 3);
+        printf("history: %d checks failed\n", failed);
+        return failed ? 5 : 0;
+    }
+#endif
+#ifdef BENCH_HAS_FIND
+    if (getenv("BENCH_FIND") != NULL) {
+        // The list of the search (pb_searchlist.h) against the search by pages the reader goes
+        // through (pb_findpage.h): the places of both, and the time of each.
+        benchStage = "find";
+        const lString32 pattern = Utf8ToUnicode(lString8(getenv("BENCH_FIND")));
+        std::vector<PbFoundPlace> places;
+        bool more = false;
+        double f0 = nowMs();
+        pbFindAllPlaces(&view, pattern, places, more);
+        const double tList = nowMs() - f0;
+        f0 = nowMs();
+        int byPages = 0, pagesWith = 0, firstPage = -1;
+        LVArray<ldomWord> words;
+        for (int p = 0; p < pages; p++)
+            if (pbFindOnPage(&view, p, pattern, words)) {
+                byPages += words.length();
+                pagesWith++;
+                if (firstPage < 0)
+                    firstPage = p;
+            }
+        const double tPages = nowMs() - f0;
+        int listPages = 0, last = -1, wrongOrder = 0;
+        for (size_t i = 0; i < places.size(); i++) {
+            if (places[i].page != last)
+                listPages++;
+            if (places[i].page < last)
+                wrongOrder++;
+            last = places[i].page;
+        }
+        printf("find \"%s\" in %s: list %d places%s on %d pages in %.0f ms; by pages %d places on %d pages in %.0f ms; "
+               "first page %d / %d; out of order %d\n", UnicodeToUtf8(pattern).c_str(), name, (int)places.size(),
+               more ? " (more)" : "", listPages, tList, byPages, pagesWith, tPages,
+               places.empty() ? -1 : places[0].page, firstPage, wrongOrder);
+        for (size_t i = 0; i < places.size() && i < 3; i++)
+            printf("   p%d [%s]\n", places[i].page + 1, UnicodeToUtf8(places[i].text).c_str());
+        return 0;
+    }
+#endif
 #ifndef BENCH_ENGINE_OLD
     if (getenv("BENCH_SELECT") != NULL) {
         benchStage = "selection";

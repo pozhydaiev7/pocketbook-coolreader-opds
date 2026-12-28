@@ -41,6 +41,10 @@
 #define CR3_ACTION_PAGE_DOWN_10 "PAGE_DOWN_10"
 #define CR3_ACTION_PAGE_UP "PAGE_UP"
 #define CR3_ACTION_PAGE_UP_10 "PAGE_UP_10"
+// to the beginning of the next chapter and of the one before (a key had these actions, a tap
+// zone had not; dderugin/pocketbook-coolreader has them for the zones since its commit a6d1d240)
+#define CR3_ACTION_NEXT_CHAPTER "NEXT_CHAPTER"
+#define CR3_ACTION_PREV_CHAPTER "PREV_CHAPTER"
 #define CR3_ACTION_ZOOM_IN "ZOOM_IN"
 #define CR3_ACTION_ZOOM_OUT "ZOOM_OUT"
 #define CR3_ACTION_BOOKMARKS "BOOKMARKS"
@@ -108,6 +112,8 @@ static const action_def_t availableActions[] = {
     { CR3_ACTION_PAGE_DOWN_10, DCMD_PAGEDOWN, 10 },
     { CR3_ACTION_PAGE_UP, DCMD_PAGEUP, 1 },
     { CR3_ACTION_PAGE_UP_10, DCMD_PAGEUP, 10 },
+    { CR3_ACTION_NEXT_CHAPTER, DCMD_MOVE_BY_CHAPTER, 1 },
+    { CR3_ACTION_PREV_CHAPTER, DCMD_MOVE_BY_CHAPTER, -1 },
     { CR3_ACTION_ZOOM_IN, DCMD_ZOOM_IN, 0 },
     { CR3_ACTION_ZOOM_OUT, DCMD_ZOOM_OUT, 0 },
     { CR3_ACTION_BOOKMARKS, MCMD_BOOKMARK_LIST, 0 },

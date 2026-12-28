@@ -472,10 +472,21 @@ class PbPdfDoc : public PbPageDoc {
     /// of the group: the render device leaves such a group out (devBeginGroup). The groups are
     /// told apart here, before the page is drawn, because a group cannot be left out once the
     /// library has been given a clip of it.
+    /// Slot::groups, by the group: PB_GROUP_PICTURE for a group of one picture with an alpha;
+    /// PB_GROUP_BLEND when a group with a blend other than the normal one and Multiply begins
+    /// inside it, PB_GROUP_MULTIPLY for Multiply (devBeginGroup: such a group is not left out
+    /// when leaving it out would give the blend another backdrop).
+    enum { PB_GROUP_PICTURE = 1, PB_GROUP_BLEND = 2, PB_GROUP_MULTIPLY = 4 };
     struct GroupScan {
         std::vector<unsigned char> kinds;
         std::vector<int> open;      // the groups open now, by their number
         std::vector<int> pictures;  // pictures seen in each of them
+        // Groups inside the tile of a pattern are not numbered: the library draws a tile it has
+        // kept without running what the tile holds, and the numbers of the scan and of the
+        // drawing would part there.
+        int tiles;                  // tiles open
+        int tileGroups;             // groups open inside a tile
+        GroupScan() : tiles(0), tileGroups(0) { }
     };
     struct ScanDevice {
         fz_device super;
@@ -485,7 +496,7 @@ class PbPdfDoc : public PbPageDoc {
     static void scanOther(fz_device * dev) {
         GroupScan & s = *((ScanDevice *)dev)->scan;
         for (size_t i = 0; i < s.open.size(); i++)
-            s.kinds[s.open[i]] = 0;
+            s.kinds[s.open[i]] &= (unsigned char)~PB_GROUP_PICTURE;
     }
     static void scanFillPath(fz_context *, fz_device * dev, const fz_path *, int, fz_matrix, fz_colorspace *,
                              const float *, float, fz_color_params) { scanOther(dev); }
@@ -510,7 +521,13 @@ class PbPdfDoc : public PbPageDoc {
                               fz_color_params) { scanOther(dev); }
     static int scanBeginTile(fz_context *, fz_device * dev, fz_rect, fz_rect, float, float, fz_matrix, int, int) {
         scanOther(dev);
+        ((ScanDevice *)dev)->scan->tiles++;
         return 0;
+    }
+    static void scanEndTile(fz_context *, fz_device * dev) {
+        GroupScan & s = *((ScanDevice *)dev)->scan;
+        if (s.tiles > 0)
+            s.tiles--;
     }
     static void scanFillImage(fz_context *, fz_device * dev, fz_image * image, fz_matrix, float, fz_color_params) {
         GroupScan & s = *((ScanDevice *)dev)->scan;
@@ -525,16 +542,28 @@ class PbPdfDoc : public PbPageDoc {
         GroupScan & s = *((ScanDevice *)dev)->scan;
         // a group inside a group: the outer one holds more than a picture
         scanOther(dev);
+        // ... and a blend: what it is laid over is the business of the groups around it
+        if (blendmode != 0)
+            for (size_t i = 0; i < s.open.size(); i++)
+                s.kinds[s.open[i]] |= blendmode == FZ_BLEND_MULTIPLY ? PB_GROUP_MULTIPLY : PB_GROUP_BLEND;
+        if (s.tiles > 0) {
+            s.tileGroups++;
+            return;
+        }
         s.open.push_back((int)s.kinds.size());
         s.pictures.push_back(0);
-        s.kinds.push_back(blendmode == 0 && !knockout && alpha < 0.999f ? 1 : 0);
+        s.kinds.push_back(blendmode == 0 && !knockout && alpha < 0.999f ? PB_GROUP_PICTURE : 0);
     }
     static void scanEndGroup(fz_context *, fz_device * dev) {
         GroupScan & s = *((ScanDevice *)dev)->scan;
+        if (s.tiles > 0 && s.tileGroups > 0) {
+            s.tileGroups--;
+            return;
+        }
         if (s.open.empty())
             return;
         if (s.pictures.back() != 1)
-            s.kinds[s.open.back()] = 0;
+            s.kinds[s.open.back()] &= (unsigned char)~PB_GROUP_PICTURE;
         s.open.pop_back();
         s.pictures.pop_back();
     }
@@ -561,6 +590,7 @@ class PbPdfDoc : public PbPageDoc {
             sd->super.clip_image_mask = scanClipImageMask;
             sd->super.begin_mask = scanBeginMask;
             sd->super.begin_tile = scanBeginTile;
+            sd->super.end_tile = scanEndTile;
             sd->super.begin_group = scanBeginGroup;
             sd->super.end_group = scanEndGroup;
             fz_run_display_list(_ctx, list, dev, fz_identity, fz_infinite_rect, NULL);
@@ -573,7 +603,7 @@ class PbPdfDoc : public PbPageDoc {
             ok = false;
         }
         // (a page that could not be walked to its end: every group is drawn by the library)
-        if (ok && scan.open.empty())
+        if (ok && scan.open.empty() && scan.tiles == 0)
             kinds.swap(scan.kinds);
         else
             kinds.clear();
@@ -664,6 +694,7 @@ class PbPdfDoc : public PbPageDoc {
         int realGroups;                     // of them, those the library draws
         unsigned char leftOut[MAX_GROUPS];  // by the open group: 0 drawn by the library, 1 and 2 left out
         float groupAlpha;                   // the alpha of the group of one picture that is open, or 1
+        int tiles;                          // tiles of patterns open: groups inside them are the library's
         bool enabled;                       // groups may be left out
     };
     static void pushClip(ImageDevice * self, const fz_rect * rect) {
@@ -721,14 +752,30 @@ class PbPdfDoc : public PbPageDoc {
     static void devBeginGroup(fz_context * ctx, fz_device * dev, fz_rect area, fz_colorspace * cs, int isolated,
                               int knockout, int blendmode, float alpha) {
         ImageDevice * self = (ImageDevice *)dev;
+        if (self->tiles > 0) {
+            // inside the tile of a pattern: not numbered (scanBeginGroup), drawn by the library
+            self->groupTop++;
+            if (self->groupTop <= ImageDevice::MAX_GROUPS)
+                self->leftOut[self->groupTop - 1] = 0;
+            self->realGroups++;
+            pushClip(self, NULL);
+            fz_begin_group(ctx, dev->passthrough, area, cs, isolated, knockout, blendmode, alpha);
+            return;
+        }
         const int n = self->groupNo++;
+        const int flags = self->enabled && n < self->kindCount ? self->kinds[n] : 0;
         // 1: one picture laid over the page with an alpha; it is drawn with that alpha (fillImage)
-        int kind = self->enabled && n < self->kindCount ? self->kinds[n] : 0;
+        int kind = (flags & PB_GROUP_PICTURE) ? 1 : 0;
         // 2: a plain group over the page itself (the page of a book laid out in InDesign is one):
         // what it holds is drawn over the page one thing after another, which is what laying the
-        // whole group over the page with the normal blend and no alpha gives
-        if (kind == 0 && self->enabled && self->realGroups == 0 && self->groupAlpha >= 1.0f && alpha >= 0.999f
-                && blendmode == 0 && !knockout)
+        // whole group over the page with the normal blend and no alpha gives. An isolated group
+        // gives the blends inside it a clear backdrop, the page gives them what is drawn so far:
+        // such a group is left out only when it holds no blend, or holds Multiply alone and is
+        // the first group of the page, laid on the white paper (Multiply with white changes
+        // nothing; Screen or Difference with white would).
+        if (kind == 0 && self->enabled && n < self->kindCount && self->realGroups == 0 && self->groupAlpha >= 1.0f
+                && alpha >= 0.999f && blendmode == 0 && !knockout
+                && (!isolated || (!(flags & PB_GROUP_BLEND) && (!(flags & PB_GROUP_MULTIPLY) || n == 0))))
             kind = 2;
         if (self->groupTop >= ImageDevice::MAX_GROUPS)
             kind = 0;
@@ -765,10 +812,13 @@ class PbPdfDoc : public PbPageDoc {
     static int devBeginTile(fz_context * ctx, fz_device * dev, fz_rect area, fz_rect view, float xstep, float ystep,
                             fz_matrix ctm, int id, int docId) {
         pushClip((ImageDevice *)dev, NULL);
+        ((ImageDevice *)dev)->tiles++;
         return fz_begin_tile_tid(ctx, dev->passthrough, area, view, xstep, ystep, ctm, id, docId);
     }
     static void devEndTile(fz_context * ctx, fz_device * dev) {
         popClip((ImageDevice *)dev);
+        if (((ImageDevice *)dev)->tiles > 0)
+            ((ImageDevice *)dev)->tiles--;
         fz_end_tile(ctx, dev->passthrough);
     }
     // (a copy in colour is three bytes a pixel: it is kept with fewer pixels, 24 MB at most)
@@ -1181,6 +1231,7 @@ public:
             images->groupTop = 0;
             images->realGroups = 0;
             images->groupAlpha = 1.0f;
+            images->tiles = 0;
             // (PB_PAGEDOC_GROUPS: every group drawn by the library, for the PC bench to compare)
             images->enabled = !getenv("PB_PAGEDOC_GROUPS");
             images->super.fill_image = fillImage;

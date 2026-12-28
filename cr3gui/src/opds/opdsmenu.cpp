@@ -551,10 +551,22 @@ void OpdsItem::Draw(LVDrawBuf & buf, lvRect & rc, CRRectSkinRef skin, CRRectSkin
         int gap = sf->getHeight() / 8;
         int total = tf->getHeight() + gap + sf->getHeight();
         int y = r.top + (r.height() - total) / 2;
-        lString32 t = fitText(tf, _title, r.width());
-        lString32 s = fitText(sf, _subtitle, r.width());
-        tf->DrawTextString(&buf, r.left, y, t.c_str(), t.length(), U'?', NULL, false, 0);
-        sf->DrawTextString(&buf, r.left, y + tf->getHeight() + gap, s.c_str(), s.length(), U'?', NULL, false, 0);
+        // The page number at the right edge and the mark of the current row, as a row of one line
+        // has them (they were left out here: the places found and the scales showed neither).
+        lvRect tr = r;
+        if (!aside.empty()) {
+            int aw = textWidth(sf, aside);
+            sf->DrawTextString(&buf, r.right - aw, y + tf->getBaseline() - sf->getBaseline(),
+                               aside.c_str(), aside.length(), U'?', NULL, false, 0);
+            tr.right -= aw + sf->getHeight();
+        }
+        int titleLeft = tr.left;
+        if (mark)
+            titleLeft += drawRowMark(buf, tr.left, y, tf->getHeight(), tf->getHeight(), skin->getTextColor());
+        lString32 t = fitText(tf, _title, tr.right - titleLeft);
+        lString32 s = fitText(sf, _subtitle, tr.width());
+        tf->DrawTextString(&buf, titleLeft, y, t.c_str(), t.length(), U'?', NULL, false, 0);
+        sf->DrawTextString(&buf, tr.left, y + tf->getHeight() + gap, s.c_str(), s.length(), U'?', NULL, false, 0);
     }
     buf.SetClipRect(&oldClip);
 }
@@ -583,10 +595,10 @@ void OpdsItem::drawLine(LVDrawBuf & buf, const InfoLine & line, const lvRect & r
     line.font->DrawTextString(&buf, x, top, t.c_str(), t.length(), U'?', NULL, false, 0);
 }
 
-void activate(CRGUIWindowManager * wm, OpdsMenu * menu)
+void activate(CRGUIWindowManager * wm, OpdsMenu * menu, int page)
 {
     menu->reconfigure(0);
-    menu->setCurPage(0);
+    menu->setCurPage(page > 0 ? page : 0);
     wm->activateWindow(menu);
     wm->update(true);
     CRLog::info("Touch list shown, %d items, top window is the list: %d",

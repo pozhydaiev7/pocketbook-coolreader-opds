@@ -23,7 +23,10 @@ What this version has over the CoolReader it comes from:
 - **Footnotes at the bottom of the page** in EPUB, not only in FB2.
 - **Colour on colour screens:** covers, illustrations, PDF and DjVu.
 - **Right-to-left books:** Arabic, Hebrew and Persian, with pages turned from right to left.
-- **Contents** with levels that fold, **bookmarks** with names, **citations** selected with a finger.
+- **Contents** with levels that fold and a search of a chapter by its name, **bookmarks** with names, **citations** selected with a finger.
+- **Illustrations on the whole screen:** a long tap on a picture opens it, enlarged up to 8 times, moved with a finger and turned.
+- **Search results as a list:** every place found, with a piece of its text, the chapter and the page.
+- **A renamed book file** opens where the book was left.
 - **Main menu** you can set up for yourself.
 - **Update from the program:** any version can be chosen, and the previous one comes back if the new one does not start.
 - **Its own icon** on the *Applications* screen.
@@ -315,6 +318,8 @@ g++ -std=c++11 -Wall -I.. opdsfeed_test.cpp ../opdsfeed.cpp -o opdsfeed_test && 
 
 - **CoolReader 3 and CREngine:** Vadim Lopatin ([buggins/coolreader](https://github.com/buggins/coolreader)).
 - **PocketBook port of CREngine 3.2.59 and the updated bundled libraries:** Dmitrij Derjugin ([dderugin/pocketbook-coolreader](https://github.com/dderugin/pocketbook-coolreader)).
+  The picture viewer, the list of search results, the search of a chapter in the contents, the actions "Next Chapter" and "Previous Chapter" for tap zones
+  and the book known under another file name are made after the same features of his fork, written anew for this program.
 - **PocketBook port:** pkb ([sourceforge](https://sourceforge.net/p/crengine/crengine/ci/pocketbook-port/tree/)).
 - **PocketBook fork 0.0.6-17-62.1:** blchinezu ([blchinezu/pocketbook-coolreader](https://github.com/blchinezu/pocketbook-coolreader)) and its contributors.
 - **Community build 0.0.6-17-62.2 and the pb740fw5 skin:** sergkv12 ([4pda](https://4pda.to/forum/index.php?showtopic=886480)).

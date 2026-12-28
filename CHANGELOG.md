@@ -1,5 +1,104 @@
 # Changelog
 
+## 0.0.9.2-opds-alpha2 — 2026-12-28
+
+Five features made after those of Dmitrij Derjugin's PocketBook fork
+([dderugin/pocketbook-coolreader](https://github.com/dderugin/pocketbook-coolreader), his December 2026
+work), chosen by the owner; his code was read and the features written anew for the windows, the menus
+and the colour screens of this program. Compiled for the reader; **not run on a reader yet**.
+
+### A picture of a book on the whole screen
+
+- A long tap on a picture opens it (`cr3gui/src/pb_imageview.h`, `PbImageWindow`; his
+  `CRPocketBookIllustrationWindow`, commit `b9fe3b9b`). Fitted into the screen; the panel at the bottom:
+  minus, plus (1.4 times a step, up to 8 times the fitted size), "Fit", a quarter turn, the cross. A drag
+  moves the picture, a pinch enlarges and reduces it when the fingers are lifted; the page keys enlarge
+  and reduce, Up and Down move, Back closes.
+- The picture is decoded once and kept while the window is open (at most 12 megapixels gray, 6 in
+  colour); a frame is scaled from it by `pbBlitGray` / `pbBlitColor`. A colour screen shows colour; in
+  the night mode the picture is not inverted, the panel is.
+- A picture that is a link: the menu "View the picture" / "Go to the link". A picture with both sides
+  under a twelfth of the width of the screen (an initial, an ornament) is none: the long tap of the zone.
+- Not over the pages of a PDF or a DjVu shown as they are (that window has its own touch handling and
+  scales); in a PDF read as a book it works as in any book. Built with the PDF and DjVu part only.
+- PC: the formulas of the view drawn on a test picture (fit, a corner at 2.7 times, three quarter turns)
+  and looked at.
+
+### The places found, as a list
+
+- **The panel of the search over a book** (`cr3gui/src/selnavig.cpp`): the window of the search had no
+  height, and nothing on the screen told that a search was on. Now: the cross, the text looked for (a tap
+  types another), back, on, "List". At the bottom, or at the top when a place found lies under it. A tap
+  on the right half of the page or a swipe to the left goes on, the left half or a swipe to the right
+  goes back.
+- **The list** (`cr3gui/src/pb_searchlist.h`, his commit `4c052fe4`): every place with a piece of its
+  paragraph, the chapter and the page; the places of the page shown are marked and the list opens on
+  their screen. One pass of the engine over the book (`ldomDocument::findText`), at most 500 places.
+- **Over the pages of a PDF or a DjVu** (`PbPageWindow::showFoundList`): the button "List" of the panel;
+  a row for every page that has a place, with the words around the first one. The file is read through
+  once for a text, with the progress bar.
+
+### A chapter found by a part of its name
+
+- Both contents windows (`pb_toc.cpp`, `pb_toclist.cpp`; his commit `52908e38`): a contents of more than
+  20 entries begins with "Find a chapter". The chapters that have the text typed are shown, those of
+  closed branches too; "Show the whole contents" brings the list back.
+- Each contents window shows the chapters found itself. The first package showed them, and the whole
+  contents after "Show the whole contents", as the plain list also when the touch contents had been
+  open (the owner: "the formatting of my contents is destroyed, the font is small"). The touch contents
+  window is now opened again with the chapters found as its entries (`CRTocMenu::foundMode`,
+  `PbTocList::showTouch`); the plain list adds under a chapter the part of the book it is in.
+
+### Next and previous chapter for the tap zones
+
+- `cr3gui/src/settings.cpp`: the actions `NEXT_CHAPTER` and `PREV_CHAPTER` (the keys had them; his commit
+  `a6d1d240`). In a right-to-left book their zones change sides as those of the page turns do. Over the
+  pages of a PDF or a DjVu they go by the chapters of its contents (`PbPageWindow::onCommand`).
+
+### A book whose file was renamed
+
+- The history knew a book by its name and size: a renamed file began anew. A record now keeps a
+  fingerprint of the file (`doc-fingerprint` in `.cr3hist`; the digest of 12 parts of the file the
+  position sync uses, `kosync::partialMd5`; an older version of the program passes the tag by).
+- A file the history does not know by name is looked for by size and fingerprint among the records whose
+  own file is gone (`CRFileHist::renamedTo`); a record found takes the new name. A file that is still
+  there is a copy and keeps its own place.
+- The books read before this version get their fingerprints when a book is opened, once each, while
+  their files are on the card.
+- Not covered: a book inside an archive, a file whose content was changed, a PDF or a DjVu shown as its
+  pages (its place is kept by the path of the file).
+
+### After a review of the code of the day
+
+The code of this version and of `0.0.9.2-opds-alpha1` was read by a reviewer (a separate Claude Opus
+agent) in four rounds, until no objection was left. Found by reading, fixed before any of it ran on a
+reader:
+
+- **The search panel over a book** was never drawn: the window kept its empty rectangle, which the
+  window manager does not draw, while it took every touch. It has the whole screen now. Closing it by
+  the cross read the window after it was deleted.
+- **"Find a chapter"**: the window of the keyboard did not pass the commands of the contents on, so the
+  text typed was lost.
+- **The picture window** closed by its cross stayed on the screen until the next event.
+- **A renamed book in an archive** was not known: the history keeps the size of the book unpacked, the
+  lookup compared the size of the archive. The size is not compared any more; a record gets a
+  fingerprint only of the file that was read (its size, or a ZIP by its first bytes).
+- **Rows with a second line** (`OpdsItem::Draw`) showed neither the page number nor the mark of the
+  current row: the found lists had no page numbers, the list of the scales of a PDF no mark.
+- **The found lists** opened on their first screen whatever the page read; made anew after the book is
+  laid out again (a turn of the screen); a place on the last line could lie under the panel.
+- **PDF, alpha1** (`pb_pagedoc.cpp`): groups inside the tile of a pattern are not numbered (the library
+  skips the content of a tile it has kept, and the numbers of the scan and of the drawing parted); an
+  isolated group is left out only when it holds no blend, or Multiply alone as the first group of the
+  page (Screen or Difference would get the white paper for a backdrop). The file of the owner is drawn
+  as before, at the same speed.
+- A book renamed and renamed back in one run of the program keeps its record.
+
+### Not done of the plan
+
+- The list of the places is made in one pass with no way to stop it; the plan had it filled by parts.
+- The arrow keys Left and Right do not move a picture (no commands of the key maps for them were found).
+
 ## 0.0.9.2-opds-alpha1 — 2026-12-28
 
 ### PDF: a picture drawn on many pages is decoded once

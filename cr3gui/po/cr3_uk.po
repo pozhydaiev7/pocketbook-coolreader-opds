@@ -3510,3 +3510,27 @@ msgstr "Наприклад: 192.168.1.10:8080 або https://cloud.example.com/r
 
 msgid "The computer does not let in without a login. Turn off the anonymous connection and fill in the login and the password of Windows or of the network disk."
 msgstr "Комп'ютер не пускає без логіна. Вимкніть анонімне під'єднання й укажіть логін і пароль Windows або мережевого диска."
+
+msgid "Fit"
+msgstr "Вписати"
+
+msgid "List"
+msgstr "Список"
+
+msgid "Found"
+msgstr "Знайдено"
+
+msgid "The first 500 places are shown"
+msgstr "Показано перші 500 місць"
+
+msgid "View the picture"
+msgstr "Переглянути картинку"
+
+msgid "Go to the link"
+msgstr "Перейти за посиланням"
+
+msgid "Find a chapter"
+msgstr "Знайти розділ"
+
+msgid "Show the whole contents"
+msgstr "Показати весь зміст"

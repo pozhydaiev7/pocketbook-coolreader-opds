@@ -79,6 +79,10 @@ sync)
         rsync -a --delete "$SRC/data/common/system/share/cr3/" "$D/data/common/system/share/cr3/"
         cp "$HERE/CMakeLists.txt" "$D/CMakeLists.txt"
         cp "$HERE/bench2.cpp" "$D/bench/bench.cpp"
+        # the headers of the program the bench tests, when the clone has them (BENCH_FIND)
+        for h in pb_findpage.h pb_searchlist.h; do
+            [ -f "$HERE/../../cr3gui/src/$h" ] && tr -d '\r' < "$HERE/../../cr3gui/src/$h" > "$D/bench/$h"
+        done
     else
         SRC=$HOME/PBDEV/sources/cr3-fork-66
         mkdir -p "$D/cr3gui/data" "$D/data/common/system/share" "$D/harness"

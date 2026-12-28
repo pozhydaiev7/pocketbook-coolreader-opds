@@ -9,6 +9,7 @@
 #include "mainwnd.h"
 #include "cr3pocketbook.h"
 #include "pb_toc.h"
+#include "pb_toclist.h"
 #include "opds/opdsmenu.h"
 
 // defined in tocdlg.cpp
@@ -115,6 +116,8 @@ void CRTocMenuItem::Draw( LVDrawBuf & buf, lvRect & rc, CRRectSkinRef skin,
 // with the inverse on the contents stayed light). A menu whose page stays draws only the rows
 // that have changed; an inverted window is drawn whole each time, or the part left alone would be
 // inverted once more.
+bool CRTocMenu::foundMode = false;
+
 void CRTocMenu::draw()
 {
     const bool night = pbNightMode();
@@ -150,7 +153,7 @@ bool CRTocMenu::onTouchEvent( int x, int y, CRGUITouchEventType evType )
             // keys then asked for a row that is not there).
             std::vector<int> rows;
             _tree.rows( rows );
-            _selectedItem = PbTocTree::rowOf( rows, _current );
+            _selectedItem = PbTocTree::rowOf( rows, _current ) + findRows();
             setCurPage( page );
             invalidateControls();
             _pageUpdate = true;
@@ -167,6 +170,15 @@ void CRTocMenu::fillItems()
     std::vector<int> rows;
     _tree.rows( rows );
     const bool branched = _tree.branched();
+    // a long contents: the search of a chapter by a part of its name (pb_toclist.h), its first
+    // row; over the chapters found, the way back to the whole contents
+    if ( _found )
+        addItem( new CRTocMenuItem( this, PB_TOC_LIST_CMD_FIND_ALL,
+                                    lString32(opdsui::MARK_UP) + lString32(_("Show the whole contents")), 0, false,
+                                    false, -1, -1 ) );
+    else if ( findRows() > 0 )
+        addItem( new CRTocMenuItem( this, PB_TOC_LIST_CMD_FIND, lString32(_("Find a chapter")) + U"\x2026", 0, false,
+                                    false, -1, -1 ) );
     for ( size_t r = 0; r < rows.size(); r++ ) {
         const int i = rows[r];
         const Entry & e = _entries[i];
@@ -191,7 +203,8 @@ CRTocMenu::CRTocMenu( CRGUIWindowManager * wm, CRPropRef newProps, int id,
     int length, int currentPage )
 : CRFullScreenMenu( wm, id, lString32(_("Contents")), 8, rc ),
   props( newProps ),
-  _menuAccelerators( menuAccelerators ), _current( 0 ), _showPages( true ), _menuItemId(mm_TouchTOC)
+  _menuAccelerators( menuAccelerators ), _current( 0 ), _showPages( true ), _found( foundMode ),
+  _menuItemId(mm_TouchTOC)
 {
     CRLog::trace("showTocTouchMenu(): Construct");
 
@@ -212,7 +225,7 @@ CRTocMenu::CRTocMenu( CRGUIWindowManager * wm, CRPropRef newProps, int id,
     if ( _showPages && !_wm->getSkin()->getMenuSkin( U"#touch-toc-dots" ).isNull() )
         setSkinName( U"#touch-toc-dots" );
 
-    if ( length ) {
+    if ( length || _found ) {
         std::vector<int> levels;
         for ( int i = 0; i < length; i++ ) {
             Entry e;
@@ -229,7 +242,11 @@ CRTocMenu::CRTocMenu( CRGUIWindowManager * wm, CRPropRef newProps, int id,
         fillItems();
         std::vector<int> rows;
         _tree.rows( rows );
-        _selectedItem = PbTocTree::rowOf( rows, _current );
+        _selectedItem = length ? PbTocTree::rowOf( rows, _current ) + findRows() : 0;
+        // the whole contents are kept for the search of a chapter (PbTocList): the chapters found
+        // come back as the entries of a window like this one
+        if ( !_found )
+            PbTocList::instance().keep( tocItems, length, currentPage, true );
     }
 
     // Empty contents - shouldn't reach this

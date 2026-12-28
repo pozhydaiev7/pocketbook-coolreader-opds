@@ -177,6 +177,10 @@ private:
     lString32 _series;
     lvpos_t   _size;
     int       _domVersion;
+    // What the file holds, told by parts of it (the program gives it: on PocketBook the digest
+    // the position sync names a book by). A book whose file was given another name is found by
+    // it (CRFileHist::renamedTo). Empty when it was never asked for.
+    lString32 _fingerprint;
     LVPtrVector<CRBookmark> _bookmarks;
     CRBookmark _lastpos;
 public:
@@ -200,6 +204,8 @@ public:
     lString32 getFilePathName() { return _fpath + _fname; }
     lvpos_t   getFileSize() const { return _size; }
     int getDOMversion() const { return _domVersion; }
+    lString32 getFingerprint() const { return _fingerprint; }
+    void setFingerprint( const lString32 & s ) { _fingerprint = s; }
     void setTitle( const lString32 & s ) { _title = s; }
     void setAuthor( const lString32 & s ) { _author = s; }
     void setSeries( const lString32 & s ) { _series = s; }
@@ -219,6 +225,7 @@ public:
         , _author(v._author)
         , _series(v._series)
         , _size(v._size)
+        , _fingerprint(v._fingerprint)
         , _bookmarks(v._bookmarks)
         , _lastpos(v._lastpos)
         , _domVersion(v._domVersion)
@@ -266,6 +273,15 @@ public:
     void drop( int index );
     /// A record of this name and size was taken out of the history by other means.
     void dropped( const lString32 & name, lvpos_t size );
+    /// A book of the history under another name: the history has no record of the name given,
+    /// and has one of that fingerprint whose own file is gone (a file
+    /// that is still there is a copy, with a place of its own). The record takes the new name and
+    /// path, its old name is not taken back from the history file. True when a record was found.
+    /// After an idea of Dmitrij Derjugin's PocketBook fork (dderugin/pocketbook-coolreader), where
+    /// a book is known by the CRC of its whole file; here by the digest of 12 parts of it.
+    /// The size of the file is not asked for: a book in an archive is kept with the name of the
+    /// archive and the size of the book unpacked.
+    bool renamedTo( const lString32 & fpathname, const lString32 & fingerprint );
     bool saveToStream( LVStream * stream );
     CRFileHistRecord * savePosition( lString32 fpathname, size_t sz, 
         const lString32 & title,

@@ -270,6 +270,14 @@ private:
     void screenEnd(int & page, int & pos);
     void searchGo(int page, int pos, int direction);
     void searchButtons(std::vector<lvRect> & rects);
+    // The list of the pages that have a place (the button "List" of the panel; pb_searchlist.h):
+    // the pages, a piece of the text of each, and what was looked for when it was made.
+    std::vector<int> _listPages;
+    std::vector<lString32> _listTexts;
+    lString32 _listFor;
+    bool _listMore;
+    void showFoundList();
+    void foundListChosen(int index);
     void drawFound(LVDrawBuf * canvas);
     void drawSearchPanel(LVDrawBuf * canvas);
     bool searchTouch(int x, int y, CRGUITouchEventType evType);

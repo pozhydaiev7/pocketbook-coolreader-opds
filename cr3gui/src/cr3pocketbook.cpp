@@ -45,6 +45,7 @@
 #ifdef CR3_PAGEDOC
 #include "pb_pageview.h"
 #include "pb_pdfbook.h"
+#include "pb_imageview.h"
 #endif
 #include "pb_toclist.h"
 #include "pb_keyboard.h"
@@ -3557,6 +3558,7 @@ public:
         // the password of the position sync were not kept, and the next tap went to the book).
         if (OpdsBrowser::isOpdsCommand(command) || PbStatsView::isStatsCommand(command)
                 || PbFileManager::isCommand(command) || PbWifiTransfer::isCommand(command)
+                || PbTocList::isTocListCommand(command)
                 || command == PB_CMD_BOOKMARK_NAME_APPLY || command == PB_CMD_BOOKMARK_NAME_CANCEL
 #ifdef CR3_PAGEDOC
                 || command == PB_PAGEVIEW_CMD_MARK_NAME_APPLY || command == PB_PAGEVIEW_CMD_MARK_NAME_CANCEL
@@ -4123,6 +4125,16 @@ public:
     }
 };
 
+#ifdef CR3_PAGEDOC
+// A long tap on a picture that is a link: the picture on the whole screen, or the link.
+static LVImageSourceRef pbPictureAsked;
+static imenu picture_linkMenu[] = {
+    {ITEM_ACTIVE, PB_CMD_VIEW_PICTURE, NULL, NULL},
+    {ITEM_ACTIVE, MCMD_GO_LINK, NULL, NULL},
+    { 0, 0, NULL, NULL }
+};
+#endif
+
 static imenu link_contextMenu[] = {
     {ITEM_ACTIVE, MCMD_GO_LINK, NULL, NULL},
     {ITEM_ACTIVE, PB_CMD_NONE, NULL, NULL},
@@ -4468,6 +4480,35 @@ protected:
                 int command = 0, param = 0;
                 pbCommandForBookZone(tapZone, getProps(), CRTOUCH_DOWN_LONG == evType, command, param);
 
+#ifdef CR3_PAGEDOC
+                // A long tap on a picture shows it on the whole screen (pb_imageview.h), whatever
+                // the long tap of the zone does; a letter or an ornament drawn as a picture is none.
+                if (CRTOUCH_DOWN_LONG == evType) {
+                    LVImageSourceRef picture = _docview->getImageByPoint(pt);
+                    if (PbImageWindow::worthShowing(picture, ScreenWidth())) {
+                        ldomXPointer at = _docview->getNodeByPoint(pt);
+                        const lString32 href = at.isNull() ? lString32::empty_str : at.getHRef();
+                        if (href.empty()) {
+                            if (PbImageWindow::open(_wm, picture)) {
+                                _wm->postEvent(new CRGUIUpdateEvent(true));
+                                return true;
+                            }
+                        } else {
+                            // the picture is a link: the reader chooses
+                            static lString8 viewText, linkText;
+                            viewText = UnicodeToUtf8(lString32(_("View the picture")));
+                            linkText = UnicodeToUtf8(lString32(_("Go to the link")));
+                            picture_linkMenu[0].text = const_cast<char *>(viewText.c_str());
+                            picture_linkMenu[1].text = const_cast<char *>(linkText.c_str());
+                            pbPictureAsked = picture;
+                            m_link = href;
+                            link_altParm = 0;
+                            OpenMenu(picture_linkMenu, PB_CMD_VIEW_PICTURE, pt.x, pt.y, handle_LinksContextMenu);
+                            return true;
+                        }
+                    }
+                }
+#endif
                 // the text node under the finger is used by the dictionary, a link and a long tap only
                 ldomXPointer p;
                 if (command == MCMD_DICT || command == MCMD_GO_LINK || CRTOUCH_DOWN_LONG == evType)
@@ -4741,6 +4782,15 @@ public:
         // the books sent over Wi-Fi (pb_wifitransfer.h)
         if (PbWifiTransfer::isCommand(command))
             return PbWifiTransfer::instance().onCommand(_wm, command, params);
+#ifdef CR3_PAGEDOC
+        if (command == PB_CMD_VIEW_PICTURE) {
+            LVImageSourceRef picture = pbPictureAsked;
+            pbPictureAsked.Clear();
+            if (!picture.isNull())
+                PbImageWindow::open(_wm, picture);
+            return true;
+        }
+#endif
         if (command == PB_CMD_FILE_MANAGER) {
             if (params == 1)
                 PbFileManager::instance().openAtStart(_wm);
@@ -9076,7 +9126,9 @@ bool pbTurnsRightToLeft()
 
 static bool isPageTurnCommand(int command)
 {
-    return command == DCMD_PAGEDOWN || command == DCMD_PAGEUP
+    // (the moves by a chapter go forward and back as the page turns do: in a right-to-left
+    // book their zones change sides with them)
+    return command == DCMD_PAGEDOWN || command == DCMD_PAGEUP || command == DCMD_MOVE_BY_CHAPTER
         || command == PB_CMD_PAGEDOWN_REPEAT || command == PB_CMD_PAGEUP_REPEAT;
 }
 
@@ -9140,21 +9192,28 @@ bool pbTouchReleaseTaken()
 
 // True while two fingers are on the screen: the firmware reports the places of both (the same
 // test the window of a book starts its pinch with).
-bool pbTwoFingersDown()
+bool pbTwoFingersAt(int & x1, int & y1, int & x2, int & y2)
 {
 #if defined(POCKETBOOK_PRO) && !defined(POCKETBOOK_PRO_PRO2)
     iv_mtinfo * mti;
     if (inkview_GetTouchInfo && (mti = (*inkview_GetTouchInfo)())) {
         iv_mtinfo_54 * mti54 = (iv_mtinfo_54 *)mti; // iv_mtinfo changed starting with firmware 5.4
         const bool mtinfo_new = (fw_major > 5) || (fw_major == 5 && fw_minor >= 4);
-        const int X1 = mtinfo_new ? mti54[0].x : mti[0].x;
-        const int Y1 = mtinfo_new ? mti54[0].y : mti[0].y;
-        const int X2 = mtinfo_new ? mti54[1].x : mti[1].x;
-        const int Y2 = mtinfo_new ? mti54[1].y : mti[1].y;
-        return (X1 != 0 || Y1 != 0) && (X2 != 0 || Y2 != 0);
+        x1 = mtinfo_new ? mti54[0].x : mti[0].x;
+        y1 = mtinfo_new ? mti54[0].y : mti[0].y;
+        x2 = mtinfo_new ? mti54[1].x : mti[1].x;
+        y2 = mtinfo_new ? mti54[1].y : mti[1].y;
+        return (x1 != 0 || y1 != 0) && (x2 != 0 || y2 != 0) && (x1 != x2 || y1 != y2);
     }
 #endif
+    (void)x1; (void)y1; (void)x2; (void)y2;
     return false;
+}
+
+bool pbTwoFingersDown()
+{
+    int x1 = 0, y1 = 0, x2 = 0, y2 = 0;
+    return pbTwoFingersAt(x1, y1, x2, y2);
 }
 
 bool pbNetworkConnected() {

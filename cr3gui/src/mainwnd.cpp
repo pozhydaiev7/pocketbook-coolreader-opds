@@ -729,6 +729,75 @@ void V3DocViewWin::closing()
 #endif
 }
 
+#if defined(CR_POCKETBOOK) && defined(POCKETBOOK_PRO)
+/// The fingerprint of a file of the card: the digest the position sync names a book by (parts of
+/// the file, 12 KB read at the most). Empty for a book inside an archive and a file not found.
+static lString32 pbFileFingerprint( const lString32 & pathname )
+{
+    if ( pathname.pos("@/") >= 0 )
+        return lString32::empty_str;
+    return Utf8ToUnicode( lString8( kosync::partialMd5( UnicodeToUtf8(pathname).c_str() ).c_str() ) );
+}
+
+static void pbHistoryBookRenamed( CRFileHist * hist, const lString32 & pathname )
+{
+    if ( hist == NULL )
+        return;
+    // The history knows a book by its name; the size it keeps is that of the book, which for a
+    // book in an archive is not the size of the file, so the size is not compared here.
+    const lString32 name = LVExtractFilename( pathname );
+    bool any = false;
+    LVPtrVector<CRFileHistRecord> & records = hist->getRecords();
+    for ( int i = 0; i < records.length(); i++ ) {
+        if ( records[i]->getFileName() == name )
+            return;
+        any = any || !records[i]->getFingerprint().empty();
+    }
+    // (nothing to compare with: the file is not read)
+    if ( any )
+        hist->renamedTo( pathname, pbFileFingerprint( pathname ) );
+}
+
+/// Every book of the history whose file is on the card gets its fingerprint, once: a book read
+/// before this version is then known under another name too.
+static void pbHistoryFingerprints( CRFileHist * hist )
+{
+    if ( hist == NULL )
+        return;
+    LVPtrVector<CRFileHistRecord> & records = hist->getRecords();
+    int counted = 0;
+    for ( int i = 0; i < records.length(); i++ ) {
+        CRFileHistRecord * rec = records[i];
+        if ( !rec->getFingerprint().empty() )
+            continue;
+        // A file of another size under the name of the record is another edition put in its
+        // place, not the book that was read. (A book in an archive is kept with its own size,
+        // not that of the archive: nothing to compare there.)
+        const lString8 file = UnicodeToUtf8( rec->getFilePathName() );
+        struct stat st;
+        if ( stat( file.c_str(), &st ) != 0 )
+            continue;
+        if ( (lvpos_t)st.st_size != rec->getFileSize() ) {
+            // an archive, whatever its name (the engine knows a ZIP by what it begins with)
+            char sign[4] = { 0, 0, 0, 0 };
+            FILE * f = fopen( file.c_str(), "rb" );
+            const bool zip = f != NULL && fread( sign, 1, 4, f ) == 4 && memcmp( sign, "PK\x03\x04", 4 ) == 0;
+            if ( f != NULL )
+                fclose( f );
+            if ( !zip )
+                continue;
+        }
+        const lString32 print = pbFileFingerprint( rec->getFilePathName() );
+        if ( !print.empty() ) {
+            rec->setFingerprint( print );
+            counted++;
+        }
+    }
+    if ( counted > 0 )
+        CRLog::info("history: fingerprints counted for %d books", counted);
+}
+#endif
+
 bool V3DocViewWin::loadDocument( lString32 filename )
 {
 #if defined(CR_POCKETBOOK) && defined(POCKETBOOK_PRO)
@@ -737,6 +806,12 @@ bool V3DocViewWin::loadDocument( lString32 filename )
         PbKosync::instance().bookClosing();
 #endif
     _fileName = filename;
+#if defined(CR_POCKETBOOK) && defined(POCKETBOOK_PRO)
+    // A book read before under another name opens where it was left: the history knows a book by
+    // its name and size, so a file that was renamed began anew. Asked before the book is loaded
+    // (the record is looked for by the name then), and only for a file the history does not know.
+    pbHistoryBookRenamed( _docview->getHistory(), filename );
+#endif
     _loadingFile = true;
     bool loaded = _docview->LoadDocument( filename.c_str() );
     _loadingFile = false;
@@ -756,6 +831,8 @@ bool V3DocViewWin::loadDocument( lString32 filename )
 #if defined(CR_POCKETBOOK) && defined(POCKETBOOK_PRO)
     // the places kept are sent and the place on the sync server is asked for a moment later
     PbKosync::instance().bookOpened();
+    // the books of the history get their fingerprints, once each (pbHistoryBookRenamed)
+    pbHistoryFingerprints( _docview->getHistory() );
 #endif
     return true;
 }

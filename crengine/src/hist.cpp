@@ -66,7 +66,8 @@ protected:
         in_filename,
         in_filepath,
         in_filesize,
-        in_dom_version
+        in_dom_version,
+        in_fingerprint
     };
     state_t state;
 public:
@@ -123,6 +124,8 @@ public:
             state = in_filesize;
         } else if ( lStr_cmp(tagname, "doc-dom-version")==0 && state==in_file_info ) {
             state = in_dom_version;
+        } else if ( lStr_cmp(tagname, "doc-fingerprint")==0 && state==in_file_info ) {
+            state = in_fingerprint;
         } else if ( lStr_cmp(tagname, "bookmark")==0 && state==in_bm_list ) {
             state = in_bm;
             _curr_bookmark = new CRBookmark();
@@ -166,6 +169,8 @@ public:
         } else if ( lStr_cmp(tagname, "doc-filesize")==0 && state==in_filesize ) {
             state = in_file_info;
         } else if ( lStr_cmp(tagname, "doc-dom-version")==0 && state==in_dom_version ) {
+            state = in_file_info;
+        } else if ( lStr_cmp(tagname, "doc-fingerprint")==0 && state==in_fingerprint ) {
             state = in_file_info;
         } else if ( lStr_cmp(tagname, "bookmark")==0 && state==in_bm ) {
             state = in_bm_list;
@@ -258,6 +263,9 @@ public:
             break;
         case in_series:
             _curr_file->setSeries( txt );
+            break;
+        case in_fingerprint:
+            _curr_file->setFingerprint( txt );
             break;
         case in_filename:
             _curr_file->setFileName( txt );
@@ -358,6 +366,9 @@ static void putRecord( LVStream * stream, CRFileHistRecord * rec )
     putTagValue( stream, 3, "doc-filepath", rec->getFilePath() );
     putTagValue( stream, 3, "doc-filesize", lString32::itoa( (unsigned int)rec->getFileSize() ) );
     putTagValue( stream, 3, "doc-dom-version", lString32::itoa( (unsigned int)rec->getDOMversion() ) );
+    // (a version of the program that does not know the tag passes it by)
+    if ( !rec->getFingerprint().empty() )
+        putTagValue( stream, 3, "doc-fingerprint", rec->getFingerprint() );
     putTag( stream, 2, "/file-info" );
     putTag( stream, 2, "bookmark-list" );
     putBookmark( stream, rec->getLastPos() );
@@ -439,6 +450,12 @@ bool CRFileHist::saveMergedToStream( LVStream * targetStream, CRFileHist & file,
         if ( isDropped( rec ) || written > maxItems ) {
             leftOut++;
             continue;
+        }
+        // the fingerprint this copy has counted for the book goes with its record
+        if ( rec->getFingerprint().empty() ) {
+            int own = findEntry( rec->getFileName(), rec->getFilePath(), (lvsize_t)rec->getFileSize() );
+            if ( own >= 0 )
+                rec->setFingerprint( _records[own]->getFingerprint() );
         }
         putRecord( stream, rec );
         written++;
@@ -559,6 +576,39 @@ int CRFileHist::findEntry( const lString32 & fname, const lString32 & fpath, lvs
         return i;
     }
     return -1;
+}
+
+bool CRFileHist::renamedTo( const lString32 & fpathname, const lString32 & fingerprint )
+{
+    if ( fingerprint.empty() )
+        return false;
+    lString32 name;
+    lString32 path;
+    splitFName( fpathname, path, name );
+    // a book the history has under this name is that book, or another one of the same name
+    for ( int i=0; i<_records.length(); i++ )
+        if ( _records[i]->getFileName() == name )
+            return false;
+    for ( int i=0; i<_records.length(); i++ ) {
+        CRFileHistRecord * rec = _records[i];
+        if ( rec->getFingerprint() != fingerprint )
+            continue;
+        if ( LVFileExists( rec->getFilePathName() ) )
+            continue;
+        CRLog::info("history: %s is the book read as %s: its record takes the new name",
+                    LCSTR(fpathname), LCSTR(rec->getFilePathName()));
+        dropped( rec->getFileName(), rec->getFileSize() );
+        rec->setFileName( name );
+        rec->setFilePath( path );
+        // the new name may be one this book had before in this run of the program (renamed and
+        // renamed back): it is a name of the history again
+        const lString32 key = droppedKey( name, rec->getFileSize() );
+        for ( int k=_dropped.length()-1; k>=0; k-- )
+            if ( _dropped[k] == key )
+                _dropped.erase( k, 1 );
+        return true;
+    }
+    return false;
 }
 
 void CRFileHist::makeTop( int index )

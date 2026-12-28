@@ -11,6 +11,9 @@
 
 #include <vector>
 
+/// A contents with more entries than this has the row "Find a chapter" (pb_toclist.h).
+#define PB_TOC_FIND_FROM 20
+
 class PbTocTree
 {
 public:

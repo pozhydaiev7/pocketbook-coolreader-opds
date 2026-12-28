@@ -56,10 +56,17 @@ class CRTocMenu : public CRFullScreenMenu
         bool _showPages;
         /// the rows of the entries seen
         void fillItems();
+        /// the rows before the entries: 1 for "Find a chapter" in a long contents, and for
+        /// "Show the whole contents" over the chapters found
+        int findRows() const { return _found || (int)_entries.size() > PB_TOC_FIND_FROM ? 1 : 0; }
+        bool _found;        // the entries are the chapters found by a part of their name
         /// inverted whole in the night mode, as the page read is
         virtual void draw();
 
     public:
+        /// Set while a window is made for the chapters found (PbTocList::showTouch): the entries
+        /// given are those chapters, the first row leads back to the whole contents.
+        static bool foundMode;
         CRTocMenu( CRGUIWindowManager * wm, CRPropRef props, int id,
             CRGUIAcceleratorTableRef menuAccelerators, lvRect & rc,
             tocentry *tocItems, int length, int currentPage );

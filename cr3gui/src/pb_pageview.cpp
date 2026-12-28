@@ -30,6 +30,7 @@
 #include "pb_pdfbook.h"
 #include "pb_kosync.h"
 #include "pb_pagesearch.h"
+#include "pb_searchlist.h"
 #include "pb_marknames.h"
 #include "pb_pagecommon.h"
 #include "viewdlg.h"
@@ -357,7 +358,7 @@ PbPageWindow::PbPageWindow(CRGUIWindowManager * wm, PbPageDoc * doc, const lStri
       _adjust(false), _adjAngle(0), _touchStarted(false), _head(NULL), _tocRead(false), _bookAngle(-1),
       _wordsPage(-1), _wordsFrame(-1), _wordsStamp(0), _word(-1),
       _findStamp(0), _foundTurn(0), _findSawText(false), _findHidden(false), _findLooked(0), _findStarted(0), _findShown(0), _findPanel(0),
-      _findPressed(false)
+      _findPressed(false), _listMore(false)
 {
     _angle[0] = _angle[1] = 0;
     _fullscreen = true;
@@ -1282,6 +1283,16 @@ bool PbPageWindow::onCommand(int command, int params)
         goToPage(command - PB_TOC_SAFE_CMD_RANGE - 1);
         return true;
     }
+    if (command == PB_SEARCHLIST_CMD_CLOSE) {
+        // the list of the places was left: the page as it was
+        setDirty();
+        return true;
+    }
+    if (command >= PB_SEARCHLIST_CMD_ITEM && command <= PB_SEARCHLIST_CMD_LAST) {
+        foundListChosen(command - PB_SEARCHLIST_CMD_ITEM);
+        setDirty();
+        return true;
+    }
     if (PbTocList::isTocListCommand(command)) {
         PbTocList::instance().onCommand(_wm, command, params);
         return true;
@@ -1319,6 +1330,29 @@ bool PbPageWindow::onCommand(int command, int params)
         else
             turn(-1);
         return true;
+    case DCMD_MOVE_BY_CHAPTER: {
+        // "Next chapter" and "Previous chapter" of a tap zone or a key: the chapters are those
+        // of the marks of the status line (the contents of the file)
+        LVArray<int> bounds;
+        sectionBounds(bounds);
+        const int count = _doc->pageCount();
+        int target = -1;
+        for (int i = 0; i < bounds.length(); i++) {
+            const int page = (int)((lInt64)bounds[i] * count / 10000);
+            if (params > 0 && page > _page) {
+                target = page;
+                break;
+            }
+            if (params < 0 && page < _page)
+                target = page;
+        }
+        // before the first chapter there is the beginning of the file
+        if (params < 0 && target < 0 && _page > 0)
+            target = 0;
+        if (target >= 0)
+            goToPage(target);
+        return true;
+    }
     case PB_CMD_STATUS_LINE:
         // The status line turned on and off by a tap zone or a key, as over a book: the pages
         // have had the line since 0.0.8.2, and this action was still left out with those that
@@ -2138,7 +2172,7 @@ void PbPageWindow::dictDrawPage(LVDrawBuf * canvas)
 // under the page goes to the next and to the previous screen that has one. A page is read when
 // the search comes to it: a file of a thousand pages is not read whole to find the next place.
 
-enum { FIND_CLOSE = 0, FIND_LABEL, FIND_PREV, FIND_NEXT, FIND_COUNT };
+enum { FIND_CLOSE = 0, FIND_LABEL, FIND_LIST, FIND_PREV, FIND_NEXT, FIND_COUNT };
 
 struct PbPageWindow::StopsOf : public PbPageStops {
     PbPageWindow * window;
@@ -2367,6 +2401,97 @@ void PbPageWindow::searchStart(const lString32 & typed)
     setDirty();
 }
 
+/// The pages that have a place, as a list: the page, a piece of its text around the first place,
+/// the chapter. The whole file is read for it once (a bar shows how far it is); the pages are
+/// looked at in the order of the file, whatever the scale shows of them.
+void PbPageWindow::showFoundList()
+{
+    if (!searching())
+        return;
+    if (_listFor != _find) {
+        _listPages.clear();
+        _listTexts.clear();
+        _listMore = false;
+        const int count = _doc->pageCount();
+        const double started = nowMs();
+        double shown = 0;
+        std::vector<PbPageWord> words;
+        std::vector<PbPageBox> boxes;
+        for (int page = 0; page < count; page++) {
+            const double now = nowMs();
+            if (now - started >= 1000 && now - shown >= 1500) {
+                shown = now;
+                main_win->showProgress(lString32("cr3_wait_icon.png"), page * 100 / count);
+            }
+            _doc->words(page, words);
+            if (PbPageSearch::find(words, _find, boxes) < 1 || boxes.empty())
+                continue;
+            if ((int)_listPages.size() >= PB_SEARCHLIST_MAX) {
+                _listMore = true;
+                break;
+            }
+            // the words around the first place: the word its middle lies in, three before, a dozen after
+            const float mx = (boxes[0].x0 + boxes[0].x1) * 0.5f, my = (boxes[0].y0 + boxes[0].y1) * 0.5f;
+            size_t at = 0;
+            for (size_t i = 0; i < words.size(); i++)
+                if (mx >= words[i].box.x0 && mx <= words[i].box.x1 && my >= words[i].box.y0 && my <= words[i].box.y1) {
+                    at = i;
+                    break;
+                }
+            const size_t from = at > 3 ? at - 3 : 0, to = at + 13 < words.size() ? at + 13 : words.size();
+            std::string piece;
+            for (size_t i = from; i < to; i++) {
+                if (!piece.empty())
+                    piece += ' ';
+                piece += words[i].text;
+            }
+            lString32 text = Utf8ToUnicode(lString8(piece.c_str()));
+            if (from > 0)
+                text = lString32(U"\x2026") + text;
+            if (to < words.size())
+                text << U"\x2026";
+            _listPages.push_back(page);
+            _listTexts.push_back(text);
+        }
+        _listFor = _find;
+        if (CRLog::isInfoEnabled())
+            CRLog::info("search over the pages: the list, %d pages of %d with a place, read in %.0f ms",
+                        (int)_listPages.size(), count, nowMs() - started);
+    }
+    lvRect rc = _wm->getScreen()->getRect();
+    lString32 caption = tr("Found") + U": " + lString32::itoa((int)_listPages.size());
+    if (_listMore)
+        caption << U"+";
+    OpdsMenu * menu = new OpdsMenu(_wm, caption, rc, false);
+    const int rows = menu->setupRows(true);
+    menu->setCloseCommand(PB_SEARCHLIST_CMD_CLOSE);
+    int first = -1;
+    for (size_t i = 0; i < _listPages.size(); i++) {
+        OpdsItem * item = new OpdsItem(menu, PB_SEARCHLIST_CMD_ITEM + (int)i, _listTexts[i], chapterName(_listPages[i]));
+        item->aside = lString32::itoa(_listPages[i] + 1);
+        item->mark = _listPages[i] == _page;
+        if (first < 0 && _listPages[i] >= _page)
+            first = (int)i;
+        menu->addItem(item);
+    }
+    if (_listMore)
+        menu->addItem(new OpdsItem(menu, PB_SEARCHLIST_CMD_CLOSE, tr("The first 500 places are shown"),
+                                   lString32::empty_str));
+    activate(_wm, menu, first > 0 && rows > 0 ? first / rows : 0);
+}
+
+void PbPageWindow::foundListChosen(int index)
+{
+    if (!searching() || index < 0 || index >= (int)_listPages.size())
+        return;
+    const int page = _listPages[index];
+    // the first screen of the page that shows a place; a page whose places the scale leaves out
+    // is shown from its top
+    std::vector<int> stops;
+    searchStops(page, stops);
+    searchGo(page, stops.empty() ? 0 : stops[0], page >= _page ? 1 : -1);
+}
+
 void PbPageWindow::searchEnd()
 {
     if (!searching())
@@ -2452,7 +2577,10 @@ void PbPageWindow::searchButtons(std::vector<lvRect> & rects)
     const int top = _pageRc.bottom, bottom = top + _findPanel;
     const int bw = _rect.width() / 7;
     rects[FIND_CLOSE] = lvRect(_rect.left, top, _rect.left + bw, bottom);
-    rects[FIND_LABEL] = lvRect(_rect.left + bw, top, _rect.right - bw * 2, bottom);
+    // (the list of all places: a button and a half wide, for its word)
+    const int lw = bw * 3 / 2;
+    rects[FIND_LABEL] = lvRect(_rect.left + bw, top, _rect.right - bw * 2 - lw, bottom);
+    rects[FIND_LIST] = lvRect(_rect.right - bw * 2 - lw, top, _rect.right - bw * 2, bottom);
     rects[FIND_PREV] = lvRect(_rect.right - bw * 2, top, _rect.right - bw, bottom);
     rects[FIND_NEXT] = lvRect(_rect.right - bw, top, _rect.right, bottom);
 }
@@ -2482,6 +2610,14 @@ void PbPageWindow::drawSearchPanel(LVDrawBuf * canvas)
     LVFontRef font = pageWindowFont(label.height() * 2 / 5);
     if (font.isNull())
         return;
+    {
+        const lvRect & list = rects[FIND_LIST];
+        const lString32 word = tr("List");
+        canvas->SetTextColor(0x000000);
+        font->DrawTextString(canvas, list.left + (list.width() - (int)font->getTextWidth(word.c_str(), word.length())) / 2,
+                             list.top + (list.height() - font->getHeight()) / 2, word.c_str(), word.length(), '?', NULL,
+                             false);
+    }
     const int pad = label.height() / 3;
     const int room = label.width() - pad * 2;
     lString32 text = tr("Search") + U": " + _findTyped;
@@ -2522,6 +2658,8 @@ bool PbPageWindow::searchTouch(int x, int y, CRGUITouchEventType evType)
         searchEnd();
     else if (rects[FIND_LABEL].isPointInside(pt))
         _wm->postCommand(MCMD_SEARCH, 0);
+    else if (rects[FIND_LIST].isPointInside(pt))
+        showFoundList();
     else if (rects[FIND_PREV].isPointInside(pt))
         searchMove(-1);
     else if (rects[FIND_NEXT].isPointInside(pt))

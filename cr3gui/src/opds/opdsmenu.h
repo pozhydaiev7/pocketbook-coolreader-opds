@@ -170,6 +170,9 @@ public:
     // an arrow is active when there is a screen on its side.
     void setScreens(int screen, int screens);
     virtual bool isScrollEnabled(bool down);
+    // The row the keys start from is the first one of the screen shown: a list opened on a later
+    // screen (activate with a page) had its first row of all chosen, which is not on the screen.
+    virtual int getDefaultSelectionIndex() { return getItems().length() > 0 ? getTopItem() : -1; }
     // The arrow at the caption and the Back key post this command (one level up);
     // by default they post the menu id (OPDS_CMD_CLOSE: back to the book).
     void setCloseCommand(int command) { _closeCommand = command; }
@@ -214,7 +217,8 @@ public:
 };
 
 // Shows the menu as the top window.
-void activate(CRGUIWindowManager * wm, OpdsMenu * menu);
+/// page: the screen of the list shown first, from 0.
+void activate(CRGUIWindowManager * wm, OpdsMenu * menu, int page = 0);
 
 } // namespace opdsui
 
