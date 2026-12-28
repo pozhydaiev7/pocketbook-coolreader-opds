@@ -340,6 +340,9 @@ class PbPdfDoc : public PbPageDoc {
         // colour space, not looked through (a small picture, one with a mask).
         std::vector<signed char> tint;
         bool walked;                        // the commands of the page were drawn once: tint is whole
+        // By the transparency group, in the order they begin: 1 for a group that holds nothing but
+        // one picture and is laid over the page with an alpha (scanGroups); 0 for any other.
+        std::vector<unsigned char> groups;
         Slot() : page(-1), used(0), list(NULL), colour(-1), walked(false) { }
     };
     // two pages: the one on the screen and the one prepared ahead, so that going back to the
@@ -347,6 +350,54 @@ class PbPdfDoc : public PbPageDoc {
     Slot _slots[2];
     Slot * _cur;
     unsigned _turn;
+    /// The decoded copies of large pictures, kept across the pages. A book laid out with one
+    /// picture under the text of every page (a paper texture of 8.7 megapixels in the file of the
+    /// owner, 2026-12-28) had it decoded anew for every page: 0.25 s a page on the PC, 4 s for a
+    /// screen of the ribbon on the reader. The copies of a page went with its slot.
+    struct Shared {
+        fz_image * source;
+        fz_image * decoded;
+        int reduced;
+        signed char tint;
+        bool inColour;      // decoded for a page with colour on a colour screen
+        size_t bytes;
+        unsigned used;
+    };
+    std::vector<Shared> _shared;
+    enum { PB_SHARED_BYTES = 32 << 20 };
+    void dropShared(size_t i) {
+        fz_drop_image(_ctx, _shared[i].decoded);
+        fz_drop_image(_ctx, _shared[i].source);
+        _shared.erase(_shared.begin() + i);
+    }
+    void putShared(fz_image * image, fz_image * decoded, int reduced, signed char tint, bool inColour) {
+        for (size_t i = 0; i < _shared.size(); i++)
+            if (_shared[i].source == image && _shared[i].inColour == inColour) {
+                dropShared(i);
+                break;
+            }
+        Shared s;
+        s.source = fz_keep_image(_ctx, image);
+        s.decoded = fz_keep_image(_ctx, decoded);
+        s.reduced = reduced;
+        s.tint = tint;
+        s.inColour = inColour;
+        s.bytes = (size_t)decoded->w * decoded->h * (tint == 1 ? 3 : 1);
+        s.used = ++_turn;
+        _shared.push_back(s);
+        // the ones asked for longest ago go; the new one stays whatever its size
+        for (;;) {
+            size_t total = 0, oldest = 0;
+            for (size_t i = 0; i < _shared.size(); i++) {
+                total += _shared[i].bytes;
+                if (_shared[i].used < _shared[oldest].used)
+                    oldest = i;
+            }
+            if (total <= PB_SHARED_BYTES || _shared.size() < 2)
+                break;
+            dropShared(oldest);
+        }
+    }
 
     void dropSlot(Slot & slot) {
         if (slot.list)
@@ -359,6 +410,7 @@ class PbPdfDoc : public PbPageDoc {
         slot.sources.clear();
         slot.reduced.clear();
         slot.tint.clear();
+        slot.groups.clear();
         slot.walked = false;
         slot.list = NULL;
         slot.page = -1;
@@ -411,6 +463,121 @@ class PbPdfDoc : public PbPageDoc {
         }
         return found != 0 ? 2 : pictures ? 1 : 0;
     }
+    /// What the transparency groups of a page hold (Slot::groups). The library draws every group
+    /// on a canvas of its own, as large as the group, and lays the canvas over the page when the
+    /// group ends: two canvases of the whole page for a page of a book laid out in InDesign (the
+    /// page itself is a group, and the paper texture under the text is another, with alpha 0.24).
+    /// On the PC that is cheap; on a reader a page took 1.4 to 2 s (the owner's log, 2026-12-28).
+    /// A group that holds one opaque picture and nothing else is the picture drawn with the alpha
+    /// of the group: the render device leaves such a group out (devBeginGroup). The groups are
+    /// told apart here, before the page is drawn, because a group cannot be left out once the
+    /// library has been given a clip of it.
+    struct GroupScan {
+        std::vector<unsigned char> kinds;
+        std::vector<int> open;      // the groups open now, by their number
+        std::vector<int> pictures;  // pictures seen in each of them
+    };
+    struct ScanDevice {
+        fz_device super;
+        GroupScan * scan;
+    };
+    /// Something else than one picture is drawn: no group open now is a simple one.
+    static void scanOther(fz_device * dev) {
+        GroupScan & s = *((ScanDevice *)dev)->scan;
+        for (size_t i = 0; i < s.open.size(); i++)
+            s.kinds[s.open[i]] = 0;
+    }
+    static void scanFillPath(fz_context *, fz_device * dev, const fz_path *, int, fz_matrix, fz_colorspace *,
+                             const float *, float, fz_color_params) { scanOther(dev); }
+    static void scanStrokePath(fz_context *, fz_device * dev, const fz_path *, const fz_stroke_state *, fz_matrix,
+                               fz_colorspace *, const float *, float, fz_color_params) { scanOther(dev); }
+    static void scanClipStrokePath(fz_context *, fz_device * dev, const fz_path *, const fz_stroke_state *, fz_matrix,
+                                   fz_rect) { scanOther(dev); }
+    static void scanFillText(fz_context *, fz_device * dev, const fz_text *, fz_matrix, fz_colorspace *, const float *,
+                             float, fz_color_params) { scanOther(dev); }
+    static void scanStrokeText(fz_context *, fz_device * dev, const fz_text *, const fz_stroke_state *, fz_matrix,
+                               fz_colorspace *, const float *, float, fz_color_params) { scanOther(dev); }
+    static void scanClipText(fz_context *, fz_device * dev, const fz_text *, fz_matrix, fz_rect) { scanOther(dev); }
+    static void scanClipStrokeText(fz_context *, fz_device * dev, const fz_text *, const fz_stroke_state *, fz_matrix,
+                                   fz_rect) { scanOther(dev); }
+    static void scanFillShade(fz_context *, fz_device * dev, fz_shade *, fz_matrix, float, fz_color_params) {
+        scanOther(dev);
+    }
+    static void scanFillImageMask(fz_context *, fz_device * dev, fz_image *, fz_matrix, fz_colorspace *, const float *,
+                                  float, fz_color_params) { scanOther(dev); }
+    static void scanClipImageMask(fz_context *, fz_device * dev, fz_image *, fz_matrix, fz_rect) { scanOther(dev); }
+    static void scanBeginMask(fz_context *, fz_device * dev, fz_rect, int, fz_colorspace *, const float *,
+                              fz_color_params) { scanOther(dev); }
+    static int scanBeginTile(fz_context *, fz_device * dev, fz_rect, fz_rect, float, float, fz_matrix, int, int) {
+        scanOther(dev);
+        return 0;
+    }
+    static void scanFillImage(fz_context *, fz_device * dev, fz_image * image, fz_matrix, float, fz_color_params) {
+        GroupScan & s = *((ScanDevice *)dev)->scan;
+        // a picture with a mask of its own is not opaque
+        if (image->mask != NULL || image->imagemask || image->colorspace == NULL)
+            scanOther(dev);
+        else if (!s.open.empty())
+            s.pictures.back()++;
+    }
+    static void scanBeginGroup(fz_context *, fz_device * dev, fz_rect, fz_colorspace *, int, int knockout, int blendmode,
+                               float alpha) {
+        GroupScan & s = *((ScanDevice *)dev)->scan;
+        // a group inside a group: the outer one holds more than a picture
+        scanOther(dev);
+        s.open.push_back((int)s.kinds.size());
+        s.pictures.push_back(0);
+        s.kinds.push_back(blendmode == 0 && !knockout && alpha < 0.999f ? 1 : 0);
+    }
+    static void scanEndGroup(fz_context *, fz_device * dev) {
+        GroupScan & s = *((ScanDevice *)dev)->scan;
+        if (s.open.empty())
+            return;
+        if (s.pictures.back() != 1)
+            s.kinds[s.open.back()] = 0;
+        s.open.pop_back();
+        s.pictures.pop_back();
+    }
+    void scanGroups(fz_display_list * list, std::vector<unsigned char> & kinds) {
+        GroupScan scan;
+        fz_device * dev = NULL;
+        bool ok = true;
+        fz_var(dev);
+        fz_var(ok);
+        fz_try(_ctx) {
+            ScanDevice * sd = (ScanDevice *)fz_new_device_of_size(_ctx, sizeof(ScanDevice));
+            dev = &sd->super;
+            sd->scan = &scan;
+            sd->super.fill_path = scanFillPath;
+            sd->super.stroke_path = scanStrokePath;
+            sd->super.clip_stroke_path = scanClipStrokePath;
+            sd->super.fill_text = scanFillText;
+            sd->super.stroke_text = scanStrokeText;
+            sd->super.clip_text = scanClipText;
+            sd->super.clip_stroke_text = scanClipStrokeText;
+            sd->super.fill_shade = scanFillShade;
+            sd->super.fill_image = scanFillImage;
+            sd->super.fill_image_mask = scanFillImageMask;
+            sd->super.clip_image_mask = scanClipImageMask;
+            sd->super.begin_mask = scanBeginMask;
+            sd->super.begin_tile = scanBeginTile;
+            sd->super.begin_group = scanBeginGroup;
+            sd->super.end_group = scanEndGroup;
+            fz_run_display_list(_ctx, list, dev, fz_identity, fz_infinite_rect, NULL);
+            fz_close_device(_ctx, dev);
+        }
+        fz_always(_ctx) {
+            fz_drop_device(_ctx, dev);
+        }
+        fz_catch(_ctx) {
+            ok = false;
+        }
+        // (a page that could not be walked to its end: every group is drawn by the library)
+        if (ok && scan.open.empty())
+            kinds.swap(scan.kinds);
+        else
+            kinds.clear();
+    }
     /// The commands of the page, kept; _cur is its slot.
     bool loadList(int page) {
         if (page < 0 || page >= _count)
@@ -448,6 +615,8 @@ class PbPdfDoc : public PbPageDoc {
         slot.used = _turn;
         // known before the first picture of the page is decoded: its copy is kept gray or in colour
         slot.colour = _colorMode ? colourOfList(list) : -1;
+        if (!getenv("PB_PAGEDOC_GROUPS"))
+            scanGroups(list, slot.groups);
         _cur = &slot;
         _sizes[page].width = box.x1 - box.x0;
         _sizes[page].height = box.y1 - box.y0;
@@ -486,6 +655,16 @@ class PbPdfDoc : public PbPageDoc {
         int notRect;                        // of them, those that are not a rectangle
         bool isRect[MAX_CLIPS];
         fz_rect rects[MAX_CLIPS];           // in the coordinates of the page
+        // The transparency groups (scanGroups): those left out are not given to the library.
+        enum { MAX_GROUPS = 32 };
+        const unsigned char * kinds;        // Slot::groups
+        int kindCount;
+        int groupNo;                        // groups begun so far
+        int groupTop;                       // groups open
+        int realGroups;                     // of them, those the library draws
+        unsigned char leftOut[MAX_GROUPS];  // by the open group: 0 drawn by the library, 1 and 2 left out
+        float groupAlpha;                   // the alpha of the group of one picture that is open, or 1
+        bool enabled;                       // groups may be left out
     };
     static void pushClip(ImageDevice * self, const fz_rect * rect) {
         if (self->depth < ImageDevice::MAX_CLIPS && rect != NULL) {
@@ -541,11 +720,46 @@ class PbPdfDoc : public PbPageDoc {
     }
     static void devBeginGroup(fz_context * ctx, fz_device * dev, fz_rect area, fz_colorspace * cs, int isolated,
                               int knockout, int blendmode, float alpha) {
-        pushClip((ImageDevice *)dev, NULL);
+        ImageDevice * self = (ImageDevice *)dev;
+        const int n = self->groupNo++;
+        // 1: one picture laid over the page with an alpha; it is drawn with that alpha (fillImage)
+        int kind = self->enabled && n < self->kindCount ? self->kinds[n] : 0;
+        // 2: a plain group over the page itself (the page of a book laid out in InDesign is one):
+        // what it holds is drawn over the page one thing after another, which is what laying the
+        // whole group over the page with the normal blend and no alpha gives
+        if (kind == 0 && self->enabled && self->realGroups == 0 && self->groupAlpha >= 1.0f && alpha >= 0.999f
+                && blendmode == 0 && !knockout)
+            kind = 2;
+        if (self->groupTop >= ImageDevice::MAX_GROUPS)
+            kind = 0;
+        else
+            self->leftOut[self->groupTop] = (unsigned char)kind;
+        self->groupTop++;
+        if (kind != 0) {
+            if (kind == 1)
+                self->groupAlpha = alpha;
+            return;
+        }
+        self->realGroups++;
+        pushClip(self, NULL);
         fz_begin_group(ctx, dev->passthrough, area, cs, isolated, knockout, blendmode, alpha);
     }
     static void devEndGroup(fz_context * ctx, fz_device * dev) {
-        popClip((ImageDevice *)dev);
+        ImageDevice * self = (ImageDevice *)dev;
+        int kind = 0;
+        if (self->groupTop > 0) {
+            self->groupTop--;
+            if (self->groupTop < ImageDevice::MAX_GROUPS)
+                kind = self->leftOut[self->groupTop];
+        }
+        if (kind != 0) {
+            if (kind == 1)
+                self->groupAlpha = 1.0f;
+            return;
+        }
+        if (self->realGroups > 0)
+            self->realGroups--;
+        popClip(self);
         fz_end_group(ctx, dev->passthrough);
     }
     static int devBeginTile(fz_context * ctx, fz_device * dev, fz_rect area, fz_rect view, float xstep, float ystep,
@@ -588,6 +802,18 @@ class PbPdfDoc : public PbPageDoc {
                 at = i;     // kept with fewer pixels than this frame needs
                 break;
             }
+        // the copy made for another page, when it has the pixels this frame needs
+        for (size_t i = 0; at == slot.sources.size() && i < _shared.size(); i++) {
+            Shared & s = _shared[i];
+            if (s.source != image || s.inColour != inColour || s.reduced > (s.tint == 1 ? colourReduce : reduce))
+                continue;
+            s.used = ++_turn;
+            slot.sources.push_back(fz_keep_image(_ctx, image));
+            slot.decoded.push_back(fz_keep_image(_ctx, s.decoded));
+            slot.reduced.push_back(s.reduced);
+            slot.tint.push_back(s.tint);
+            return s.decoded;
+        }
         // (a picture known to have colour is decoded at once with the pixels its copy will have)
         if (hasColour)
             reduce = colourReduce;
@@ -668,6 +894,8 @@ class PbPdfDoc : public PbPageDoc {
             slot.reduced[at] = reduce;
             slot.tint[at] = (signed char)tint;
         }
+        if (result != NULL)
+            putShared(image, result, reduce, (signed char)tint, inColour);
         return result;
     }
     static void fillImage(fz_context * ctx, fz_device * dev, fz_image * image, fz_matrix ctm, float alpha,
@@ -679,21 +907,49 @@ class PbPdfDoc : public PbPageDoc {
         // turned: the library then narrows its drawing area and draws into the buffer itself. For
         // any other clip it draws into a layer and lays the layer over the buffer afterwards,
         // which would wipe out what is drawn here.
-        if (decoded != NULL && alpha >= 0.999f && self->notRect == 0 && (self->depth == 0 || self->upright)
-                && drawCopy(ctx, self, decoded, ctm))
+        // (the alpha of the group of this picture that was left out)
+        alpha *= self->groupAlpha;
+        if (decoded != NULL && (alpha >= 0.999f || self->enabled) && self->notRect == 0
+                && (self->depth == 0 || self->upright) && drawCopy(ctx, self, decoded, ctm, alpha))
             return;
         fz_fill_image(ctx, dev->passthrough, decoded ? decoded : image, ctm, alpha, params);
     }
     /// The gray copy drawn straight into the buffer; false: the library has to draw it.
-    static bool drawCopy(fz_context * ctx, ImageDevice * self, fz_image * decoded, fz_matrix ctm) {
+    static bool drawCopy(fz_context * ctx, ImageDevice * self, fz_image * decoded, fz_matrix ctm, float alpha) {
         // every clip holds the whole picture (half a point of slack: the box of a page is often
         // written with rounded numbers)
         const fz_rect box = fz_transform_rect(fz_unit_rect, ctm);
+        bool whole = true;
         for (int i = 0; i < self->depth; i++) {
             const fz_rect & r = self->rects[i];
             if (box.x0 < r.x0 - 0.5f || box.y0 < r.y0 - 0.5f || box.x1 > r.x1 + 0.5f || box.y1 > r.y1 + 0.5f)
-                return false;
+                whole = false;
         }
+        // The part of the buffer the picture may be drawn in. A clip that cuts the picture (a
+        // texture as wide as two pages under one of them) is a rectangle of the buffer when the
+        // frame is not turned: the picture is drawn inside it.
+        int rx0 = 0, ry0 = 0, rx1 = self->width, ry1 = self->height;
+        if (!whole) {
+            if (!self->upright || !self->enabled)
+                return false;
+            for (int i = 0; i < self->depth; i++) {
+                const fz_rect b = fz_transform_rect(self->rects[i], self->toBuffer);
+                const int x0 = (int)floorf(b.x0 + 0.5f), y0 = (int)floorf(b.y0 + 0.5f);
+                const int x1 = (int)floorf(b.x1 + 0.5f), y1 = (int)floorf(b.y1 + 0.5f);
+                if (x0 > rx0) rx0 = x0;
+                if (y0 > ry0) ry0 = y0;
+                if (x1 < rx1) rx1 = x1;
+                if (y1 < ry1) ry1 = y1;
+            }
+            // nothing of the picture is inside the clips
+            if (rx1 <= rx0 || ry1 <= ry0)
+                return true;
+        }
+        const int rw = rx1 - rx0, rh = ry1 - ry0;
+        const size_t rowBytes = (size_t)rw * self->comps;
+        // a picture with an alpha is drawn on a copy of its part of the buffer and mixed in
+        const bool mixed = alpha < 0.999f;
+        std::vector<unsigned char> over;
         bool drawn = false;
         fz_pixmap * gray = NULL;
         fz_var(gray);
@@ -709,16 +965,36 @@ class PbPdfDoc : public PbPageDoc {
                 const float det = m.a * m.d - m.b * m.c;
                 if (fabsf(det) > 1e-9f) {
                     const fz_matrix inv = fz_invert_matrix(m);
-                    // the middle of a pixel of the buffer, to the pixels of the copy counted from the middle of its first one
+                    // the middle of a pixel of the buffer, to the pixels of the copy counted from the middle of its first one;
+                    // the first pixel drawn is (rx0, ry0)
+                    const float ox = (rx0 + 0.5f) * inv.a + (ry0 + 0.5f) * inv.c + inv.e - 0.5f;
+                    const float oy = (rx0 + 0.5f) * inv.b + (ry0 + 0.5f) * inv.d + inv.f - 0.5f;
+                    unsigned char * part = self->dst + (size_t)ry0 * self->stride + (size_t)rx0 * self->comps;
+                    unsigned char * to = part;
+                    int toStride = self->stride;
+                    if (mixed) {
+                        over.resize(rowBytes * rh);
+                        for (int y = 0; y < rh; y++)
+                            memcpy(&over[(size_t)y * rowBytes], part + (size_t)y * self->stride, rowBytes);
+                        to = &over[0];
+                        toStride = (int)rowBytes;
+                    }
                     if (comps == 1 && self->comps == 1)
-                        pbBlitGray(fz_pixmap_samples(ctx, gray), w, h, fz_pixmap_stride(ctx, gray),
-                                   0.5f * inv.a + 0.5f * inv.c + inv.e - 0.5f, 0.5f * inv.b + 0.5f * inv.d + inv.f - 0.5f,
-                                   inv.a, inv.b, inv.c, inv.d, self->dst, self->width, self->height, self->stride, false);
+                        pbBlitGray(fz_pixmap_samples(ctx, gray), w, h, fz_pixmap_stride(ctx, gray), ox, oy,
+                                   inv.a, inv.b, inv.c, inv.d, to, rw, rh, toStride, false);
                     else
-                        pbBlitColor(fz_pixmap_samples(ctx, gray), w, h, fz_pixmap_stride(ctx, gray), comps,
-                                    0.5f * inv.a + 0.5f * inv.c + inv.e - 0.5f, 0.5f * inv.b + 0.5f * inv.d + inv.f - 0.5f,
-                                    inv.a, inv.b, inv.c, inv.d, self->dst, self->width, self->height, self->stride,
-                                    self->comps, false);
+                        pbBlitColor(fz_pixmap_samples(ctx, gray), w, h, fz_pixmap_stride(ctx, gray), comps, ox, oy,
+                                    inv.a, inv.b, inv.c, inv.d, to, rw, rh, toStride, self->comps, false);
+                    if (mixed) {
+                        // where the picture was not drawn the copy is the buffer, and stays so
+                        const int a = (int)lrintf(alpha * 256.0f);
+                        for (int y = 0; y < rh; y++) {
+                            unsigned char * d = part + (size_t)y * self->stride;
+                            const unsigned char * s = &over[(size_t)y * rowBytes];
+                            for (size_t x = 0; x < rowBytes; x++)
+                                d[x] = (unsigned char)(d[x] + (((int)s[x] - (int)d[x]) * a >> 8));
+                        }
+                    }
                     drawn = true;
                 }
             }
@@ -758,6 +1034,8 @@ public:
         if (_ctx) {
             dropSlot(_slots[0]);
             dropSlot(_slots[1]);
+            while (!_shared.empty())
+                dropShared(_shared.size() - 1);
             fz_drop_document(_ctx, _doc);
             fz_drop_context(_ctx);
         }
@@ -897,6 +1175,14 @@ public:
             images->comps = comps;
             images->depth = 0;
             images->notRect = 0;
+            images->kinds = _cur->groups.empty() ? NULL : &_cur->groups[0];
+            images->kindCount = (int)_cur->groups.size();
+            images->groupNo = 0;
+            images->groupTop = 0;
+            images->realGroups = 0;
+            images->groupAlpha = 1.0f;
+            // (PB_PAGEDOC_GROUPS: every group drawn by the library, for the PC bench to compare)
+            images->enabled = !getenv("PB_PAGEDOC_GROUPS");
             images->super.fill_image = fillImage;
             images->super.clip_path = devClipPath;
             images->super.clip_stroke_path = devClipStrokePath;

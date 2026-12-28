@@ -2980,6 +2980,7 @@ public:
 
     virtual void IconTapped(int iconKey, int position, CRGUITouchEventType evType) {
         CRLog::trace("CRPocketBookQuickMenuWindow::IconTapped(%d, %d)", iconKey, position);
+        CRLog::info("touch menu: icon %s tapped", tmIcon(iconKey));
 
         // Image name
         lString32 path;

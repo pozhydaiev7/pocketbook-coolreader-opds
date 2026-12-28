@@ -114,12 +114,55 @@ void dumpBacktrace(void** addrs, size_t count)
 
 
 
+#if defined(__arm__) && !defined(ANDROID)
+#include <ucontext.h>
+#include <stdio.h>
+extern "C" {
+extern char __executable_start;
+extern char etext;
+}
+/// Where the program fell, for the log: the address it touched, the registers, and the words of
+/// the stack that point into the code of the program (the return addresses of the calls under
+/// way, with some stale ones among them). The program is not position independent, so the
+/// addresses are those of the file with symbols kept beside the package (build_package.sh).
+/// A tester's log said "cr_sigaction(11)" and nothing else: the place had to be guessed.
+static void crLogCrashPlace(siginfo_t * info, void * context)
+{
+    ucontext_t * uc = (ucontext_t *)context;
+    if (uc == NULL)
+        return;
+    const unsigned long pc = uc->uc_mcontext.arm_pc, lr = uc->uc_mcontext.arm_lr, sp = uc->uc_mcontext.arm_sp;
+    const unsigned long lo = (unsigned long)&__executable_start, hi = (unsigned long)&etext;
+    CRLog::error("crash: address touched %08lx, pc %08lx, lr %08lx, sp %08lx; code of the program %08lx-%08lx",
+                 info != NULL ? (unsigned long)info->si_addr : 0UL, pc, lr, sp, lo, hi);
+    char line[128];
+    int len = 0, found = 0;
+    const unsigned long * words = (const unsigned long *)(sp & ~3UL);
+    // (a line is written every eight addresses: reading past the top of the stack ends the program)
+    for (int i = 0; i < 3000 && found < 64; i++) {
+        const unsigned long v = words[i];
+        if (v < lo || v >= hi)
+            continue;
+        len += snprintf(line + len, sizeof(line) - len, " %08lx", v);
+        if (++found % 8 == 0) {
+            CRLog::error("crash: stack:%s", line);
+            len = 0;
+        }
+    }
+    if (len > 0)
+        CRLog::error("crash: stack:%s", line);
+}
+#else
+static void crLogCrashPlace(siginfo_t *, void *) { }
+#endif
+
 void cr_sigaction(int signal, siginfo_t *info, void *reserved)
 {
     CR_UNUSED2(info, reserved);
 	if (file_to_remove_on_crash[0])
 		unlink(file_to_remove_on_crash);
 	CRLog::error("cr_sigaction(%d)", signal);
+	crLogCrashPlace(info, reserved);
 
 #ifdef ANDROID_BACKTRACE
     void* buffer[50];
@@ -139,7 +182,8 @@ void crSetSignalHandler()
 	signals_are_set = true;
 	struct sigaction handler = { 0 };
 	handler.sa_sigaction = cr_sigaction;
-	handler.sa_flags = SA_RESETHAND;
+	// (SA_SIGINFO: without it the handler is not given the place of the crash)
+	handler.sa_flags = SA_RESETHAND | SA_SIGINFO;
 #define CATCHSIG(X) sigaction(X, &handler, &old_sa[X])
 	CATCHSIG(SIGILL);
 	CATCHSIG(SIGABRT);

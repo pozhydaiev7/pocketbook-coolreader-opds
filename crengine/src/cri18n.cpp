@@ -110,6 +110,10 @@ const char * CRMoFileTranslator::getText( const char * src )
 	// binary search
 	for ( ; ; ) {
 		if ( b <= a+1 ) {
+			// a string that sorts after the last one of the file: there is no item to compare with
+			// (the item past the end was read, a null pointer on a reader: the program fell)
+			if ( a >= len )
+				return src;
 			if ( _list[a]->src == src )
 				return _list[a]->dst.c_str();
 			return src;

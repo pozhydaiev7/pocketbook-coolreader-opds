@@ -1242,6 +1242,7 @@ bool PbPageWindow::onTouch(int x, int y, CRGUITouchEventType evType)
 
 bool PbPageWindow::onCommand(int command, int params)
 {
+    CRLog::info("pages: command %d, %d; page %d frame %d", command, params, _page + 1, _frame);
     if (_adjust) {
         // the keys of the page turn and Back leave the frame as it was
         if (command == MCMD_CANCEL || command == MCMD_QUIT || command == PB_CMD_MAIN_MENU || command == PB_QUICK_MENU)
@@ -1870,7 +1871,9 @@ void PbPageWindow::showMenu()
     // The search of the text of the pages. The touch menu has this list where a book has the
     // icon of the search (cr3pocketbook.cpp, tmIcon), so the search is the first row of it.
     menu->add(MCMD_SEARCH, tr("Search"), tr("In the text of the file: a PDF with text, a DjVu with a text layer"));
-    menu->add(PB_PAGEVIEW_CMD_SCALE_LIST, tr("Scale") + U": " + tr(scaleName(_scale)));
+    // (scaleName gives the name translated already: translated once more, a Russian name was
+    // looked for past the end of the translations and the program fell)
+    menu->add(PB_PAGEVIEW_CMD_SCALE_LIST, tr("Scale") + U": " + Utf8ToUnicode(lString8(scaleName(_scale))));
     menu->add(PB_PAGEVIEW_CMD_LEAFING,
               tr("Leafing") + U": " + tr(_leafing == PB_PAGE_LEAF_FRAMES ? "By frames"
                                          : _leafing == PB_PAGE_LEAF_RIBBON ? "As a ribbon" : "Next page at once"),
@@ -1881,7 +1884,10 @@ void PbPageWindow::showMenu()
               tr("Zoom, position and turn of the page; kept for the next pages"));
     // a file whose page has text (a PDF with text, a DjVu with a text layer) can be read as a
     // book: the text in the fonts of the reader, with the dictionary, the search and the citations
-    if (_doc->hasText(_page))
+    CRLog::info("pages: list of the view: asking page %d for its text", _page + 1);
+    const bool hasText = _doc->hasText(_page);
+    CRLog::info("pages: list of the view: text %d", hasText ? 1 : 0);
+    if (hasText)
         menu->add(PB_PAGEVIEW_CMD_AS_BOOK, tr("View as a book"),
                   tr("The text of the file in the fonts of the reader, from this page"));
     menu->add(PB_PAGEVIEW_CMD_GOTO, tr("Go to page"),
@@ -1889,6 +1895,7 @@ void PbPageWindow::showMenu()
     menu->add(PB_PAGEVIEW_CMD_INFO, tr("Book info"));
     menu->add(PB_PAGEVIEW_CMD_EXIT, tr("Close the book"));
     activate(_wm, menu);
+    CRLog::info("pages: list of the view: shown");
 }
 
 void PbPageWindow::showScaleList()
@@ -1916,7 +1923,9 @@ void PbPageWindow::showScaleList()
         // the own frame is offered once it is set
         if (i == PB_PAGE_SCALE_OWN && !_own[par].set && !_own[par ^ 1].set)
             continue;
-        OpdsItem * item = new OpdsItem(menu, PB_PAGEVIEW_CMD_SCALE + i, tr(scaleName(i)), tr(notes[i]));
+        // (the names and the notes are translated already)
+        OpdsItem * item = new OpdsItem(menu, PB_PAGEVIEW_CMD_SCALE + i, Utf8ToUnicode(lString8(scaleName(i))),
+                                       Utf8ToUnicode(lString8(notes[i])));
         item->mark = i == _scale;
         menu->addItem(item);
     }

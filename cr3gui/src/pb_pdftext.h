@@ -57,6 +57,6 @@ bool pbPdfToBook(const char * pdfPath, const char * bookPath, PbPdfTextProgress 
 
 /// Changes with what the translator writes: part of the name of a kept book, so that a new
 /// version of the program makes the books anew.
-#define PB_PDFTEXT_VERSION 2
+#define PB_PDFTEXT_VERSION 3
 
 #endif // PB_PDFTEXT_H_INCLUDED

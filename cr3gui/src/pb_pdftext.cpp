@@ -329,6 +329,13 @@ struct Picture {
     int page;
     std::string digest;
     bool large;         // takes most of its page
+    // A picture of a page (takeImage) is written once for all the places that have it: the number
+    // of the picture whose data it is, and where those data lie in the file of the pictures.
+    // -1 and no place: a picture with data of its own that always go into the book.
+    int binary;
+    long from, to;
+    bool used;          // the book has a place that shows it
+    Picture() : page(0), large(false), binary(-1), from(0), to(0), used(false) { }
 };
 
 struct PageInfo {
@@ -356,6 +363,20 @@ public:
     fz_document * doc;
     std::vector<Item> items;
     std::vector<Picture> pictures;
+    std::map<std::string, int> firstOf;     // digest of a picture of a page -> the first picture with it
+    // The digests of the last large JPEG pictures, by the picture, which is held so that its
+    // address stays its own: a picture under every page is not read through again for each page.
+    struct KeptDigest {
+        fz_image * image;
+        unsigned char digest[16];
+    };
+    std::vector<KeptDigest> keptDigests;
+    void dropKeptDigests()
+    {
+        for (size_t i = 0; i < keptDigests.size(); i++)
+            fz_drop_image(ctx, keptDigests[i].image);
+        keptDigests.clear();
+    }
     std::vector<PageInfo> pages;
     std::map<int, long> sizes;      // font size in half points -> characters
     long cyrillic, latin, ukrainian;
@@ -1548,9 +1569,27 @@ public:
                     && !image->use_decode && !image->use_colorkey && image->colorspace
                     && fz_colorspace_n(ctx, image->colorspace) != 4 && image->orientation <= 1
                     && image->w <= target + target * 6 / 10) {
-                fz_md5_buffer(ctx, compressed->buffer, digest);
                 length = fz_buffer_storage(ctx, compressed->buffer, &data);
                 asIs = length > 0;
+                bool known = false;
+                for (size_t i = 0; i < keptDigests.size() && !known; i++)
+                    if (keptDigests[i].image == image) {
+                        memcpy(digest, keptDigests[i].digest, 16);
+                        known = true;
+                    }
+                if (!known) {
+                    fz_md5_buffer(ctx, compressed->buffer, digest);
+                    if (length >= (1u << 20)) {
+                        if (keptDigests.size() >= 4) {
+                            fz_drop_image(ctx, keptDigests[0].image);
+                            keptDigests.erase(keptDigests.begin());
+                        }
+                        KeptDigest kept;
+                        kept.image = fz_keep_image(ctx, image);
+                        memcpy(kept.digest, digest, 16);
+                        keptDigests.push_back(kept);
+                    }
+                }
             }
         }
         fz_catch(ctx) {
@@ -1607,9 +1646,23 @@ public:
             picture.page = page;
             picture.digest.assign((const char *)digest, 16);
             picture.large = (block->bbox.x1 - block->bbox.x0) * (block->bbox.y1 - block->bbox.y0) > pageW * pageH * 0.6f;
-            fprintf(binaries, "<binary id=\"i%d\" content-type=\"image/jpeg\">", (int)pictures.size());
-            writeBase64(binaries, data, length);
-            fputs("</binary>\n", binaries);
+            // The same picture on another page is not written again. The book of the owner's
+            // file (2026-12-28: a paper texture of 18 MB under each of 193 pages) was 4.8 GB of
+            // copies of it, which no card of a reader holds in one file: four minutes of work,
+            // then "the book cannot be written". What is written here and has no place in the
+            // book in the end (dropDecoration) is left out when the book is put together (write).
+            std::map<std::string, int>::const_iterator first = firstOf.find(picture.digest);
+            if (first != firstOf.end()) {
+                picture.binary = first->second;
+            } else {
+                picture.binary = (int)pictures.size();
+                firstOf[picture.digest] = picture.binary;
+                picture.from = ftell(binaries);
+                fprintf(binaries, "<binary id=\"i%d\" content-type=\"image/jpeg\">", (int)pictures.size());
+                writeBase64(binaries, data, length);
+                fputs("</binary>\n", binaries);
+                picture.to = ftell(binaries);
+            }
             Item item;
             item.kind = K_IMAGE;
             item.page = page;
@@ -2756,7 +2809,12 @@ public:
             needSection();
             fputs("<image", out);
             idAttr(item.page);
-            fprintf(out, " l:href=\"#i%d\"/>\n", item.image);
+            {
+                // the data of the picture: its own, or those of the first picture that is the same
+                const int binary = pictures[item.image].binary >= 0 ? pictures[item.image].binary : item.image;
+                pictures[binary].used = true;
+                fprintf(out, " l:href=\"#i%d\"/>\n", binary);
+            }
             stats.images++;
             break;
         case K_TABLE:
@@ -3055,10 +3113,31 @@ public:
         if (binaries) {
             fflush(binaries);
             rewind(binaries);
-            char block[1 << 15];
-            size_t got;
-            while ((got = fread(block, 1, sizeof(block), binaries)) > 0)
-                fwrite(block, 1, got, out);
+            fseek(binaries, 0, SEEK_END);
+            const long end = ftell(binaries);
+            // the parts between the pictures of pages that the book shows nowhere
+            long at = 0;
+            for (size_t i = 0; i <= pictures.size(); i++) {
+                long stop = end, next = end;
+                if (i < pictures.size()) {
+                    const Picture & picture = pictures[i];
+                    if (picture.to <= picture.from || picture.used)
+                        continue;
+                    stop = picture.from;
+                    next = picture.to;
+                }
+                char block[1 << 15];
+                fseek(binaries, at, SEEK_SET);
+                while (at < stop) {
+                    const size_t want = (size_t)(stop - at) < sizeof(block) ? (size_t)(stop - at) : sizeof(block);
+                    const size_t got = fread(block, 1, want, binaries);
+                    if (got == 0)
+                        break;
+                    fwrite(block, 1, got, out);
+                    at += (long)got;
+                }
+                at = next;
+            }
         }
         fputs("</FictionBook>\n", out);
         stats.bytes = ftell(out);
@@ -3226,6 +3305,7 @@ bool pbPdfToBook(const char * pdfPath, const char * bookPath, PbPdfTextProgress 
     if (t.binaries)
         fclose(t.binaries);
     unlink(binPath.c_str());
+    t.dropKeptDigests();
     if (t.doc)
         fz_drop_document(t.ctx, t.doc);
     fz_drop_context(t.ctx);

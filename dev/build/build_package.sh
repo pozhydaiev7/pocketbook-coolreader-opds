@@ -112,6 +112,11 @@ fi
 
 echo "===== $LINE: release archive"
 cd "$TREE" || exit 1
+# The program with its symbols is kept beside the packages: the log of a crash names addresses
+# (crLogCrashPlace in crengine/src/lvmemman.cpp), and arm-obreey-linux-gnueabi-addr2line -f -C -e
+# <this file> <addresses> names the functions.
+mkdir -p "$PBDEV/symbols"
+cp pbpro5/cr3gui/cr3-pb.app "$PBDEV/symbols/cr3-pb-$(grep -o 'CR_PB_VERSION "[^"]*"' cr3gui/src/cr3pocketbook.h | cut -d'"' -f2).app"
 "$SDK/bin/arm-obreey-linux-gnueabi-strip" pbpro5/cr3gui/cr3-pb.app
 bash updateReleases.sh pro5 > "$LOGS/release-$LINE.log" 2>&1
 echo "updateReleases exit: $?"

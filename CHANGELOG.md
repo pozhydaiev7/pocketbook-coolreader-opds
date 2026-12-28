@@ -1,5 +1,90 @@
 # Changelog
 
+## 0.0.9.2-opds-alpha1 — 2026-12-28
+
+### PDF: a picture drawn on many pages is decoded once
+
+The owner: a PDF "opens very long and is not responsive" (a textbook laid out in InDesign, 193 pages,
+71 MB; the leafing "As a ribbon"). His log: a screen of the ribbon prepared in 4032 ms.
+
+- **The cause** (`cr3gui/src/pb_pagedoc.cpp`): every page draws the same picture of 3508 x 2480 pixels
+  under its text (a paper texture, in a group with alpha 0.24). The decoded copy of a large picture was
+  kept with its page and went with it, so the picture was decoded anew for every page.
+- **Fixed**: the copies are kept across the pages by the picture (`PbPdfDoc::_shared`, 32 MB at most, the
+  ones asked for longest ago go first). PC bench on that file, the first frame of pages 2 to 6:
+  35-44 ms, it was 250-280 ms. The first page (a cover of 13.5 megapixels) takes as long as before.
+  Not measured on a reader.
+
+### PDF: simple transparency groups are not given to the library
+
+The same file after the change above, the owner's log: 1.4 to 2.1 s for an ordinary page, 4.1 s for a
+page with a photograph, against 35-44 ms on the PC, where a reader is usually 10 to 15 times slower.
+
+- **The cause**: the library draws every transparency group on a canvas of its own, as large as the
+  group, and lays it over the page when the group ends. A page of that book is a group, the paper
+  texture under the text is another one with alpha 0.24, a photograph is a third with the blend
+  Multiply: canvases of the whole page, in the colour space of the group, cleared, drawn and mixed.
+- **Changed** (`cr3gui/src/pb_pagedoc.cpp`): the groups of a page are looked through once
+  (`scanGroups`). A group with the normal blend that holds one opaque picture and nothing else is left
+  out and the picture is drawn with the alpha of the group; a plain group with no alpha over the page
+  itself is left out too (`devBeginGroup`). A picture is drawn by the program also when a rectangular
+  clip cuts it (a frame that is not turned) and when it has an alpha (`drawCopy`).
+- **PC bench**, 1404 x 1800, that file: pages 1-14 104 -> 58 ms a page, pages 41-50 71 -> 35 ms, a turned
+  frame 206 -> 104 ms, in colour 141 -> 97 ms. `diag-book.pdf`, `diag-elements.pdf` and
+  `diag-scan-photo.pdf` give the same pixels as before. Not measured on a reader.
+- **The look changes** on pages with a group in a colour space of its own: a photograph laid on with
+  Multiply was mixed in the CMYK of the page group and came out too dark; mixed in the gray of the
+  screen it has the tones of `mutool draw` with colour management (page 7 compared by eye). The text
+  is the same. `PB_PAGEDOC_GROUPS=1` in the environment gives the old way, for the bench.
+
+### PDF as a book: the same picture is written once, and not at all when the book does not show it
+
+The owner: "View as a book" of that PDF turned the hourglass for minutes, twice, and came back to the
+pages. His log: 3 min 47 s, then `PDF as a book: the book cannot be written`.
+
+- **The cause** (`cr3gui/src/pb_pdftext.cpp`, `takeImage`): a picture of a page was written into the file
+  of the pictures as soon as it was read. The paper texture under each of the 193 pages is one JPEG of
+  18 MB in the file; the book got 193 copies of it, 4 840 437 917 bytes (PC tool `pdf2book`). A file of a
+  FAT32 card ends at 4 GB. The book showed none of them: a picture that is the same on three pages or
+  more is left out later (`dropDecoration`).
+- **Fixed**: a picture with the digest of an earlier one is not written again, its places show the first
+  one; what was written and has no place in the book is left out when the book is put together
+  (`Picture::binary`, `from`, `to`, `used`; `write`). The digest of a large JPEG is kept by the picture
+  and not counted again for every page. `PB_PDFTEXT_VERSION` 3.
+- **PC**: the book of that file 19 121 981 bytes in 2.2 s (it was 4.84 GB in 17 s), 49 pictures, each
+  shown; well-formed. The books of `diag-book.pdf`, `diag-elements.pdf` and `diag-scan-photo.pdf` are
+  the same byte for byte but for the version. Not run on a reader.
+
+### A crash names its place in the log
+
+The same log ends with `cr_sigaction(11)` two seconds after an icon of the touch menu was tapped over
+the pages of that PDF, and nothing told where. Not reproduced on the PC, nor as ARM code with the
+libraries of the reader under qemu: the same pages, the ribbon and the question about the text of a
+page run clean. With the lines below the next log named the place (see the next section).
+
+- `crengine/src/lvmemman.cpp`: the handler is set with `SA_SIGINFO` and writes the address touched, pc,
+  lr, sp and the words of the stack that point into the code of the program (`crLogCrashPlace`, ARM).
+- `dev/build/build_package.sh` keeps the program with its symbols in `~/PBDEV/symbols` before it is
+  stripped, to name the functions of those addresses.
+- With the log on: the icon tapped in the touch menu, every command that comes to the window of the
+  pages, and the steps of the list of the view of a page.
+
+### The list of the view of a PDF or DjVu page closed the program
+
+The owner: the icon of the view of a page in the touch menu over a PDF closes the program (the
+interface in Russian). His log with the lines above: `CRMoFileTranslator::getText` called by `tr()` in
+`PbPageWindow::showMenu`, a null pointer read.
+
+- **The cause**, two faults together. `showMenu` and `showScaleList` translated the name of the scale
+  twice: `scaleName()` gives it translated, and `tr()` looked for the Russian text again. And the
+  binary search of `CRMoFileTranslator::getText` (`crengine/src/cri18n.cpp`) read the item past the end
+  of the list for any string that sorts after the last one of the file, which a Russian text does. What
+  lies there decided: a stale pointer gave "not found", a null pointer closed the program. The search
+  replayed on the `ru.mo` of the reader gives that step past the end for a Russian scale name.
+- **Fixed**: the search returns the string itself when it is past the last item (this also covers any
+  untranslated string that sorts after the last translated one, in every language); the names of the
+  scales and their notes are translated once.
+
 ## 0.0.9.1-opds — 2026-12-28
 
 The release: the program of `0.0.9.1-opds-alpha4` with the version of the release; only the build
