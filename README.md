@@ -4,22 +4,32 @@
 [![License: GPL v2](https://img.shields.io/badge/license-GPL%20v2-blue.svg)](LICENSE)
 
 A fork of [blchinezu/pocketbook-coolreader](https://github.com/blchinezu/pocketbook-coolreader) (0.0.6-17-62.1)
-for PocketBook readers on firmware 5.x and 6.x, **firmware 6.11** included. It is built on **CREngine 3.2.59**,
-the current engine of CoolReader, and adds:
+for PocketBook readers on firmware 5.x and 6.x.
 
-- a built-in **OPDS catalog browser**;
-- **StarDict and XDXF dictionaries**, several dictionaries looked up at once;
-- **reading statistics**;
-- **updates over the network**, from the releases of this repository;
-- **PDF and DjVu** (since 0.0.8), as the file has them or as a book in your font;
-- **reading position sync** with KOReader (since 0.0.8);
-- **colour** on readers with a colour screen (since 0.0.8.7): covers, pictures, PDF and DjVu;
-- its own **item on the Applications screen** and file associations set at the first start (since 0.0.9);
-- a **file manager** with covers, favourite folders and **network folders**: FTP, WebDAV and SMB
-  (since 0.0.9);
-- **books sent to the reader over Wi-Fi** from a browser of a phone or a computer (since 0.0.9);
-- citations selected by touch, auto rotation, six touch skins and the changes of the community build
-  0.0.6-17-62.2 by sergkv12 ([4pda](https://4pda.to/forum/index.php?showtopic=886480&st=2420#entry76669650)).
+## Features
+
+What this version has over the CoolReader it comes from:
+
+- **New firmware:** runs on the current firmware of PocketBook, 6.11 included.
+- **New engine,** CREngine 3.2.59: book layout closer to the original, faster page turns and opening. DOCX, ODT and FB3 books are added.
+- **PDF and DjVu:** as in the original, or as an ordinary book in your own font, with the dictionary and search (when the file has text).
+- **File manager** with covers, favourites and recent books.
+- **Network folders:** FTP, WebDAV and shared folders of Windows.
+- **Books sent over Wi-Fi** from a phone or a computer through a browser, without a cable.
+- **OPDS catalogs:** find, download and read books right on the reader, from your own Calibre library too.
+- **StarDict and XDXF dictionaries,** a word looked up in several dictionaries at once.
+- **Reading position sync** with KOReader and other readers.
+- **Reading statistics:** by book, by day, by month and for all time.
+- **Footnotes at the bottom of the page** in EPUB, not only in FB2.
+- **Colour on colour screens:** covers, illustrations, PDF and DjVu.
+- **Right-to-left books:** Arabic, Hebrew and Persian, with pages turned from right to left.
+- **Contents** with levels that fold, **bookmarks** with names, **citations** selected with a finger.
+- **Main menu** you can set up for yourself.
+- **Update from the program:** any version can be chosen, and the previous one comes back if the new one does not start.
+- **Its own icon** on the *Applications* screen.
+
+It also has the changes of the community build 0.0.6-17-62.2 by sergkv12
+([4pda](https://4pda.to/forum/index.php?showtopic=886480&st=2420#entry76669650)). More details are below.
 
 Tested on **PocketBook 743G (InkPad 4)** with firmware **U743g 6.11.1683**; the colour on
 **PocketBook 700 Era Color** with firmware **U700k3.6.10.2359**.
