@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.0.9.2-opds-alpha3 — 2026-12-28
+
+### OPDS: the cause of a failed request is told
+
+The owner: a catalog under load answers 503, other errors, or an error without a code, and the program
+says that the answer is not an OPDS catalog and shows a piece of HTML.
+
+- **The cause** (`OpdsBrowser::fetch`): of the codes only 401 and 403 were looked at. The page of any
+  other error went to the parser of the catalog, and what the parser said was put on the screen. A broken
+  connection, a timeout and an unknown server were one message, "Check Wi-Fi and the catalog address".
+- **Changed**: `opds::whyFailed` (`cr3gui/src/opds/opdserror.cpp`) tells the cause from the HTTP code, the
+  code of libcurl (`web::lastCurlCode`) and the text of the answer: the server overloaded (503, 509), too
+  many requests (429), a fault of the server (the other 5xx), no such page (404, 410), no answer in time,
+  a broken connection, the server not found, a check for robots, an empty answer. An error page or a line
+  of text sent with the code 200 is known by the number on it ("Error 503 Backend fetch failed" of the
+  cache in front of Flibusta, a page the owner saved) or by its words, English and Russian. The code stands in the
+  message, HTML and the words of the parser go to the log only.
+- The download of a book tells the same causes; it said "HTTP 503", or nothing for a broken connection.
+- A catalog is never taken for an error page by the words in the names of its books.
+
 ## 0.0.9.2-opds-alpha2 — 2026-12-28
 
 Five features made after those of Dmitrij Derjugin's PocketBook fork

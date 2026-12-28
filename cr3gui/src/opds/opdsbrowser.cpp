@@ -1,5 +1,6 @@
 // OPDS catalog browser for the CoolReader PocketBook port. See opdsbrowser.h.
 #include "opdsbrowser.h"
+#include "opdserror.h"
 
 #include <inkview.h>
 #include <cri18n.h>
@@ -248,6 +249,33 @@ void requestLibraryScan()
     int status;
     while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
     CRLog::info("OPDS: library scan started with %s", scanner);
+}
+
+// What is said of a request that failed: the cause, and the code of the answer when there is one.
+lString8 failureMessage(opds::Failure failure)
+{
+    lString8 text(_(opds::failureText(failure)));
+    if (web::lastHttpCode >= 400) {
+        char code[32];
+        snprintf(code, sizeof(code), " (HTTP %ld)", web::lastHttpCode);
+        text << code;
+    }
+    return text;
+}
+
+// The first kilobytes of a file: enough to tell an error page (opds::whyFailed).
+std::string headOfFile(const std::string & path)
+{
+    std::string head;
+    FILE * f = fopen(path.c_str(), "rb");
+    if (!f)
+        return head;
+    char block[4096];
+    size_t n;
+    while (head.size() < 16384 && (n = fread(block, 1, sizeof(block), f)) > 0)
+        head.append(block, n);
+    fclose(f);
+    return head;
 }
 
 // Rejects error pages the server may return instead of a book.
@@ -630,10 +658,15 @@ bool OpdsBrowser::fetch(const std::string & url, opds::Feed & feed)
     CRLog::info("OPDS: got %d bytes, HTTP %ld", (int)body.size(), web::lastHttpCode);
     pbLogStep("OPDS: a list loaded");
 
-    if (loginRefused())
+    // The answer is looked at before it is read as a catalog: the page of an error 503 went to the
+    // parser, and the reader saw "did not return an OPDS catalog" with a piece of HTML.
+    const opds::Failure failure = opds::whyFailed(web::lastCurlCode, web::lastHttpCode, body);
+    if (failure == opds::FAIL_LOGIN && loginRefused())
         return false;
-    if (body.empty()) {
-        pbMessageLater(ICON_WARNING, "OPDS", _("Cannot load the catalog. Check Wi-Fi and the catalog address."), 4000);
+    if (failure != opds::FAIL_NONE) {
+        CRLog::error("OPDS: %s: curl %d, HTTP %ld, cause %d; the answer begins: %s", url.c_str(), web::lastCurlCode,
+                     web::lastHttpCode, (int)failure, body.substr(0, 200).c_str());
+        pbMessageLater(ICON_WARNING, "OPDS", failureMessage(failure).c_str(), 6000);
         return false;
     }
     std::string error;
@@ -644,10 +677,13 @@ bool OpdsBrowser::fetch(const std::string & url, opds::Feed & feed)
     CRLog::info("perf: OPDS feed of %d bytes parsed in %.1f ms", (int)body.size(),
                 (parseEnd.tv_sec - parseStart.tv_sec) * 1000.0 + (parseEnd.tv_usec - parseStart.tv_usec) / 1000.0);
     if (!parsed) {
-        CRLog::error("OPDS: parse error for %s: %s", url.c_str(), error.c_str());
-        lString8 text(_("The server did not return an OPDS catalog."));
-        text << "\n" << error.c_str();
-        pbMessageLater(ICON_WARNING, "OPDS", text.c_str(), 5000);
+        // (what the parser says is for the log)
+        CRLog::error("OPDS: parse error for %s: %s; the answer begins: %s", url.c_str(), error.c_str(),
+                     body.substr(0, 200).c_str());
+        const bool cut = body.find("<feed") != std::string::npos;
+        pbMessageLater(ICON_WARNING, "OPDS",
+                       cut ? _("The catalog came damaged or cut short. Try again.")
+                           : _("The server did not return an OPDS catalog. Check the catalog address."), 5000);
         return false;
     }
     if (feed.entries.size() > OPDS_MAX_ENTRIES)
@@ -966,18 +1002,25 @@ void OpdsBrowser::download(CRGUIWindowManager * wm, int formatIndex)
             showBook(wm, _bookIndex);
             return;
         }
-        if (ok && web::lastHttpCode >= 400) {
+        if (!ok && web::lastCurlCode == CURLE_WRITE_ERROR) {
+            reason = _("Cannot save the book file.");
+        } else if (!ok || web::lastHttpCode >= 400) {
             // the text of an error is no book, whatever it looks like (a short text would pass for a TXT)
-            char code[32];
-            snprintf(code, sizeof(code), "HTTP %ld", web::lastHttpCode);
-            reason = code;
+            const opds::Failure failure = opds::whyFailed(web::lastCurlCode, web::lastHttpCode, headOfFile(part));
+            reason = failureMessage(failure).c_str();
+            ok = false;
+        } else if (!looksLikeBook(part, a.extension, reason)) {
+            // an error page sent as if it were the book: its cause, when the page tells one
+            const opds::Failure failure = opds::whyFailed(0, web::lastHttpCode, headOfFile(part));
+            if (failure == opds::FAIL_OVERLOADED || failure == opds::FAIL_SERVER || failure == opds::FAIL_ROBOT_CHECK)
+                reason = failureMessage(failure).c_str();
             ok = false;
         }
-        if (!ok || !looksLikeBook(part, a.extension, reason)) {
+        if (!ok) {
             remove(part.c_str());
             lString8 text(_("Download failed."));
             if (!reason.empty()) text << "\n" << reason.c_str();
-            pbMessageLater(ICON_WARNING, "OPDS", text.c_str(), 5000);
+            pbMessageLater(ICON_WARNING, "OPDS", text.c_str(), 6000);
             showBook(wm, _bookIndex);
             return;
         }

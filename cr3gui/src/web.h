@@ -111,6 +111,8 @@ public:        // User declarations
     static void setCredentials(const string &url, const string &user, const string &password);
     // the HTTP answer of the last get() or getBinary(): 401 or 403 when the server wants a login
     static long lastHttpCode;
+    // the libcurl code of the last get() or getBinary(): 0 when the transfer ended well
+    static int lastCurlCode;
 private:
     static string authHost, authUser, authPassword;
     // sets the login on the handle when the address is on the host of the login

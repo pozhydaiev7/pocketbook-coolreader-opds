@@ -40,6 +40,7 @@ public:
 char web::errorBuffer[CURL_ERROR_SIZE];
 string web::buffer;
 long web::lastHttpCode = 0;
+int web::lastCurlCode = 0;
 string web::authHost;
 string web::authUser;
 string web::authPassword;
@@ -221,6 +222,8 @@ string web::easycurl(const string &url, bool post, const string &postparamstring
     // Our curl objects
     buffer="";
     errorBuffer[0]=0;
+    lastHttpCode = 0;
+    lastCurlCode = CURLE_FAILED_INIT;
  
     CURL *curl;
     CURLcode result;
@@ -262,6 +265,7 @@ string web::easycurl(const string &url, bool post, const string &postparamstring
       long httpCode = 0;
       curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &httpCode);
       lastHttpCode = httpCode;
+      lastCurlCode = (int)result;
       webLogTimes(curl, "page", url);
       // the handle stays (see WebHandle): the cookies it got go to their file now
       curl_easy_setopt(curl, CURLOPT_COOKIELIST, "FLUSH");
@@ -289,6 +293,8 @@ bool web::easycurlBinary(const string &url, bool post, const string &postparamst
  
     // Our curl objects
     errorBuffer[0]=0;
+    lastHttpCode = 0;
+    lastCurlCode = CURLE_FAILED_INIT;
  
     FILE *fp;
     CURL *curl;
@@ -306,6 +312,7 @@ bool web::easycurlBinary(const string &url, bool post, const string &postparamst
       fp = fopen(outfilename.c_str(),"wb");
       if (!fp) {
           CRLog::error("web::easycurlBinary(): cannot open %s for writing", outfilename.c_str());
+          lastCurlCode = CURLE_WRITE_ERROR;
           return false;
       }
 
@@ -352,6 +359,7 @@ bool web::easycurlBinary(const string &url, bool post, const string &postparamst
           result = CURLE_WRITE_ERROR;
       if (fclose(fp) != 0 && result == CURLE_OK)
           result = CURLE_WRITE_ERROR;
+      lastCurlCode = (int)result;
 
       // Did we succeed?
       if (result == CURLE_OK)

@@ -52,6 +52,7 @@ if (DEFINED POCKETBOOK_PRO)
     src/opds/opdsfeed.cpp
     src/opds/opdsmenu.cpp
     src/opds/opdsbrowser.cpp
+    src/opds/opdserror.cpp
   )
   include_directories( ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/src/opds )
 else ()

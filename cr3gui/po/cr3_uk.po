@@ -3534,3 +3534,51 @@ msgstr "Знайти розділ"
 
 msgid "Show the whole contents"
 msgstr "Показати весь зміст"
+
+msgid "The server is not found. Check Wi-Fi and the catalog address."
+msgstr "Сервер не знайдено. Перевірте Wi-Fi та адресу каталогу."
+
+msgid "The server does not accept connections: it is turned off, or the way to it is closed."
+msgstr "Сервер не приймає з'єднання: він вимкнений або доступ до нього закрито."
+
+msgid "The server did not answer in time. It is overloaded, or the connection is slow. Try again later."
+msgstr "Сервер не відповів вчасно: він перевантажений або зв'язок повільний. Спробуйте пізніше."
+
+msgid "A secure connection to the server could not be made."
+msgstr "Не вдалося встановити захищене з'єднання із сервером."
+
+msgid "The server broke the connection. It may be overloaded. Try again later."
+msgstr "Сервер обірвав з'єднання. Можливо, він перевантажений. Спробуйте пізніше."
+
+msgid "The server is overloaded or closed for maintenance. Try again in a few minutes."
+msgstr "Сервер перевантажений або закритий на обслуговування. Спробуйте за кілька хвилин."
+
+msgid "Too many requests to the server. Wait a few minutes and try again."
+msgstr "Забагато запитів до сервера. Зачекайте кілька хвилин і спробуйте знову."
+
+msgid "The server is unavailable for technical reasons. Try again later."
+msgstr "Сервер недоступний з технічних причин. Спробуйте пізніше."
+
+msgid "The server does not have this page or file."
+msgstr "На сервері немає такої сторінки або файла."
+
+msgid "The server does not give this page or file for legal reasons."
+msgstr "Сервер не віддає цю сторінку або файл на вимогу закону."
+
+msgid "The server refused the request."
+msgstr "Сервер відхилив запит."
+
+msgid "The server wants to check that you are not a robot. That works in a web browser only."
+msgstr "Сервер хоче перевірити, що ви не робот. Це можливо лише в браузері."
+
+msgid "The server sent a web page in place of the catalog. Check the catalog address."
+msgstr "Сервер надіслав вебсторінку замість каталогу. Перевірте адресу каталогу."
+
+msgid "The server sent an empty answer. It may be overloaded. Try again later."
+msgstr "Сервер надіслав порожню відповідь. Можливо, він перевантажений. Спробуйте пізніше."
+
+msgid "The catalog came damaged or cut short. Try again."
+msgstr "Каталог надійшов пошкодженим або не повністю. Спробуйте ще раз."
+
+msgid "The server did not return an OPDS catalog. Check the catalog address."
+msgstr "Сервер повернув не OPDS-каталог. Перевірте адресу каталогу."
