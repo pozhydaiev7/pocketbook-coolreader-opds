@@ -2,7 +2,7 @@
 # Desktop check of the kept index of the XDXF dictionaries (pb_xdxf.cpp of the clone).
 #   bash xdxf_test.sh
 set -e
-SRC=/mnt/c/Temp/pocketbook-coolreader-opds.git/cr3gui/src
+SRC=/mnt/c/Temp/pocketbook-coolreader-opds-master/cr3gui/src
 HERE=/mnt/c/Temp/cr3-opds-build/bench-ng
 WORK=~/PBDEV/bench/xdxf-test
 rm -rf "$WORK"

@@ -42,6 +42,14 @@ if [ "${2:-}" = clean ]; then rm -rf pbpro5; fi
 mkdir -p pbpro5 && cd pbpro5 || exit 1
 
 echo "===== $LINE: build"
+# The translations of the tree are taken from the clone at every build: updateReleases.sh merged
+# them with a template that has no strings of tr(), sync.py did not see it, and the packages
+# 0.0.9.1-opds-alpha1 to alpha3 had 224 strings of the menus in English.
+rm -f "$TREE"/cr3gui/po/*.po~
+for f in "$CLONE"/cr3gui/po/*.po "$CLONE"/cr3gui/po/*.pot; do
+    tr -d '\r' < "$f" | cmp -s - "$TREE/cr3gui/po/$(basename "$f")" \
+        || tr -d '\r' < "$f" > "$TREE/cr3gui/po/$(basename "$f")"
+done
 # The copies of the translation files in the build folder are made from the sources at every
 # build: a kept copy does not get new strings, and a damaged one was merged again and again
 # until it took 2.7 GB and all the memory of the PC.
@@ -135,6 +143,14 @@ for f in system/bin/cr3-pb.app install.sh "applications/CoolReader.app"; do
     sh -n "$f" || { echo "$f: syntax error"; exit 1; }
 done
 grep -q "^Version: $VER\$" package.version || { echo "package.version is not of $VER"; cat package.version; exit 1; }
+# every translated string of the clone is in the package
+for f in system/share/cr3/i18n/*.mo; do
+    L=$(basename "$f" .mo)
+    WANT=$(tr -d '\r' < "$CLONE/cr3gui/po/cr3_$L.po" | msgfmt -o - - | msgunfmt | grep -c '^msgid ')
+    HAVE=$(msgunfmt "$f" | grep -c '^msgid ')
+    [ "$WANT" = "$HAVE" ] || { echo "translation $L: $HAVE strings in the package, $WANT in the sources"; exit 1; }
+done
+echo "translations: $(ls system/share/cr3/i18n/*.mo | wc -l) languages, ru $(msgunfmt system/share/cr3/i18n/ru.mo | grep -c '^msgid ') strings"
 # the list of files is the folder, name by name
 ( cd system/share/cr3 && find . -type f | sed 's|^\./||' | sort ) > "$WORK/files.now"
 sort system/share/cr3/package.files > "$WORK/files.listed"

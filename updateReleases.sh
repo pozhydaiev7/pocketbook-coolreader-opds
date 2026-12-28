@@ -156,18 +156,9 @@ function doUpdate {
 		fi
 
 		if [ "$2" = "" -a "$1" = "pro5" ]; then
-			old="`cat $sdk/cr3gui/po/cr3.pot | grep -v '#:' | grep -v '#, c-format' | grep -v 'POT-Creation-Date' | sort | uniq`"
-			new="`cat $sdk/pb$1/cr3gui/po/cr3.pot | grep -v '#:' | grep -v '#, c-format' | grep -v 'POT-Creation-Date' | sort | uniq`"
-			diff="`diff  <(echo "$old" ) <(echo "$new")`"
-
-			if [ "$diff" != "" ]; then
-				echo " - update i18n template"
-				rm -f "$sdk/cr3gui/po/cr3.pot"
-				cat "$sdk/pb$1/cr3gui/po/cr3.pot" | grep -v '#, c-format' > "$sdk/cr3gui/po/cr3.pot"
-				cd "$sdk/cr3gui/po"
-				bash update-po
-				cd "$sdk"
-			fi
+			# The translations are not merged with cr3.pot here: xgettext does not see the strings
+			# of tr(), msgmerge made them obsolete and the next package came without them.
+			:
 		fi
 
 		if [ "`whoami`" = "brucelee" -a "$2" = "" -a "$1" = "pro5" -a -f "$releases/dev/cr3-v$VERSION-$1.zip" ]; then

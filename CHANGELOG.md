@@ -1,8 +1,23 @@
 # Changelog
 
-## 0.0.9.1-opds (test versions)
+## 0.0.9.1-opds — 2026-12-28
 
-Test builds: 0.0.9.1-opds-alpha1, 0.0.9.1-opds-alpha2, 0.0.9.1-opds-alpha3, 0.0.9.1-opds-alpha4.
+The release: the program of `0.0.9.1-opds-alpha4` with the version of the release; only the build
+scripts changed. Test builds: `0.0.9.1-opds-alpha1` (2026-12-22), `0.0.9.1-opds-alpha2` (2026-12-23),
+`0.0.9.1-opds-alpha3` (2026-12-24), `0.0.9.1-opds-alpha4` (2026-12-27).
+
+### A part of the menus in English in the test builds
+
+The first package of the release had 676 translated strings of 900 in the Russian and the Ukrainian
+interface; so had alpha1, alpha2 and alpha3 (673). The release 0.0.9.0-opds and alpha4 had them all.
+
+- **The cause** (`updateReleases.sh`): after a package it merged the translations of the build tree with
+  the template of `xgettext`, which does not see the strings of `tr()` (the statistics, the update, the
+  file manager, the catalogs); `msgmerge` made 224 of them obsolete. `sync.py` copies only the files
+  changed in the clone, so the next build took the damaged ones.
+- **Fixed**: `updateReleases.sh` does not merge any more; `dev/build/build_package.sh` takes the
+  translations from the clone at every build and refuses a package in which a language has fewer strings
+  than its source.
 
 ### Books written from right to left: Arabic, Hebrew, Persian (alpha4)
 

@@ -16,7 +16,7 @@ package target is `pro5` (firmware 5 and 6, toolchain `SDK_481`).
 
 | Line | Branch | Versions | State |
 |---|---|---|---|
-| current | `master` | `0.0.9.x-opds`, test builds `-alphaN` | released: `0.0.9.0-opds` |
+| current | `master` | `0.0.9.x-opds`, test builds `-alphaN` | released: `0.0.9.1-opds` |
 | colour screens | in `master` since `0.0.8.7-opds` (alpha2) | were `0.0.8.7_color-alpha0.1` to `alpha0.4` | `cr3gui/src/pb_color.h`; the branch `color` on GitHub is not built any more |
 
 The version is `CR_PB_VERSION` and `CR_PB_BUILD_DATE` in `cr3gui/src/cr3pocketbook.h`. A test build
@@ -82,14 +82,14 @@ What it takes to go on with the work on a PC that has nothing yet. Steps 1 to 5 
    Nothing else is installed for the device build: curl, inkview and the other device libraries
    are in the sysroot of the SDK, the rest is in `thirdparty/` of this repository.
 4. **The clone on the Windows side**, with `core.autocrlf=true`. The paths of this guide are
-   those of the first machine (`C:\Temp\pocketbook-coolreader-opds.git`); any folder will do, the
+   those of the first machine (`C:\Temp\pocketbook-coolreader-opds-master`); any folder will do, the
    build script takes the clone it lies in:
 
-       git clone https://github.com/pozhydaiev7/pocketbook-coolreader-opds C:\Temp\pocketbook-coolreader-opds.git
+       git clone https://github.com/pozhydaiev7/pocketbook-coolreader-opds C:\Temp\pocketbook-coolreader-opds-master
 
 5. **The first build** (a full one, about ten minutes with 4 jobs), from Git Bash:
 
-       MSYS_NO_PATHCONV=1 wsl.exe -e bash -lc 'JOBS=4 bash /mnt/c/Temp/pocketbook-coolreader-opds.git/dev/build/build_package.sh master'
+       MSYS_NO_PATHCONV=1 wsl.exe -e bash -lc 'JOBS=4 bash /mnt/c/Temp/pocketbook-coolreader-opds-master/dev/build/build_package.sh master'
 
    The package appears in `C:\Temp\cr3-opds-build\beta` (set `CR3_OUT` for another folder). A
    correct environment gives 0 errors and the line `package.files: 115 files`.
