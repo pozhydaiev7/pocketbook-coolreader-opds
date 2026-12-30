@@ -1,6 +1,9 @@
 # Changelog
 
-## 0.0.9.2-opds-alpha3 — 2026-12-28
+## 0.0.9.2-opds — 2026-12-30
+
+The release: the program of `0.0.9.2-opds-alpha3` with the version of the release. Test builds:
+`0.0.9.2-opds-alpha1`, `0.0.9.2-opds-alpha2` (published) and `0.0.9.2-opds-alpha3`, all of 2026-12-28.
 
 ### OPDS: the cause of a failed request is told
 
@@ -20,7 +23,7 @@ says that the answer is not an OPDS catalog and shows a piece of HTML.
 - The download of a book tells the same causes; it said "HTTP 503", or nothing for a broken connection.
 - A catalog is never taken for an error page by the words in the names of its books.
 
-## 0.0.9.2-opds-alpha2 — 2026-12-28
+### Five new features (alpha2)
 
 Five features made after those of Dmitrij Derjugin's PocketBook fork
 ([dderugin/pocketbook-coolreader](https://github.com/dderugin/pocketbook-coolreader), his December 2026
@@ -119,7 +122,7 @@ reader:
 - The list of the places is made in one pass with no way to stop it; the plan had it filled by parts.
 - The arrow keys Left and Right do not move a picture (no commands of the key maps for them were found).
 
-## 0.0.9.2-opds-alpha1 — 2026-12-28
+### PDF and a crash (alpha1)
 
 ### PDF: a picture drawn on many pages is decoded once
 

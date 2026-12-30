@@ -48,6 +48,9 @@ of [dderugin/pocketbook-coolreader](https://github.com/dderugin/pocketbook-coolr
 
 - **Page layout by CSS:** tables, floats, borders and margins of a book are drawn as its stylesheet asks.
 - **More formats:** DOCX, ODT and FB3 books.
+- **Illustrations on the whole screen** (since 0.0.9.2): a long tap on a picture of a book opens it; the panel enlarges it up to 8 times, fits it and turns it by a quarter, a finger moves it.
+- **Search** (since 0.0.9.2): a panel on the page while a search is on, and a list of the places found with a piece of the text, the chapter and the page; in books, PDF and DjVu.
+- **Chapters** (since 0.0.9.2): a chapter is found by a part of its name in a long contents, and a tap zone can go to the next or the previous chapter.
 - **Right-to-left books** (since 0.0.9.1): Arabic, Hebrew, Persian and other languages written from right to left, with joined letters, vowel marks and mixed lines. A swipe to the right turns their pages forward, and the tap zones change sides (*Control settings → Right-to-left books*).
 - **Font weight** from 300 to 900, *Letter spacing in justified lines*, hyphenation dictionaries in the format of the new engine.
 - **Speed:**
