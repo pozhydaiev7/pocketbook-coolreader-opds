@@ -244,6 +244,10 @@ private:
     // the name and the size of each, not taken back from the file
     lString32Collection _dropped;
     bool isDropped( CRFileHistRecord * rec );
+    /// the history kept here has a record of this very file: the name, the size and the folder
+    bool hasRecordOfFile( CRFileHistRecord * rec ) const;
+    /// the record of `file` gives way to `mine`, the one of the book open here
+    bool givesWay( CRFileHistRecord * rec, const CRFileHist & file, CRFileHistRecord * mine ) const;
     int findEntry( const lString32 & fname, const lString32 & fpath, lvsize_t sz ) const;
     void makeTop( int index );
 public:
@@ -282,6 +286,12 @@ public:
     /// The size of the file is not asked for: a book in an archive is kept with the name of the
     /// archive and the size of the book unpacked.
     bool renamedTo( const lString32 & fpathname, const lString32 & fingerprint );
+    /// The file manager has moved, renamed or copied a book: its record takes the new path, or the
+    /// copy gets a record of its own with the same place and bookmarks, next to that of the book (at
+    /// the end of a full history it would be cut off at once; the oldest record goes instead). A book of an archive (path + "@/" + name)
+    /// goes with the archive. A record of the file that was at the new path goes. Returns the
+    /// number of the records changed or added.
+    int placed( const lString32 & from, const lString32 & to, bool copy );
     bool saveToStream( LVStream * stream );
     CRFileHistRecord * savePosition( lString32 fpathname, size_t sz, 
         const lString32 & title,

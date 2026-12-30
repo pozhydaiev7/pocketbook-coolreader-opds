@@ -106,7 +106,6 @@ void PbTocList::show(CRGUIWindowManager * wm)
     OpdsMenu * menu = new OpdsMenu(wm, lString32(_("Contents")), rc, false);
     menu->setPlainRows();
     // the contents stand in the place of the page read: dark in the night mode, as the page is
-    menu->setFollowNight();
     const bool found = !_filter.empty();
     // (the chapters found have a second line: the part of the book they are in)
     int rows = menu->setupRows(found);

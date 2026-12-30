@@ -4,6 +4,7 @@
 #include <crengine.h>
 #include <cri18n.h>
 #include <math.h>
+#include <algorithm>
 #include <string.h>
 #include <sys/time.h>
 #include "cr3pocketbook.h"
@@ -282,21 +283,33 @@ void PbImageWindow::draw()
     else
         grayToCanvas(canvas, picture, frame);
     // the panel
-    LVFontRef font = pbPanelFont(buttons[0].height() * 2 / 5);
     for (int i = 0; i < BTN_COUNT; i++) {
         const lvRect & rc = buttons[i];
         pbPanelFrame(canvas, rc);
         switch (i) {
-        case BTN_OUT: pbPanelLabel(canvas, rc, font, Utf8ToUnicode(lString8("\xE2\x88\x92"))); break;
-        case BTN_IN: pbPanelLabel(canvas, rc, font, lString32("+")); break;
-        case BTN_FIT: pbPanelLabel(canvas, rc, font, tr("Fit")); break;
-        case BTN_TURN: pbPanelLabel(canvas, rc, font, Utf8ToUnicode(lString8("90\xC2\xB0"))); break;
-        default: pbPanelCross(canvas, rc); break;
+        case BTN_OUT: pbPanelPicture(canvas, rc, PIC_MINUS); break;
+        case BTN_IN: pbPanelPicture(canvas, rc, PIC_PLUS); break;
+        case BTN_FIT: pbPanelPicture(canvas, rc, PIC_FIT); break;
+        case BTN_TURN: pbPanelPicture(canvas, rc, PIC_TURN); break;
+        default: pbPanelPicture(canvas, rc, PIC_NONE); break;
         }
     }
     // the night mode: the picture stays as it is, the panel is the one of a dark page
-    if (pbNightMode())
+    if (pbNightMode()) {
         canvas->InvertRect(_rect.left, picture.bottom, _rect.right, _rect.bottom);
+        // and what is beside the picture is dark: its corners on the screen, the turns are of 90 degrees
+        const float x0 = -_cx, y0 = -_cy, x1 = _w - _cx, y1 = _h - _cy;
+        const float C = COS[_turn & 3] * _zoom, S = SIN[_turn & 3] * _zoom;
+        const float sx0 = C * x0 - S * y0, sx1 = C * x1 - S * y1, sy0 = S * x0 + C * y0, sy1 = S * x1 + C * y1;
+        const int left = picture.left + std::max(0, std::min(W, (int)(W * 0.5f + std::min(sx0, sx1) + 0.5f)));
+        const int right = picture.left + std::max(0, std::min(W, (int)(W * 0.5f + std::max(sx0, sx1) + 0.5f)));
+        const int top = picture.top + std::max(0, std::min(H, (int)(H * 0.5f + std::min(sy0, sy1) + 0.5f)));
+        const int bottom = picture.top + std::max(0, std::min(H, (int)(H * 0.5f + std::max(sy0, sy1) + 0.5f)));
+        canvas->FillRect(picture.left, picture.top, picture.right, top, 0x000000);
+        canvas->FillRect(picture.left, bottom, picture.right, picture.bottom, 0x000000);
+        canvas->FillRect(picture.left, top, left, bottom, 0x000000);
+        canvas->FillRect(right, top, picture.right, bottom, 0x000000);
+    }
     if (CRLog::isInfoEnabled())
         CRLog::info("perf: picture window: frame %d x %d at %.2f of the picture (%.1f times the fitted size), "
                     "turn %d, drawn in %.1f ms", W, H, _zoom, _zoom / fitZoom(W, H), (_turn & 3) * 90,

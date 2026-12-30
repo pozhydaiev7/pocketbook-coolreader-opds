@@ -506,18 +506,19 @@ std::string localAddress()
 // ------------------------------------------------------------ the screens
 
 /// a QR code of the text, black modules on white, as large as fits in the box, in its middle
-void drawQr(LVDrawBuf & buf, const lvRect & box, const std::string & text)
+/// returns the square of the code with its white border, empty when there is none
+lvRect drawQr(LVDrawBuf & buf, const lvRect & box, const std::string & text)
 {
     static uint8_t qr[qrcodegen_BUFFER_LEN_MAX], temp[qrcodegen_BUFFER_LEN_MAX];
     if (!qrcodegen_encodeText(text.c_str(), temp, qr, qrcodegen_Ecc_MEDIUM, qrcodegen_VERSION_MIN,
                               qrcodegen_VERSION_MAX, qrcodegen_Mask_AUTO, true))
-        return;
+        return lvRect();
     const int n = qrcodegen_getSize(qr);
     // a quiet zone of 4 modules around it
     const int side = box.width() < box.height() ? box.width() : box.height();
     const int module = side / (n + 8);
     if (module < 1)
-        return;
+        return lvRect();
     const int size = module * (n + 8);
     const int x0 = box.left + (box.width() - size) / 2, y0 = box.top + (box.height() - size) / 2;
     buf.FillRect(x0, y0, x0 + size, y0 + size, 0xFFFFFF);
@@ -526,6 +527,7 @@ void drawQr(LVDrawBuf & buf, const lvRect & box, const std::string & text)
             if (qrcodegen_getModule(qr, x, y))
                 buf.FillRect(x0 + (x + 4) * module, y0 + (y + 4) * module, x0 + (x + 5) * module,
                              y0 + (y + 5) * module, 0x000000);
+    return lvRect(x0, y0, x0 + size, y0 + size);
 }
 
 /// lines of text in the box from its top, wrapped; returns the y under them
@@ -587,7 +589,10 @@ public:
         if (qrSide > r.width() * 2 / 3)
             qrSide = r.width() * 2 / 3;
         lvRect qrBox(r.left, y + pad / 2, r.right, y + pad / 2 + qrSide);
-        drawQr(buf, qrBox, view.address);
+        const lvRect code = drawQr(buf, qrBox, view.address);
+        // the phones read a code of dark squares on white: it stays so in the night mode
+        if (menu->nightNow() && !code.isEmpty())
+            buf.InvertRect(code.left, code.top, code.right, code.bottom);
         y = qrBox.bottom + pad / 2;
         lString32 folder(_("The files go to the folder $1."));
         folder.replaceParam(1, u32(view.folder));

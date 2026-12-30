@@ -1670,6 +1670,7 @@ CRSettingsMenu::CRSettingsMenu( CRGUIWindowManager * wm, CRPropRef newProps, int
     item_def_t fm_view_options[] = {
         {_("With covers"), "0"},
         {_("One line"), "1"},
+        {_("Compact"), "2"},
         {NULL, NULL}
     };
     item_def_t fm_cover_size_options[] = {
@@ -2308,6 +2309,8 @@ CRSettingsMenu::CRSettingsMenu( CRGUIWindowManager * wm, CRPropRef newProps, int
                                 valueFont, PROP_FM_HIDE_EMPTY, on_off_option );
         createSettingsMenuItem( fmMenu, mm_fmHidden, _("Show hidden folders"), "cr3_option_pages", valueFont,
                                 PROP_FM_HIDDEN, on_off_option );
+        createSettingsMenuItem( fmMenu, mm_fmAllFiles, _("Show all files, not only books"), "cr3_option_pages", valueFont,
+                                PROP_FM_ALL_FILES, on_off_option );
         createSettingsMenuItem( fmMenu, mm_fmStart, _("Start from the Applications screen"), "cr3_option_pages",
                                 valueFont, PROP_FM_START, fm_start_options );
         // the list of the favourite folders: a tap takes one out (they are added by a long tap

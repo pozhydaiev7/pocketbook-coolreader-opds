@@ -1,0 +1,28 @@
+# the screens the settings open: catalogs, statistics, associations, debugging
+wait 3000
+tap 702 900
+wait 600
+tap 1310 50
+wait 1000
+tap 500 1650
+wait 800
+wait 800
+shot 11opds
+tap 40 40
+wait 1200
+shot 12back
+tap 1310 40
+wait 800
+tap 500 300
+wait 800
+shot 13open
+tap 40 40
+wait 700
+tap 1310 40
+wait 700
+tap 500 750
+wait 800
+wait 600
+shot 14debug
+quit
+#after ! grep -q "exit 139" ui.log

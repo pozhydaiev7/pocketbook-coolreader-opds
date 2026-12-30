@@ -471,6 +471,8 @@ class CRGUIWindow
         virtual void covered() { }
         /// called if window is being closed
         virtual void closing() { }
+        /// a menu opened from another one: the menu it is an item of deletes it
+        virtual bool isOwnedByParent() const { return false; }
         /// returns window manager
         virtual CRGUIWindowManager * getWindowManager() = 0;
         /// destroys window
@@ -639,6 +641,12 @@ class CRGUIWindowManager : public CRGUIStringTranslator
         virtual void updateWindow( CRGUIWindow * window );
         /// full redraw of all windows
         void update( bool fullScreenUpdate, bool forceFlushScreen=true );
+        /// the page read is light on dark: the windows are shown so too (CRGUIWindowBase::flush)
+        virtual bool nightMode() { return false; }
+        /// called before the windows are drawn (the sign of a long work is taken off the canvas)
+        virtual void beforeDrawing() { }
+        /// called after a window has been drawn on the canvas
+        virtual void windowDrawn( const lvRect & rc ) { CR_UNUSED(rc); }
         /// returns screen associated with window manager
         virtual CRGUIScreen * getScreen()
         {
@@ -660,9 +668,15 @@ class CRGUIWindowManager : public CRGUIStringTranslator
         }
         virtual void closeAllWindows()
         {
-            for ( int i=_windows.length()-1; i>=0; i-- ) {
-                closeWindow(_windows[i]);
-            }
+            // A submenu on the screen is a window here and an item of the menu it was opened from,
+            // which deletes its items: it is taken out of the list, the menu under it deletes it.
+            // Deleted here too, it was deleted twice: a program ended with a group of the settings
+            // open crashed before the window of the book was closed and its place written.
+            for ( int i=_windows.length()-1; i>=0; i-- )
+                if ( _windows[i]->isOwnedByParent() )
+                    _windows.remove( i );
+            while ( _windows.length() > 0 )
+                closeWindow( _windows[_windows.length()-1] );
         }
         /// destroy all windows on close
         virtual ~CRGUIWindowManager()
@@ -706,6 +720,7 @@ class CRGUIWindowBase : public CRGUIWindow
         bool _controlsCreated;
         bool _sortZorder;
         CRGUIControl *_selectedControl;
+        bool _drawnDark; // the last flush() has inverted the window
         CRWindowSkinRef _skin;
 
         /// draws frame, title, status and client
@@ -784,7 +799,27 @@ class CRGUIWindowBase : public CRGUIWindow
         virtual bool isVisible() const { return _visible; }
         virtual const lvRect & getRect() { return _rect; }
         virtual void setRect( const lvRect & rc ) { _rect = rc; setDirty(); }
-        virtual void flush() { draw(); _dirty = false; }
+        // The night mode (CRGUIWindowManager::nightMode): such a window is drawn as by day and then
+        // inverted whole, so that no skin and no window needs colors of its own for the night.
+        virtual void flush()
+        {
+            const bool dark = darkAtNight() && _wm->nightMode();
+            if ( dark || _drawnDark )
+                drawWhole();
+            draw();
+            _dirty = false;
+            _drawnDark = dark;
+            const lvRect & rc = getRect();
+            if ( dark )
+                _wm->getScreen()->getCanvas()->InvertRect( rc.left, rc.top, rc.right, rc.bottom );
+            _wm->windowDrawn( rc );
+        }
+        /// true for a window that flush() inverts in the night mode; the others follow it themselves
+        virtual bool darkAtNight() { return false; }
+        /// true when a button drawn on the window outside of draw() has to be inverted
+        virtual bool buttonsDark() { return darkAtNight() && _wm->nightMode(); }
+        /// the next draw() is to draw everything, not only what has changed
+        virtual void drawWhole() { }
         /// returns true if window is fullscreen
         virtual bool isFullscreen() { return _fullscreen; }
         /// set fullscreen state for window
@@ -795,7 +830,7 @@ class CRGUIWindowBase : public CRGUIWindow
         virtual bool isScrollEnabled(bool down) { return false; }
         CRGUIWindowBase( CRGUIWindowManager * wm )
         : _wm(wm), _visible(true), _fullscreen(true), _dirty(true), _passKeysToParent(false), _passCommandsToParent(false)
-        , _page(0), _pages(0), _controlsCreated(false), _sortZorder(true), _selectedControl(0)
+        , _page(0), _pages(0), _controlsCreated(false), _sortZorder(true), _selectedControl(0), _drawnDark(false)
         {
             // fullscreen visible by default
             _rect = _wm->getScreen()->getRect();
@@ -1280,6 +1315,9 @@ class CRMenu : public CRGUIWindowBase, public CRMenuItem {
         /// closes menu and its submenus
         virtual void destroyMenu();
         virtual void covered() { _pageUpdate = true; }
+        virtual bool darkAtNight() { return true; }
+        virtual void drawWhole() { _pageUpdate = true; }
+        virtual bool isOwnedByParent() const { return _menu != NULL; }
         virtual void reactivated() { _pageUpdate = true; }
         virtual bool isScrollEnabled(bool downScroll)
         {
@@ -1503,6 +1541,8 @@ public:
             LVDrawBuf & buf = *_parent->getWindowManager()->getScreen()->getCanvas();
             int flags = selected ? CRButtonSkin::ENABLED|CRButtonSkin::PRESSED : CRButtonSkin::ENABLED;
             _btnSkin->drawButton(buf, _rect, flags);
+            if ( _parent->buttonsDark() )
+                buf.InvertRect( _rect.left, _rect.top, _rect.right, _rect.bottom );
             return true;
         }
         return false;

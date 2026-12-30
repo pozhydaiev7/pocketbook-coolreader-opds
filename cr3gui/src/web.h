@@ -36,6 +36,7 @@ struct WebRequest
     const char * uploadFile;// a file sent as the body: PUT for HTTP, STOR for FTP; POST when method is "POST"
     vector<string> quote;   // FTP commands sent after the login (DELE, MKD, RMD), before the transfer
     bool noBody;            // no transfer of data: the commands of quote only (FTP), or the headers (HTTP)
+    bool freshConnection;   // a connection of its own, not one kept from the requests before
     bool activeFtp;         // FTP in the active mode (PORT); passive by default
     // the Content-Type of the body: NULL gives JSON when there is a body; "" sends none
     const char * contentType;
@@ -47,12 +48,13 @@ struct WebRequest
     long httpCode;          // 0 when the address is not HTTP
     int curlCode;           // CURLE_OK (0) on success
     string error;           // text of the libcurl error
+    string ftpEntryPath;    // FTP with freshConnection: the folder the login opened
     string redirectUrl;     // followRedirects false: the address a 3xx answer names; empty: none
 
     WebRequest()
         : connectTimeout(20), timeout(60), verifyPeer(false), caInfo(NULL), userAgent(NULL), accept(NULL),
           method(NULL), followRedirects(true), anyAuth(false), caPath(NULL), uploadFile(NULL), noBody(false),
-          activeFtp(false), contentType(NULL), progress(NULL), progressData(NULL), httpCode(0), curlCode(0)
+          freshConnection(false), activeFtp(false), contentType(NULL), progress(NULL), progressData(NULL), httpCode(0), curlCode(0)
     {
     }
 };
@@ -111,6 +113,8 @@ public:        // User declarations
     static void setCredentials(const string &url, const string &user, const string &password);
     // the HTTP answer of the last get() or getBinary(): 401 or 403 when the server wants a login
     static long lastHttpCode;
+    // called now and then while a request waits, by the thread that made it; NULL: nobody asks
+    static void (*waiting)();
     // the libcurl code of the last get() or getBinary(): 0 when the transfer ended well
     static int lastCurlCode;
 private:

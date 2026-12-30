@@ -1,0 +1,34 @@
+# the catalogs, the statistics, the turn of the screen, the pages by the arrows
+wait 3500
+tap 1300 900
+wait 700
+tap 1300 900
+wait 900
+tap 702 900
+wait 700
+tap 902 50
+wait 1500
+shot 01opds
+tap 40 40
+wait 1200
+shot 02
+tap 702 900
+wait 700
+tap 1038 50
+wait 1500
+shot 03stats
+tap 600 200
+wait 1200
+shot 04stats
+tap 40 40
+wait 900
+tap 40 40
+wait 1200
+tap 702 900
+wait 700
+tap 1174 50
+wait 1500
+shot 05rotate
+wait 500
+quit
+#after ! grep -q "exit 139" ui.log

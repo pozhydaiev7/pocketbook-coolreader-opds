@@ -206,12 +206,16 @@
     <p>A long press on a row opens its menu: for a book "<emphasis>Open</emphasis>", "<emphasis>Book information</emphasis>", "<emphasis>Delete the book</emphasis>" (after a question; the open book cannot be deleted); for a folder "<emphasis>Open</emphasis>" and "<emphasis>Add to favourites</emphasis>" or "<emphasis>Remove from favourites</emphasis>". The favourite folders are on the first screen. The last line of the menu, "<emphasis>Cancel</emphasis>", closes it with nothing done.</p>
     <p>When the program is left with the file manager on the screen, the item "CoolReader" of the Applications screen opens it again at the same place. The settings of the manager are in the folder "<emphasis>File manager settings</emphasis>" of the settings menu.</p>
     <p>Every screen of the manager but the first begins with the row "<emphasis>First screen</emphasis>" (a house): from any depth it goes back to the favourite folders, the storages and the network folders. The arrow of the title goes one level up.</p>
+    <p><strong>Two panels.</strong> One panel is on the screen, its number is in the title. The strip at the right edge opens the other one, which may show any other folder of the reader, of the SD card or of a server. Files are copied and moved from the panel on the screen to the folder of the other panel.</p>
+    <p>A tap on the cover or on the picture at the left marks a book, a file or a folder; a tap on the title opens it. While something is marked, the buttons "<emphasis>Copy</emphasis>", "<emphasis>Move</emphasis>", "<emphasis>Delete</emphasis>", "<emphasis>All</emphasis>" and "<emphasis>Clear</emphasis>" are at the bottom. The same actions, and "<emphasis>Rename</emphasis>" and "<emphasis>New folder here</emphasis>", are in the menu of a long press; the picture at the bottom of the strip makes a folder too.</p>
+    <p>A folder is copied, moved and deleted whole, with all the folders and files in it, also those the list does not show; the question before a deletion tells how many they are. When the target folder has files of the same names, the program asks once whether to replace them or to leave them out. A file gets its name only when it is written whole, and the source of a move is deleted after that. Close the window of the progress to stop the work. The open book can be copied, but not moved, renamed or deleted.</p>
+    <p>When a book is moved, renamed or copied inside the reader, its reading place, bookmarks and quotes go along; a copy then has its own. They are not sent to a server.</p>
     <p><strong>Network folders.</strong> On the first screen, under the favourite folders, are the FTP, WebDAV and SMB (shared folders of Windows and of network disks) servers, and the last row "<emphasis>Add a network folder</emphasis>". A tap on that row offers the kind of the server, then its card opens: a tap on a row of the card types its value on the keyboard (to clear a field, type a space). "<emphasis>Check the connection</emphasis>" connects to the server and tells the result, "<emphasis>Open</emphasis>" shows its folders, "<emphasis>Take out of the list</emphasis>" removes the entry (nothing on the server is deleted). A long press on the row of a server opens the card too: "<emphasis>Settings of the folder</emphasis>".</p>
     <p><strong>FTP:</strong> an address like ftp://192.168.1.10:21 (the port may be left out), the folder on the server. The connection mode is usually passive; a few servers need the active one. Plain FTP only, without encryption (FTPS).</p>
     <p><strong>WebDAV:</strong> the full address of the folder, for example https://cloud.example.com/remote.php/dav/files/name (Nextcloud) or the WebDAV address of your network disk, for example 192.168.1.10:8080 (an address without http:// or https:// is opened over http).</p>
     <p><strong>Anonymous connection</strong> is there for all three kinds and is on for a new folder: no login and no password are needed or shown. FTP logs in as anonymous, WebDAV sends none, SMB logs in as a guest, then anonymously (Windows lets in so only when its sharing has no password). Turn it off, and the rows of the login and the password appear, for SMB the domain too.</p>
     <p><strong>SMB:</strong> the computer (its address or name), the shared folder, the login and the password of Windows or of the network disk, a domain or a workgroup when one is needed. SMB 2 and SMB 3 are supported.</p>
-    <p>In a network folder a tap on a folder opens it, and a tap on a file downloads it to the folder of the downloaded books (Books by default) with a progress bar. When the file is already there, the program asks whether to replace it; it offers to open a downloaded book. The room is checked before a download: at least 200 MB are always left free on the reader. A long press on a file or a folder of a server: "<emphasis>Download</emphasis>", "<emphasis>Delete on the server</emphasis>" (after a question), "<emphasis>New folder here</emphasis>", "<emphasis>Cancel</emphasis>". A long press on a book of the reader: "<emphasis>Send to a network folder</emphasis>": the book goes to the folder of the server opened last, or to its top. A transfer once begun cannot be stopped.</p>
+    <p>In a network folder a tap on a folder opens it, and a tap on a file downloads it to the folder of the downloaded books (Books by default) with a progress bar. When the file is already there, the program asks whether to replace it; it offers to open a downloaded book. The room is checked before a download: at least 200 MB are always left free on the reader. A long press on a file or a folder of a server: "<emphasis>Download</emphasis>", "<emphasis>Delete</emphasis>" (after a question), copying and moving to the other panel, "<emphasis>Rename</emphasis>", "<emphasis>New folder here</emphasis>". A long press on a book of the reader: "<emphasis>Send to a network folder</emphasis>": the book goes to the folder of the server opened last, or to its top. The button in the window of the progress stops a transfer.</p>
     <p>The network goes through Wi-Fi and the certificates of the firmware. When the certificate of a server cannot be checked, the program connects without the check, as the program update does. An error of a server is shown in a message and in a row of the list.</p>
    </section>
    <section>
@@ -519,7 +523,7 @@
      <p><strong><emphasis>Show time</emphasis></strong> – on / off</p>
      <p><strong><emphasis>Show title</emphasis></strong> – the author and the title of the book; when they do not fit together, they are shown in turn; on / off</p>
      <p><strong><emphasis>Show battery</emphasis></strong> – on / off</p>
-     <p><strong><emphasis>Show battery percent</emphasis></strong> – the exact charge instead of the segment indicator; on / off</p>
+     <p><strong><emphasis>Show battery percent</emphasis></strong> – the exact charge as a number inside the battery icon instead of the bars, with a flash beside it while the battery is charged; on / off</p>
      <p><strong><emphasis>Show position percent</emphasis></strong> – on / off</p>
      <p><strong><emphasis>Show page count</emphasis></strong> – on / off</p>
      <p><strong><emphasis>Show page count till chapter end</emphasis></strong> – on / off</p>
@@ -550,7 +554,7 @@
      <p><emphasis>Value:</emphasis> one / two</p>
      <image l:href="#i_026.png"/>
      <subtitle>Inverse display</subtitle>
-     <p>The colors of the page and of the text: black on white, or white on black (night mode).</p>
+     <p>The colors of the page and of the text: black on white, or white on black (night mode). In the night mode all the windows of the program are dark too: the menus, the settings, the contents, the file manager, the catalogs, the dictionary. Covers and the pictures of books stay as they are; the pages of a PDF or a DjVu shown as in the original are inverted whole. The keyboard, the questions and the messages of the firmware are drawn by the reader itself and do not change.</p>
      <p><emphasis>Value:</emphasis> normal / inverse</p>
      <image l:href="#i_026.png"/>
      <subtitle>Highlight bookmarks</subtitle>
@@ -698,13 +702,14 @@
       <p>File manager settings</p>
      </title>
      <p>Every setting of the file manager is in this folder of the settings menu.</p>
-     <p><strong>View of the list:</strong> with covers (a cover and several lines of text) / one line.</p>
+     <p><strong>View of the list:</strong> with covers (a cover and several lines of text) / one line / compact (one line in small letters, the most books on a screen).</p>
      <p><strong>Covers of the books:</strong> on / off. Without covers a plate with the format stands in their place.</p>
-     <p><strong>Size of the covers:</strong> small / medium / large. The larger the covers, the fewer books on a screen.</p>
+     <p><strong>Size of the covers:</strong> small (a book has two lines of text) / medium / large. The larger the covers, the fewer books on a screen.</p>
      <p><strong>Titles and authors from the books:</strong> on / off. Off: the books are shown by their file names.</p>
      <p><strong>Sort the books by:</strong> file name / author, then title / title, then author / date / size. <strong>Sort order:</strong> ascending / descending. The folders always come first, by name. To sort a folder by titles or authors, the program reads its books the first time the folder is opened (up to 300); after that they are taken from memory.</p>
      <p><strong>Hide folders without books:</strong> on / off. Folders with no book at any depth are not shown; large folders open more slowly.</p>
      <p><strong>Show hidden folders:</strong> on / off: folders and files whose names begin with a dot.</p>
+     <p><strong>Show all files, not only books:</strong> on / off. The files the program does not open are in the list too: they can be copied, moved, renamed and deleted.</p>
      <p><strong>Start from the Applications screen:</strong> where I left the program (the book or the file manager, whichever was on the screen) / the book read last / the file manager / recent books / the folder of the book read last.</p>
      <p><strong>Favourite folders:</strong> the list of the favourite folders; a tap takes a folder out of it. Folders are added by a long press on a folder in the file manager.</p>
      <p><strong>Folder for the downloaded books:</strong> where the files of the network folders are saved (/mnt/ext1/Books by default). A tap opens the keyboard.</p>

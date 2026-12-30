@@ -5,6 +5,7 @@
 
 #include <crgui.h>
 #include "mainwnd.h"
+#include "pb_linepic.h"
 
 /// The font of the labels: the face of the books, upright.
 inline LVFontRef pbPanelFont(int size)
@@ -13,11 +14,15 @@ inline LVFontRef pbPanelFont(int size)
     return fontMan->GetFont(size, 400, false, css_ff_sans_serif, face);
 }
 
-/// A white button with a black frame.
+/// A button of a panel: white, the panel is told from the page by a thin line above and below, its
+/// buttons by a short thin line between them.
 inline void pbPanelFrame(LVDrawBuf * canvas, const lvRect & rc)
 {
-    canvas->FillRect(rc.left, rc.top, rc.right, rc.bottom, 0x000000);
-    canvas->FillRect(rc.left + 2, rc.top + 2, rc.right - 2, rc.bottom - 2, 0xFFFFFF);
+    canvas->FillRect(rc.left, rc.top, rc.right, rc.bottom, 0xFFFFFF);
+    canvas->FillRect(rc.left, rc.top, rc.right, rc.top + 1, 0x000000);
+    canvas->FillRect(rc.left, rc.bottom - 1, rc.right, rc.bottom, 0x000000);
+    if (rc.left > 0)
+        canvas->FillRect(rc.left, rc.top + rc.height() / 4, rc.left + 1, rc.bottom - rc.height() / 4, 0x000000);
 }
 
 /// A label in the middle of a button.
@@ -31,32 +36,47 @@ inline void pbPanelLabel(LVDrawBuf * canvas, const lvRect & rc, LVFontRef font, 
                          text.c_str(), text.length(), '?', NULL, false);
 }
 
-/// A triangle in the middle of a button, pointing left (direction < 0) or right.
-inline void pbPanelArrow(LVDrawBuf * canvas, const lvRect & rc, int direction)
+/// A picture (pb_linepic.h) in the middle of a button.
+inline void pbPanelPicture(LVDrawBuf * canvas, const lvRect & rc, const char * picture)
 {
-    const int half = rc.height() / 5 > 4 ? rc.height() / 5 : 4;   // half of the base
-    const int len = half * 3 / 2;                                  // from the base to the point
-    const int cx = (rc.left + rc.right) / 2, cy = (rc.top + rc.bottom) / 2;
-    for (int d = -half; d <= half; d++) {
-        const int l = len * (half + 1 - (d < 0 ? -d : d)) / (half + 1);
-        if (l <= 0)
-            continue;
-        if (direction < 0)
-            canvas->FillRect(cx + len / 2 - l, cy + d, cx + len / 2, cy + d + 1, 0x000000);
-        else
-            canvas->FillRect(cx - len / 2, cy + d, cx - len / 2 + l, cy + d + 1, 0x000000);
-    }
+    const int side = rc.width() < rc.height() ? rc.width() : rc.height();
+    picDraw(*canvas, rc, picture, side * 48 / 100, 0x000000, 0xFFFFFF);
 }
 
-/// The cross of "close" in the middle of a button: two diagonals three pixels thick.
-inline void pbPanelCross(LVDrawBuf * canvas, const lvRect & rc)
+/// What is looked for, in a round field with a magnifier.
+inline void pbPanelField(LVDrawBuf * canvas, const lvRect & rc, LVFontRef font, const lString32 & text)
 {
-    const int half = rc.height() / 5 > 5 ? rc.height() / 5 : 5;
-    const int cx = (rc.left + rc.right) / 2, cy = (rc.top + rc.bottom) / 2;
-    for (int d = -half; d <= half; d++) {
-        canvas->FillRect(cx + d - 1, cy + d - 1, cx + d + 2, cy + d + 2, 0x000000);
-        canvas->FillRect(cx + d - 1, cy - d - 1, cx + d + 2, cy - d + 2, 0x000000);
+    const int pad = rc.height() / 7;
+    const lvRect field(rc.left + pad, rc.top + pad, rc.right - pad, rc.bottom - pad);
+    picFrame(*canvas, field, field.height() / 3, rc.height() > 90 ? 2 : 1, 0x000000, 0xFFFFFF);
+    const int size = field.height() / 2;
+    lvRect glass = field;
+    glass.left += pad;
+    glass.right = glass.left + size;
+    picDraw(*canvas, glass, PIC_SEARCH, size, 0x000000, 0xFFFFFF);
+    if (font.isNull())
+        return;
+    const int x = glass.right + pad, room = field.right - pad - x;
+    lString32 shown = text;
+    while (shown.length() > 1 && font->getTextWidth(shown.c_str(), shown.length()) > room)
+        shown = shown.substr(0, shown.length() - 1);
+    canvas->SetTextColor(0x000000);
+    font->DrawTextString(canvas, x, rc.top + (rc.height() - font->getHeight()) / 2, shown.c_str(), shown.length(), '?', NULL, false);
+}
+
+/// The word of the list of the places found, with its picture when there is room for both.
+inline void pbPanelList(LVDrawBuf * canvas, const lvRect & rc, LVFontRef font, const lString32 & word)
+{
+    const int size = rc.height() * 2 / 5, gap = size / 3, w = font.isNull() ? 0 : font->getTextWidth(word.c_str(), word.length());
+    if (size + gap + w > rc.width() - gap) {
+        pbPanelPicture(canvas, rc, PIC_LIST);
+        return;
     }
+    lvRect p = rc;
+    p.left += (rc.width() - size - gap - w) / 2;
+    p.right = p.left + size;
+    picDraw(*canvas, p, PIC_LIST, size, 0x000000, 0xFFFFFF);
+    pbPanelLabel(canvas, lvRect(p.right + gap, rc.top, p.right + gap + w, rc.bottom), font, word);
 }
 
 #endif

@@ -83,17 +83,28 @@ public:
     /// the file of the server written to localFile (the caller gives a ".part" name and renames it)
     virtual bool download(const std::string & path, const std::string & localFile, PbNetProgress progress,
                           void * data) = 0;
-    /// localFile written to the folder of the server under the name
-    virtual bool upload(const std::string & localFile, const std::string & folder, const std::string & name,
-                        PbNetProgress progress, void * data) = 0;
+    /// localFile written to the folder of the server under the name: under a temporary one first, so that a
+    /// transfer broken off leaves what the server has under this name. replace: a file of the name gives
+    /// way; without it the name taken is a failure (nameTaken) and nothing of the server changes.
+    bool upload(const std::string & localFile, const std::string & folder, const std::string & name, bool replace,
+                PbNetProgress progress, void * data);
     virtual bool remove(const std::string & path, bool dir) = 0;
     virtual bool makeFolder(const std::string & folder, const std::string & name) = 0;
+    /// the file or the folder becomes folder/name on the same server; nothing of that name is there
+    virtual bool rename(const std::string & path, bool dir, const std::string & folder, const std::string & name) = 0;
+    /// The place on the network, in one form for all the cards: two cards of one server (one of a
+    /// folder inside the folder of the other) are told by it.
+    virtual std::string where(const std::string & path) = 0;
 
     /// what went wrong, in words for the person (translated)
     std::string error;
+    bool nameTaken;
     PbNetServer server;
 protected:
-    PbNetSource(const PbNetServer & s) : server(s) {}
+    /// the bytes of localFile written to the server under this very name
+    virtual bool put(const std::string & localFile, const std::string & folder, const std::string & name,
+                     PbNetProgress progress, void * data) = 0;
+    PbNetSource(const PbNetServer & s) : nameTaken(false), server(s) {}
 };
 
 #endif

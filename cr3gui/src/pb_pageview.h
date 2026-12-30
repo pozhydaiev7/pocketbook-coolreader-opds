@@ -93,6 +93,9 @@ public:
     /// PbPageMode of the file, kept in its state file.
     static int modeOf(const lString32 & path);
     static void setMode(const lString32 & path, int mode);
+    /// A file of the reader was moved, renamed or copied: the page, the bookmarks and the frame
+    /// kept for it go along. Any file may be given; one that is no PDF or DjVu is passed by.
+    static void statePlaced(const lString32 & from, const lString32 & to, bool copy);
     /// Shows the page (from 0) and remembers it.
     void showPage(int page);
     /// Opens the file and shows its window over the book window; false when it cannot be opened.

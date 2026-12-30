@@ -1686,23 +1686,37 @@ void LVDocView::drawBatteryState(LVDrawBuf * drawbuf, const lvRect & batteryRc) 
 	drawbuf->SetTextColor(bgColor);
 	drawbuf->SetBackgroundColor(textColor);
 	LVRefVec<LVImageSource> icons;
-	bool drawPercent = m_props->getBoolDef(PROP_SHOW_BATTERY_PERCENT, true) || m_batteryIcons.size()<=2;
-	if ( m_batteryIcons.size()>1 ) {
-		icons.add(m_batteryIcons[0]);
+	// the pictures: the charging, the levels, the charging beside a number, the outline for a number
+	const int pictures = m_batteryIcons.length();
+	bool drawPercent = m_props->getBoolDef(PROP_SHOW_BATTERY_PERCENT, true) || pictures<=3;
+	if ( pictures>3 ) {
+		icons.add(m_batteryIcons[drawPercent ? pictures-2 : 0]);
 		if ( drawPercent ) {
-            m_batteryFont = fontMan->GetFont(m_batteryIcons[0]->GetHeight()-1, 900, false,
+            m_batteryFont = fontMan->GetFont(m_batteryIcons[0]->GetHeight() * 62 / 100, 700, false,
                     DEFAULT_FONT_FAMILY, m_statusFontFace);
             icons.add(m_batteryIcons[m_batteryIcons.length()-1]);
 		} else {
-			for ( int i=1; i<m_batteryIcons.length()-1; i++ )
+			for ( int i=1; i<pictures-2; i++ )
 				icons.add(m_batteryIcons[i]);
 		}
 	} else {
 		if ( m_batteryIcons.size()==1 )
 			icons.add(m_batteryIcons[0]);
 	}
+	// A dark page: the pictures are black lines, so the place is turned to its day colors, drawn on
+	// and turned back.
+	const lUInt32 back = getBackgroundColor(), text = getTextColor();
+	const bool dark = ((back >> 16) & 0xFF) + ((back >> 8) & 0xFF) + (back & 0xFF)
+			< ((text >> 16) & 0xFF) + ((text >> 8) & 0xFF) + (text & 0xFF);
+	if (dark) {
+		drawbuf->InvertRect(batteryRc.left, batteryRc.top, batteryRc.right, batteryRc.bottom);
+		drawbuf->SetTextColor(0x000000);
+		drawbuf->SetBackgroundColor(0xFFFFFF);
+	}
 	LVDrawBatteryIcon(drawbuf, batteryRc, m_battery_charge_level, m_battery_state
 			== CR_BATTERY_STATE_CHARGING, icons, drawPercent ? m_batteryFont.get() : NULL);
+	if (dark)
+		drawbuf->InvertRect(batteryRc.left, batteryRc.top, batteryRc.right, batteryRc.bottom);
 #if 0
 	if ( m_batteryIcons.length()>1 ) {
 		int iconIndex = ((m_batteryIcons.length() - 1 ) * m_battery_state + (100/m_batteryIcons.length()/2) )/ 100;
@@ -2134,7 +2148,9 @@ void LVDocView::drawPageHeader(LVDrawBuf * drawbuf, const lvRect & headerRc,
 		}
 		bool batteryPercentNormalFont = false; // PROP_SHOW_BATTERY_PERCENT
 		if ((phi & PGHDR_BATTERY) && m_battery_state != CR_BATTERY_STATE_NO_BATTERY) {
-			batteryPercentNormalFont = m_props->getBoolDef(PROP_SHOW_BATTERY_PERCENT, true) || m_batteryIcons.size()<=2;
+			// the percents stand in the outline of the battery (drawBatteryState); as a text only when there is no
+			// picture of it
+			batteryPercentNormalFont = m_batteryIcons.size()<=3;
 			if ( !batteryPercentNormalFont ) {
 				lvRect brc = info;
 				brc.right -= 2;
@@ -4834,7 +4850,7 @@ bool LVDocView::loadDocumentInt(LVStreamRef stream, bool metadataOnly) {
         // give books): the engine took only FB2, HTML, RTF, TXT, PML and FBD from an archive and
         // refused the book. The EPUB is read into memory (an EPUB is a ZIP itself, read at random
         // places) and loaded as an EPUB; the archive is named in the properties as for an FB2 in a
-        // ZIP. Up to 128 MB.
+        // ZIP. Up to 64 MB: a reader has 512 MB of memory for everything.
         if ( !DetectEpubFormat( m_stream ) ) {
             LVContainerRef zip = LVOpenArchieve( m_stream );
             if ( !zip.isNull() ) {
@@ -4854,8 +4870,9 @@ bool LVDocView::loadDocumentInt(LVStreamRef stream, bool metadataOnly) {
                 }
                 if ( !other && !epubName.empty() ) {
                     LVStreamRef in = zip->OpenStream( epubName.c_str(), LVOM_READ );
-                    if ( !in.isNull() && in->GetSize() > 0 && in->GetSize() <= 128 * 1024 * 1024 ) {
-                        LVStreamRef mem = LVCreateMemoryStream( in );
+                    if ( !in.isNull() && in->GetSize() > 0 && in->GetSize() <= 64 * 1024 * 1024 ) {
+                        // (left to its own limit the copy refused everything over 2 MB)
+                        LVStreamRef mem = LVCreateMemoryStream( in, 64 * 1024 * 1024 );
                         if ( !mem.isNull() && DetectEpubFormat( mem ) ) {
                             CRLog::info("EPUB in a ZIP: %s, %d bytes", LCSTR(epubName), (int)mem->GetSize());
                             FileToArcProps( m_doc_props );
@@ -5285,6 +5302,8 @@ const lChar32 * getDocFormatName(doc_format_t fmt) {
 		return U"DOCX";
     case doc_format_odt:
         return U"OpenDocument (ODT)";
+    case doc_format_pdb:
+        return U"MOBI, PRC, PDB";
 	default:
 		return U"Unknown format";
 	}

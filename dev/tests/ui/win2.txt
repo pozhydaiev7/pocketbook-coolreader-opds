@@ -1,0 +1,41 @@
+# the groups of the settings, their second pages, the style of a text, the margins, the status line
+wait 3000
+tap 702 900
+wait 600
+tap 1310 50
+wait 1000
+tap 500 450
+wait 900
+tap 500 300
+wait 900
+shot 01paragraph
+tap 40 40
+wait 700
+tap 40 40
+wait 700
+tap 500 600
+wait 900
+tap 500 300
+wait 900
+shot 02statusline
+tap 40 40
+wait 700
+tap 500 450
+wait 900
+shot 03margins
+tap 40 40
+wait 700
+tap 40 40
+wait 700
+tap 500 150
+wait 900
+tap 500 150
+wait 1200
+shot 04fonts
+tap 40 40
+wait 700
+tap 500 450
+wait 700
+shot 05weight
+quit
+#after ! grep -q "exit 139" ui.log

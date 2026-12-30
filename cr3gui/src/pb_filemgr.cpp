@@ -1,6 +1,7 @@
 /*
  * The file manager of CoolReader on PocketBook. See pb_filemgr.h.
  */
+#include "pb_busy.h"
 #include "pb_filemgr.h"
 
 #include <inkview.h>
@@ -31,10 +32,17 @@
 #include "pb_fileutil.h"
 #include "pb_uitext.h"
 #include "pb_netsrc.h"
+#include "pb_netside.h"
+#include "pb_fmdraw.h"
 #include "pb_wifitransfer.h"
 #include "pb_debug.h"
+#ifdef CR3_PAGEDOC
+#include "pb_pageview.h"
+#include "pb_pdfbook.h"
+#endif
 
 extern V3DocViewWin * main_win;
+extern bool forceFullUpdates; // cr3pocketbook.cpp: every update refreshes the whole screen
 
 using namespace opdsui;
 
@@ -188,16 +196,6 @@ void fmContextChosen(int index)
     PbFileManager::instance().contextChosen(index);
 }
 
-void fmDeleteAnswered(int button)
-{
-    PbFileManager::instance().deleteAnswered(button);
-}
-
-void fmAskDeleteTimer()
-{
-    PbFileManager::instance().askDeleteNow();
-}
-
 void fmResumeTimer()
 {
     PbFileManager::instance().resumeScan();
@@ -241,6 +239,51 @@ bool fmNetworkUp()
     return pbEnsureNetwork("file manager");
 }
 
+/// "Cancel" of the progress window of the firmware, or its Back key. The firmware looks at the touches
+/// while the window is drawn again (UpdateProgressbar).
+bool fmStopped = false;
+
+void fmProgressAnswered(int)
+{
+    fmStopped = true;
+}
+
+/// the memory of the reader, with the room its databases need left out of what is free
+class FmLocalSide : public PbLocalSide
+{
+public:
+    virtual long long freeSpace(const std::string & folder)
+    {
+        const long long free = PbLocalSide::freeSpace(folder);
+        // (the databases are in the internal storage)
+        if (folder.compare(0, strlen(PB_FM_SD), PB_FM_SD) == 0)
+            return free;
+        return free < 0 ? free : (free > PB_FM_RESERVE ? free - PB_FM_RESERVE : 0);
+    }
+};
+
+/// the progress of a job on the screen: "3 / 17: name", drawn again three times in two seconds
+/// at the most (a drawing of the screen takes time)
+class FmWatcher : public PbOpWatcher
+{
+    long long _shown;
+public:
+    FmWatcher() : _shown(0) {}
+    virtual bool step(int file, int files, const std::string & name, double done, double total)
+    {
+        const long long now = nowMs();
+        if (now - _shown < 700 || files <= 0)
+            return !fmStopped;
+        _shown = now;
+        char number[48];
+        snprintf(number, sizeof(number), "%d / %d: ", file, files);
+        const double part = total > 0 ? done / total : 0;
+        const int percent = (int)((file - 1 + part) * 100.0 / files);
+        UpdateProgressbar((std::string(number) + pbUtf8Head(name, 80)).c_str(), percent > 100 ? 100 : percent);
+        return !fmStopped;
+    }
+};
+
 /// the progress bar of the firmware during a transfer: drawn again every 5 percent (a drawing of
 /// the screen takes time)
 struct FmProgress {
@@ -252,7 +295,7 @@ bool fmProgress(double now, double total, void * data)
 {
     FmProgress * p = (FmProgress *)data;
     if (total <= 0)
-        return true;
+        return !fmStopped;
     int percent = (int)(now * 100.0 / total);
     if (percent > 100)
         percent = 100;
@@ -260,7 +303,7 @@ bool fmProgress(double now, double total, void * data)
         p->percent = percent;
         UpdateProgressbar(p->text.c_str(), percent);
     }
-    return true;
+    return !fmStopped;
 }
 
 std::vector<PbNetServer> fmServers()
@@ -321,6 +364,11 @@ long long fmFreeSpace(const std::string & folder)
     return (long long)vfs.f_bavail * vfs.f_frsize;
 }
 
+lString32 fmPanelNumber(int panel)
+{
+    return num(panel + 1);
+}
+
 /// a secret shown in the card: its length in stars
 std::string fmStars(const std::string & s)
 {
@@ -351,11 +399,15 @@ public:
 };
 FmCard * FmCard::fmCard = NULL;
 
+class FmItem;
+
 /// a row of the manager: drawn from the row of the place it shows
 class FmItem : public OpdsItem
 {
 public:
     int index;
+    /// where a tap marks the row: its picture, the whole height of the row; empty: it is not marked
+    lvRect markRect;
     FmItem(OpdsMenu * menu, int command, int index_, const lString32 & title)
         : OpdsItem(menu, command, title, lString32()), index(index_) {}
     virtual void Draw(LVDrawBuf & buf, lvRect & rc, CRRectSkinRef skin, CRRectSkinRef valueSkin, bool selected);
@@ -369,9 +421,18 @@ public:
     std::map<int, LVColorDrawBuf *> * thumbs;
     int coverHeight;    // the box of the cover or of the icon of a row; 0: the rows of one line
     int coverWidth;
+    std::vector<FmItem *> rows;
+    // The strip of the other panel at the right edge and the buttons of the marked rows at the
+    // bottom are cut off the area of the rows (getClientRect); 0: not there.
+    int stripWidth, barHeight;
+    int panel;          // the number of the panel shown
+    bool twoLines;      // a book has two lines, not four
+    bool folderButton;  // the strip has the button of a new folder
+    int marked;
 
     FmMenu(CRGUIWindowManager * wm, const lString32 & caption, lvRect & rc)
-        : OpdsMenu(wm, caption, rc, true), thumbs(NULL), coverHeight(0), coverWidth(0)
+        : OpdsMenu(wm, caption, rc, true), thumbs(NULL), coverHeight(0), coverWidth(0), stripWidth(0),
+          barHeight(0), panel(0), twoLines(false), folderButton(false), marked(0), _barDirty(false), _down(AREA_NONE), _downRow(0)
     {
         smallFont = fontMan->GetFont(pbScaledSize(19), 400, false, css_ff_sans_serif, lString8("Liberation Sans"));
         setPageCommands(PB_FM_CMD_PREV, PB_FM_CMD_NEXT);
@@ -383,6 +444,33 @@ public:
         if (fmMenu == this)
             fmMenu = NULL;
     }
+    virtual bool getClientRect(lvRect & rc)
+    {
+        const bool ok = OpdsMenu::getClientRect(rc);
+        rc.right -= stripWidth;
+        rc.bottom -= barHeight;
+        return ok && !rc.isEmpty();
+    }
+    virtual void drawOver(bool whole)
+    {
+        LVDrawBuf & buf = *_wm->getScreen()->getCanvas();
+        if (whole && stripWidth > 0)
+            drawStrip(buf);
+        if ((whole || _barDirty) && barHeight > 0)
+            drawBar(buf);
+        _barDirty = false;
+    }
+    /// A mark set or taken off: the row and the buttons are two small areas, each with an update of
+    /// its own. One update would take all that lies between them, and count as a page.
+    void redrawMark(FmItem * item, int marks)
+    {
+        item->setItemDirty();
+        redrawRows();
+        marked = marks;
+        _barDirty = true;
+        redrawRows();
+    }
+    virtual bool onTouchEvent(int x, int y, CRGUITouchEventType evType);
     /// the rows of the screen drawn again: those whose title or cover has been read
     void redrawRows()
     {
@@ -433,115 +521,109 @@ public:
         }
         return OpdsMenu::onCommand(command, params);
     }
+private:
+    enum Area { AREA_NONE, AREA_PANEL, AREA_FOLDER, AREA_BUTTON, AREA_MARK };
+    enum { BUTTONS = 5 };
+    bool _barDirty;
+    Area _down;         // what the finger was put on
+    int _downRow;       // the button or the row of it
+    lvRect _buttons[BUTTONS];
+
+    lvRect stripRect()
+    {
+        lvRect rc;
+        OpdsMenu::getClientRect(rc);
+        rc.left = rc.right - stripWidth;
+        rc.bottom -= barHeight;
+        return rc;
+    }
+    lvRect folderRect()
+    {
+        lvRect rc = stripRect();
+        rc.top = folderButton ? rc.bottom - stripWidth * 3 / 2 : rc.bottom;
+        return rc;
+    }
+    Area areaOf(int x, int y, int & row)
+    {
+        const lvPoint pt(x, y);
+        row = 0;
+        if (stripWidth > 0 && folderButton && folderRect().isPointInside(pt))
+            return AREA_FOLDER;
+        if (stripWidth > 0 && stripRect().isPointInside(pt))
+            return AREA_PANEL;
+        if (barHeight > 0)
+            for (row = 0; row < BUTTONS; row++)
+                if (_buttons[row].isPointInside(pt))
+                    return AREA_BUTTON;
+        for (row = 0; row < (int)rows.size(); row++)
+            if (!rows[row]->markRect.isEmpty() && rows[row]->markRect.isPointInside(pt))
+                return AREA_MARK;
+        return AREA_NONE;
+    }
+    void drawStrip(LVDrawBuf & buf);
+    void drawBar(LVDrawBuf & buf);
 };
 
-/// a folder: the back, a tab at the left of its top, the front, in lines of the colour
-static void drawFolderIcon(LVDrawBuf & buf, const lvRect & box, lUInt32 color)
+void FmMenu::drawStrip(LVDrawBuf & buf)
 {
-    int w = box.width() * 9 / 10;
-    int h = w * 3 / 4;
-    if (h > box.height() * 9 / 10) {
-        h = box.height() * 9 / 10;
-        w = h * 4 / 3;
-    }
-    const int x = box.left + (box.width() - w) / 2;
-    const int y = box.top + (box.height() - h) / 2;
-    int t = w / 18;
-    if (t < 1)
-        t = 1;
-    const int tabH = h / 6, tabW = w * 2 / 5;
-    // the inside of the front a light gray, so that the folder reads as one at a glance
-    buf.FillRect(x + t, y + tabH + t, x + w - t, y + h - t, 0xE0E0E0);
-    // the tab
-    buf.FillRect(x, y, x + tabW, y + t, color);
-    buf.FillRect(x, y, x + t, y + tabH, color);
-    buf.FillRect(x + tabW - t, y, x + tabW, y + tabH, color);
-    // the body
-    buf.FillRect(x, y + tabH, x + w, y + tabH + t, color);
-    buf.FillRect(x, y + tabH, x + t, y + h, color);
-    buf.FillRect(x + w - t, y + tabH, x + w, y + h, color);
-    buf.FillRect(x, y + h - t, x + w, y + h, color);
-    // the line of the open front
-    buf.FillRect(x, y + tabH + h / 5, x + w, y + tabH + h / 5 + t, color);
+    LVDrawStateSaver saver(buf);
+    fmDrawStrip(buf, stripRect(), folderButton ? folderRect().top : 0, titleFont, fmPanelNumber(1 - panel), panel == 0);
 }
 
-/// a book without a cover: a plate with its kind ("FB2", "PDF"), or a few lines (the books read last)
-static void drawPlate(LVDrawBuf & buf, const lvRect & box, const lString32 & kind, LVFontRef font, lUInt32 color)
+void FmMenu::drawBar(LVDrawBuf & buf)
 {
-    int t = box.width() / 30;
-    if (t < 1)
-        t = 1;
-    buf.FillRect(box.left, box.top, box.right, box.top + t, color);
-    buf.FillRect(box.left, box.bottom - t, box.right, box.bottom, color);
-    buf.FillRect(box.left, box.top, box.left + t, box.bottom, color);
-    buf.FillRect(box.right - t, box.top, box.right, box.bottom, color);
-    // the spine of the book
-    buf.FillRect(box.left + box.width() / 8, box.top, box.left + box.width() / 8 + t, box.bottom, color);
-    if (kind.empty()) {
-        const int x0 = box.left + box.width() / 4, x1 = box.right - box.width() / 8;
-        for (int i = 1; i <= 3; i++) {
-            const int y = box.top + box.height() * i / 5;
-            buf.FillRect(x0, y, x1, y + t, color);
+    LVDrawStateSaver saver(buf);
+    lvRect rc;
+    OpdsMenu::getClientRect(rc);
+    rc.top = rc.bottom - barHeight;
+    static const char * const pictures[BUTTONS] = { PIC_COPY, PIC_FOLDER_MOVE, PIC_DELETE, PIC_ALL, PIC_NONE };
+    lString32 labels[BUTTONS] = { tr("Copy"), tr("Move"), tr("Delete"), tr("All"), tr("Clear: $1") };
+    labels[BUTTONS - 1].replaceParam(1, num(marked));
+    fmDrawBar(buf, rc, smallFont, pictures, labels, BUTTONS, _buttons);
+}
+
+bool FmMenu::onTouchEvent(int x, int y, CRGUITouchEventType evType)
+{
+    int row = 0;
+    if (evType == CRTOUCH_DOWN) {
+        _down = areaOf(x, y, row);
+        _downRow = row;
+        if (_down != AREA_NONE)
+            return false;
+    } else if (_down != AREA_NONE) {
+        const Area area = _down;
+        if (evType == CRTOUCH_DOWN_LONG && area == AREA_MARK) {
+            // a long tap on the picture is a long tap on the row
+            _down = AREA_NONE;
+            return OpdsMenu::onTouchEvent(x, y, evType);
         }
-        return;
+        if (evType != CRTOUCH_UP)
+            return false;
+        _down = AREA_NONE;
+        // the finger went elsewhere: nothing is done
+        if (areaOf(x, y, row) != area || row != _downRow)
+            return false;
+        switch (area) {
+        case AREA_PANEL:
+            choose(PB_FM_CMD_PANEL, 0);
+            return true;
+        case AREA_FOLDER:
+            choose(PB_FM_CMD_NEW_FOLDER, 0);
+            return true;
+        case AREA_BUTTON: {
+            static const int commands[BUTTONS] = { PB_FM_CMD_COPY, PB_FM_CMD_MOVE, PB_FM_CMD_DELETE,
+                                                   PB_FM_CMD_MARK_ALL, PB_FM_CMD_MARK_NONE };
+            choose(commands[row], -1);
+            return true;
+        }
+        case AREA_MARK:
+            PbFileManager::instance().toggleMark(rows[row]->index);
+            return true;
+        default:
+            return true;
+        }
     }
-    lString32 k = fitText(font, kind, box.width() * 3 / 4);
-    const int x = box.left + box.width() / 8 + (box.width() * 7 / 8 - textWidth(font, k)) / 2;
-    font->DrawTextString(&buf, x, box.top + (box.height() - font->getHeight()) / 2, k.c_str(), k.length(), U'?',
-                         NULL, false, 0);
-}
-
-/// the first screen: a house
-static void drawHomeIcon(LVDrawBuf & buf, const lvRect & box, lUInt32 color)
-{
-    int w = box.width() * 8 / 10;
-    if (w > box.height() * 8 / 10)
-        w = box.height() * 8 / 10;
-    const int x = box.left + (box.width() - w) / 2;
-    const int y = box.top + (box.height() - w) / 2;
-    int t = w / 16;
-    if (t < 1)
-        t = 1;
-    // the roof: two slopes from the top to the corners of the walls
-    const int roof = w * 2 / 5;
-    for (int i = 0; i <= roof; i++) {
-        const int dx = i * (w / 2) / (roof > 0 ? roof : 1);
-        buf.FillRect(x + w / 2 - dx - t, y + i, x + w / 2 - dx + t, y + i + 1, color);
-        buf.FillRect(x + w / 2 + dx - t, y + i, x + w / 2 + dx + t, y + i + 1, color);
-    }
-    // the walls and the floor
-    const int left = x + w / 8, right = x + w - w / 8, top = y + roof, bottom = y + w;
-    buf.FillRect(left, top, left + t, bottom, color);
-    buf.FillRect(right - t, top, right, bottom, color);
-    buf.FillRect(left, bottom - t, right, bottom, color);
-    // the door
-    const int dl = x + w / 2 - w / 8, dr = x + w / 2 + w / 8, dt = bottom - w * 3 / 10;
-    buf.FillRect(dl, dt, dl + t, bottom, color);
-    buf.FillRect(dr - t, dt, dr, bottom, color);
-    buf.FillRect(dl, dt, dr, dt + t, color);
-}
-
-/// "Add a network folder": a plus
-static void drawPlusIcon(LVDrawBuf & buf, const lvRect & box, lUInt32 color)
-{
-    int w = box.width() < box.height() ? box.width() : box.height();
-    w = w * 6 / 10;
-    const int x = box.left + (box.width() - w) / 2, y = box.top + (box.height() - w) / 2;
-    int t = w / 8;
-    if (t < 2)
-        t = 2;
-    buf.FillRect(x + (w - t) / 2, y, x + (w + t) / 2, y + w, color);
-    buf.FillRect(x, y + (w - t) / 2, x + w, y + (w + t) / 2, color);
-}
-
-/// a network server: a folder with its kind written on the front
-static void drawServerIcon(LVDrawBuf & buf, const lvRect & box, const lString32 & kind, LVFontRef font, lUInt32 color)
-{
-    drawFolderIcon(buf, box, color);
-    lString32 k = fitText(font, kind, box.width() * 8 / 10);
-    const int x = box.left + (box.width() - textWidth(font, k)) / 2;
-    const int y = box.top + box.height() / 2 + (box.height() / 3 - font->getHeight()) / 2;
-    font->DrawTextString(&buf, x, y, k.c_str(), k.length(), U'?', NULL, false, 0);
+    return OpdsMenu::onTouchEvent(x, y, evType);
 }
 
 void FmItem::Draw(LVDrawBuf & buf, lvRect & rc, CRRectSkinRef skin, CRRectSkinRef valueSkin, bool selected)
@@ -556,7 +638,7 @@ void FmItem::Draw(LVDrawBuf & buf, lvRect & rc, CRRectSkinRef skin, CRRectSkinRe
     if (index < 0 || index >= (int)fm._entries.size())
         return;
     const PbFileManager::Entry & e = fm._entries[index];
-    const lUInt32 color = skin->getTextColor();
+    const lUInt32 color = skin->getTextColor(), back = skin->getBackgroundColor();
     buf.SetTextColor(color);
     buf.SetBackgroundColor(skin->getBackgroundColor());
     LVFontRef tf = menu->titleFont, sf = menu->subFont, xf = menu->smallFont;
@@ -577,30 +659,27 @@ void FmItem::Draw(LVDrawBuf & buf, lvRect & rc, CRRectSkinRef skin, CRRectSkinRe
     buf.SetClipRect(&r);
 
     const bool isBook = e.type == PbFileManager::E_BOOK;
+    const bool markable = fm.isFile(index), marked = fm.isMarked(index);
+    markRect = lvRect();
     // the title of the row: what the book names, else the name of its file
     lString32 title = isBook && !e.title.empty() ? e.title : u32(e.name);
     // the picture of a row that is not a book of the reader
     auto icon = [&](const lvRect & box) {
+        const char * picture = PIC_FOLDER;
         switch (e.type) {
-        case PbFileManager::E_RECENT:
-            drawPlate(buf, box, lString32(), xf, color);
-            break;
-        case PbFileManager::E_HOME:
-            drawHomeIcon(buf, box, color);
-            break;
-        case PbFileManager::E_ADD_SERVER:
-            drawPlusIcon(buf, box, color);
-            break;
-        case PbFileManager::E_SERVER:
-            drawServerIcon(buf, box, u32(e.kind), xf, color);
-            break;
         case PbFileManager::E_RFILE:
-            drawPlate(buf, box, u32(e.kind), xf, color);
-            break;
-        default:
-            drawFolderIcon(buf, box, color);
-            break;
+        case PbFileManager::E_FILE:
+            fmDrawPlate(buf, box, u32(e.kind), !pbBookKindOfName(e.name).empty(), xf, color, back);
+            return;
+        case PbFileManager::E_RECENT: picture = PIC_RECENT; break;
+        case PbFileManager::E_HOME: picture = PIC_HOME; break;
+        case PbFileManager::E_ADD_SERVER: picture = PIC_PLUS; break;
+        case PbFileManager::E_SERVER: picture = PIC_SERVER; break;
+        case PbFileManager::E_STORAGE: picture = PIC_STORAGE; break;
+        case PbFileManager::E_FAVORITE: picture = PIC_STAR; break;
+        default: break;
         }
+        picDraw(buf, box, picture, picSize(box), color, back);
     };
 
     if (menu->coverHeight == 0) {
@@ -615,7 +694,7 @@ void FmItem::Draw(LVDrawBuf & buf, lvRect & rc, CRRectSkinRef skin, CRRectSkinRe
             }
         } else if (e.type == PbFileManager::E_FOLDER && e.books > 0) {
             aside = num(e.books);
-        } else if (e.type == PbFileManager::E_RFILE) {
+        } else if (e.type == PbFileManager::E_RFILE || e.type == PbFileManager::E_FILE) {
             aside = u32(e.kind);
             if (e.size > 0)
                 aside << (aside.empty() ? "" : "  ") << sizeText(e.size);
@@ -627,6 +706,14 @@ void FmItem::Draw(LVDrawBuf & buf, lvRect & rc, CRRectSkinRef skin, CRRectSkinRe
             xf->DrawTextString(&buf, r.right - aw, base - xf->getBaseline(), aside.c_str(), aside.length(), U'?',
                                NULL, false, 0);
             tr.right -= aw + sf->getHeight();
+        }
+        if (markable) {
+            const int size = tf->getHeight() * 3 / 4;
+            const int top = r.top + (r.height() - size) / 2;
+            fmDrawMark(buf, lvRect(tr.left, top, tr.left + size, top + size), marked, color, back);
+            tr.left += size + pad * 2;
+            // the place for the finger: at least as wide as the row is high
+            markRect = lvRect(rc.left, rc.top, std::max(tr.left, rc.left + rc.height()), rc.bottom);
         }
         if (!isBook) {
             // a small picture before the name: a folder, the house, a plus
@@ -656,11 +743,22 @@ void FmItem::Draw(LVDrawBuf & buf, lvRect & rc, CRRectSkinRef skin, CRRectSkinRe
         if (thumb != NULL) {
             LVImageSourceRef img = LVCreateDrawBufImageSource(thumb, false);
             buf.Draw(img, box.left, box.top, thumb->GetWidth(), thumb->GetHeight(), false);
+            // a cover stays as it is in the night mode
+            if (menu->nightNow())
+                buf.InvertRect(box.left, box.top, box.left + thumb->GetWidth(), box.top + thumb->GetHeight());
         } else {
-            drawPlate(buf, box, u32(e.kind), xf, color);
+            fmDrawPlate(buf, box, u32(e.kind), true, xf, color, back);
         }
     } else {
         icon(box);
+    }
+    if (markable) {
+        markRect = lvRect(rc.left, rc.top, box.right + pad, rc.bottom);
+        if (marked) {
+            // on the corner of the picture
+            const int size = std::min(boxW, boxH) / 2;
+            fmDrawMarkOnCover(buf, lvRect(box.left, box.top, box.left + size, box.top + size));
+        }
     }
 
     // the lines of text at the right of it
@@ -675,7 +773,15 @@ void FmItem::Draw(LVDrawBuf & buf, lvRect & rc, CRRectSkinRef skin, CRRectSkinRe
     };
     std::vector<Line> lines;
     lines.push_back(Line(title, tf, false));
-    if (isBook) {
+    if (isBook && menu->twoLines) {
+        // the small covers: the authors and what was read of the book in one line
+        lString32 info = e.authors;
+        if (e.percent >= 0)
+            info << (info.empty() ? lString32() : lString32(DOT)) << num(e.percent / 100) << "%";
+        if (!e.kind.empty())
+            info << (info.empty() ? lString32() : lString32(DOT)) << u32(e.kind);
+        lines.push_back(Line(info, sf, true));
+    } else if (isBook) {
         if (!e.authors.empty())
             lines.push_back(Line(e.authors, sf, false));
         if (!e.series.empty()) {
@@ -726,7 +832,7 @@ void FmItem::Draw(LVDrawBuf & buf, lvRect & rc, CRRectSkinRef skin, CRRectSkinRe
             info = u32(e.kind);
         } else if (e.type == PbFileManager::E_ADD_SERVER) {
             lines.push_back(Line(lString32("FTP, WebDAV, SMB"), sf, false));
-        } else if (e.type == PbFileManager::E_RFILE) {
+        } else if (e.type == PbFileManager::E_RFILE || e.type == PbFileManager::E_FILE) {
             info = u32(e.kind);
             if (e.size > 0)
                 info << (info.empty() ? lString32() : lString32(DOT)) << sizeText(e.size);
@@ -757,6 +863,22 @@ void FmItem::Draw(LVDrawBuf & buf, lvRect & rc, CRRectSkinRef skin, CRRectSkinRe
     buf.SetClipRect(&oldClip);
 }
 
+/// a job with its two sides; it waits here while a question about it is on the screen
+struct FmJob {
+    PbFileJob::Kind kind;
+    FmLocalSide reader;
+    PbNetSide * from, * to;     // the sides that are servers
+    PbFileJob * job;
+    std::vector<PbSideEntry> items;
+    FmJob(PbFileJob::Kind k) : kind(k), from(NULL), to(NULL), job(NULL) {}
+    ~FmJob()
+    {
+        delete job;
+        delete from;
+        delete to;
+    }
+};
+
 // ------------------------------------------------------------ the manager
 
 static std::map<int, LVColorDrawBuf *> fmThumbs;
@@ -775,10 +897,10 @@ PbFileManager & PbFileManager::instance()
 }
 
 PbFileManager::PbFileManager()
-    : _place(PLACE_ROOT), _screen(0), _rows(0), _menuIndex(-1), _deleteIndex(-1), _shown(false),
+    : _panel(0), _restored(false), _job(NULL), _wholeUpdate(false), _place(PLACE_ROOT), _screen(0), _rows(0), _menuIndex(-1), _shown(false),
       _fromSettings(false), _hold(false), _wm(NULL), _server(-1), _remotePath("/"), _source(NULL),
       _sourceServer(-1), _cardServer(-1), _cardField(-1), _typing(TYPE_NONE), _ask(ASK_NONE), _askIndex(-1),
-      _askDir(false), _uploadIndex(-1)
+      _uploadIndex(-1)
 {
 }
 
@@ -792,6 +914,7 @@ void PbFileManager::setDefaults(CRPropRef props)
     props->setIntDef(PROP_FM_SORT_DESC, 0);
     props->setIntDef(PROP_FM_HIDE_EMPTY, 0);
     props->setIntDef(PROP_FM_HIDDEN, 0);
+    props->setIntDef(PROP_FM_ALL_FILES, 0);
     props->setIntDef(PROP_FM_START, PB_FM_START_LEFT);
 }
 
@@ -837,17 +960,33 @@ void PbFileManager::setFavorites(const std::vector<std::string> & list)
     main_win->saveSettings(lString32());
 }
 
+/// what is kept of the manager in its file
+struct FmState {
+    bool open;          // the program was left in the manager
+    int panel;          // the panel shown
+    int place;          // of the panel shown
+    std::string folder;
+    int otherPlace;     // of the other one
+    std::string otherFolder;
+    FmState() : open(false), panel(0), place(0), otherPlace(0) {}
+};
+
 /// the state of the manager for a start from the item of the Applications screen: whether the
 /// program was left in it, and where
 void PbFileManager::writeState()
 {
+    restorePanels();
     // written when it has changed: a turn of the screens of a list writes nothing
     // a network folder is not opened again at a start: the first screen is (Wi-Fi is not turned on
     // by a start of the program)
     char head[48];
     snprintf(head, sizeof(head), "open=%d\nplace=%d\nfolder=", _shown ? 1 : 0,
              (int)(_place == PLACE_REMOTE ? PLACE_ROOT : _place));
-    const std::string text = std::string(head) + (_place == PLACE_REMOTE ? std::string() : _folder) + "\n";
+    char other[48];
+    snprintf(other, sizeof(other), "panel=%d\nplace2=%d\nfolder2=", _panel,
+             (int)(_other.place == PLACE_REMOTE ? PLACE_ROOT : _other.place));
+    const std::string text = std::string(head) + (_place == PLACE_REMOTE ? std::string() : _folder) + "\n" + other +
+                             (_other.place == PLACE_REMOTE ? std::string() : _other.folder) + "\n";
     if (text == _stateWritten)
         return;
     mkdir(STATEPATH, 0777);
@@ -861,33 +1000,139 @@ void PbFileManager::writeState()
         _stateWritten = text;
 }
 
-static bool readState(bool & open, int & place, std::string & folder)
+static bool readState(FmState & state)
 {
+    state = FmState();
     FILE * f = fopen(PB_FM_STATE_FILE, "rb");
     if (f == NULL)
         return false;
     char line[2048];
-    open = false;
-    place = 0;
-    folder.clear();
     while (fgets(line, sizeof(line), f) != NULL) {
         std::string s(line);
         while (!s.empty() && (s[s.size() - 1] == '\n' || s[s.size() - 1] == '\r'))
             s.resize(s.size() - 1);
-        if (s.compare(0, 5, "open=") == 0)
-            open = s.substr(5) == "1";
-        else if (s.compare(0, 6, "place=") == 0)
-            place = atoi(s.c_str() + 6);
-        else if (s.compare(0, 7, "folder=") == 0)
-            folder = s.substr(7);
+        const size_t eq = s.find('=');
+        if (eq == std::string::npos)
+            continue;
+        const std::string key = s.substr(0, eq), value = s.substr(eq + 1);
+        if (key == "open")
+            state.open = value == "1";
+        else if (key == "place")
+            state.place = atoi(value.c_str());
+        else if (key == "folder")
+            state.folder = value;
+        else if (key == "panel")
+            state.panel = value == "1" ? 1 : 0;
+        else if (key == "place2")
+            state.otherPlace = atoi(value.c_str());
+        else if (key == "folder2")
+            state.otherFolder = value;
     }
     fclose(f);
     // a place the manager does not know (a file of another version, a damaged one): the first screen
-    if (place < 0 || place > 3) {
-        place = 0;
-        folder.clear();
+    if (state.place < 0 || state.place > 3) {
+        state.place = 0;
+        state.folder.clear();
+    }
+    if (state.otherPlace < 0 || state.otherPlace > 3) {
+        state.otherPlace = 0;
+        state.otherFolder.clear();
     }
     return true;
+}
+
+// ------------------------------------------------------------ two panels
+
+/// the other panel of the last run, taken once
+void PbFileManager::restorePanels()
+{
+    if (_restored)
+        return;
+    _restored = true;
+    FmState state;
+    if (!readState(state))
+        return;
+    _panel = state.panel;
+    _other.place = state.otherPlace == PLACE_FAVORITES ? PLACE_ROOT : (Place)state.otherPlace;
+    _other.folder = state.otherFolder;
+}
+
+void PbFileManager::swapPanels()
+{
+    std::swap(_place, _other.place);
+    _folder.swap(_other.folder);
+    _entries.swap(_other.entries);
+    _marks.swap(_other.marks);
+    std::swap(_screen, _other.screen);
+    std::swap(_server, _other.server);
+    _remotePath.swap(_other.remotePath);
+    std::swap(_source, _other.source);
+    std::swap(_sourceServer, _other.sourceServer);
+    _emptyText.swap(_other.emptyText);
+    _panel = 1 - _panel;
+}
+
+void PbFileManager::switchPanel()
+{
+    restorePanels();
+    dropJob();
+    swapPanels();
+    CRLog::info("file manager: panel %d", _panel + 1);
+    reread(true);
+}
+
+void PbFileManager::reread(bool whole)
+{
+    // the folder may be gone meanwhile: the nearest one above it that is there
+    if (_place == PLACE_FOLDER)
+        while (!isFolder(_folder) && _folder.size() > strlen("/mnt/ext1"))
+            _folder = parentOf(_folder);
+    _wholeUpdate = whole;
+    if (_place == PLACE_FOLDER && !isFolder(_folder))
+        goPlace(_wm, PLACE_ROOT, std::string());
+    else
+        goPlace(_wm, _place, _place == PLACE_REMOTE ? _remotePath : _folder, _screen);
+}
+
+bool PbFileManager::isFile(int index) const
+{
+    if (index < 0 || index >= (int)_entries.size())
+        return false;
+    switch (_entries[index].type) {
+    case E_BOOK:
+    case E_FOLDER:
+    case E_FILE:
+        return _place == PLACE_FOLDER;
+    case E_RFILE:
+    case E_RFOLDER:
+        return true;
+    default:
+        return false;
+    }
+}
+
+bool PbFileManager::isMarked(int index) const
+{
+    return isFile(index) && _marks.count(_entries[index].path) != 0;
+}
+
+void PbFileManager::toggleMark(int index)
+{
+    if (!isFile(index) || fmMenu == NULL)
+        return;
+    const std::string & path = _entries[index].path;
+    const bool was = !_marks.empty();
+    if (_marks.erase(path) == 0)
+        _marks.insert(path);
+    if (was != !_marks.empty()) {
+        // the buttons come or go, the rows are laid out again: at the screen of this row
+        _focus = path;
+        fmMenu->choose(PB_FM_CMD_SHOW, 0);
+        return;
+    }
+    for (size_t i = 0; i < fmMenu->rows.size(); i++)
+        if (fmMenu->rows[i]->index == index)
+            fmMenu->redrawMark(fmMenu->rows[i], (int)_marks.size());
 }
 
 std::string PbFileManager::rootOf(const std::string & folder)
@@ -898,6 +1143,11 @@ std::string PbFileManager::rootOf(const std::string & folder)
 }
 
 lString32 PbFileManager::caption()
+{
+    return twoPanels() ? fmPanelNumber(_panel) + ": " + placeName() : placeName();
+}
+
+lString32 PbFileManager::placeName()
 {
     switch (_place) {
     case PLACE_RECENT:
@@ -926,11 +1176,10 @@ lString32 PbFileManager::caption()
 void PbFileManager::open(CRGUIWindowManager * wm)
 {
     _fromSettings = false;
-    bool open = false;
-    int place = 0;
-    std::string folder;
-    if (readState(open, place, folder) && (place != PLACE_FOLDER || isFolder(folder)) && place != PLACE_FAVORITES) {
-        goPlace(wm, (Place)place, folder);
+    restorePanels();
+    FmState state;
+    if (readState(state) && (state.place != PLACE_FOLDER || isFolder(state.folder)) && state.place != PLACE_FAVORITES) {
+        goPlace(wm, (Place)state.place, state.folder);
         return;
     }
     // the first time: the folder of the book that is open
@@ -946,12 +1195,11 @@ bool PbFileManager::openAtStart(CRGUIWindowManager * wm)
 {
     _fromSettings = false;
     const int start = prop(PROP_FM_START, PB_FM_START_LEFT);
-    bool open = false;
-    int place = 0;
-    std::string folder;
-    const bool known = readState(open, place, folder);
+    restorePanels();
+    FmState state;
+    const bool known = readState(state);
     CRLog::info("file manager: a start without a book, start setting %d, the manager was %s", start,
-                known && open ? "on the screen" : "not on the screen");
+                known && state.open ? "on the screen" : "not on the screen");
     switch (start) {
     case PB_FM_START_ROOT:
         goPlace(wm, PLACE_ROOT, std::string());
@@ -968,11 +1216,11 @@ bool PbFileManager::openAtStart(CRGUIWindowManager * wm)
         return true;
     }
     case PB_FM_START_LEFT:
-        if (known && open && place != PLACE_FAVORITES) {
-            if (place == PLACE_FOLDER && !isFolder(folder))
+        if (known && state.open && state.place != PLACE_FAVORITES) {
+            if (state.place == PLACE_FOLDER && !isFolder(state.folder))
                 goPlace(wm, PLACE_ROOT, std::string());
             else
-                goPlace(wm, (Place)place, folder);
+                goPlace(wm, (Place)state.place, state.folder);
             return true;
         }
         return false;
@@ -1001,12 +1249,11 @@ void PbFileManager::closeForBook(CRGUIWindowManager * wm)
 
 void PbFileManager::bookShown()
 {
-    bool open = false;
-    int place = 0;
-    std::string folder;
-    if (readState(open, place, folder) && open) {
-        _place = (Place)place;
-        _folder = folder;
+    restorePanels();
+    FmState state;
+    if (readState(state) && state.open) {
+        _place = (Place)state.place;
+        _folder = state.folder;
         _shown = false;
         writeState();
     }
@@ -1016,6 +1263,11 @@ void PbFileManager::goPlace(CRGUIWindowManager * wm, Place place, const std::str
 {
     const long long t = nowMs();
     _wm = wm;
+    // the marks are those of one folder, and so is a job that waits for its answer
+    if (place != _place || folder != (_place == PLACE_REMOTE ? _remotePath : _folder)) {
+        _marks.clear();
+        dropJob();
+    }
     _place = place;
     _folder = folder;
     _screen = screen;
@@ -1044,9 +1296,18 @@ void PbFileManager::goPlace(CRGUIWindowManager * wm, Place place, const std::str
     // settings, which are a list to take folders out of
     if (place != PLACE_ROOT && !(place == PLACE_FAVORITES && _fromSettings))
         insertHome();
+    if (!_marks.empty()) {
+        // of the rows that are there still
+        std::set<std::string> there;
+        for (int i = 0; i < (int)_entries.size(); i++)
+            if (isMarked(i))
+                there.insert(_entries[i].path);
+        _marks.swap(there);
+    }
     CRLog::info("file manager: place %d %s read, %d rows, %lld ms", (int)place, folder.c_str(), (int)_entries.size(),
                 nowMs() - t);
-    showList(wm);
+    showList(wm, _wholeUpdate);
+    _wholeUpdate = false;
     pbLogStep("file manager: a place shown");
     // the error of a server: in the list, and said once
     if (!_emptyText.empty())
@@ -1118,9 +1379,20 @@ void PbFileManager::readRoot()
 
 void PbFileManager::dropSource()
 {
+    // a job that waits for its answer works with the connections of the panels
+    dropJob();
     delete _source;
     _source = NULL;
     _sourceServer = -1;
+}
+
+/// the list of the servers or a card has changed: neither panel keeps its connection
+void PbFileManager::dropSources()
+{
+    dropSource();
+    swapPanels();
+    dropSource();
+    swapPanels();
 }
 
 bool PbFileManager::ensureSource(int server)
@@ -1167,7 +1439,7 @@ void PbFileManager::readRemote()
 {
     if (!ensureSource(_server))
         return;
-    ShowHourglassForce();
+    pbBusyShow();
     const long long t = nowMs();
     std::vector<PbNetEntry> list;
     const bool ok = _source->list(_remotePath, list);
@@ -1258,8 +1530,9 @@ void PbFileManager::downloadEntry(int index, bool replace)
     FmProgress progress;
     progress.percent = 0;
     progress.text = e.name;
-    OpenProgressbar(ICON_INFORMATION, _("Downloading"), progress.text.c_str(), 0, NULL);
-    const std::string part = target + ".part";
+    fmStopped = false;
+    OpenProgressbar(ICON_INFORMATION, _("Downloading"), progress.text.c_str(), 0, fmProgressAnswered);
+    const std::string part = target + PB_OP_PART;
     const long long t = nowMs();
     bool ok = _source->download(e.path, part, fmProgress, &progress);
     CloseProgressbar();
@@ -1308,9 +1581,10 @@ void PbFileManager::uploadBook(int index, int server)
     FmProgress progress;
     progress.percent = 0;
     progress.text = nameOf(file);
-    OpenProgressbar(ICON_INFORMATION, _("Sending"), progress.text.c_str(), 0, NULL);
+    fmStopped = false;
+    OpenProgressbar(ICON_INFORMATION, _("Sending"), progress.text.c_str(), 0, fmProgressAnswered);
     const long long t = nowMs();
-    const bool ok = _source->upload(file, folder, nameOf(file), fmProgress, &progress);
+    const bool ok = _source->upload(file, folder, nameOf(file), true, fmProgress, &progress);
     CloseProgressbar();
     CRLog::info("file manager: %s sent to %s %s: %s, %lld ms%s%s", file.c_str(), pbNetKindName(_source->server.kind),
                 folder.c_str(), ok ? "done" : "failed", nowMs() - t, ok ? "" : ": ", ok ? "" : _source->error.c_str());
@@ -1337,6 +1611,8 @@ void PbFileManager::notify(int icon, const lString32 & text, int ms)
 
 void PbFileManager::askLater(Ask ask, int index)
 {
+    // (the end of a message shown before would let the rows be drawn over the question)
+    ClearTimer(fmResumeTimer);
     _ask = ask;
     _askIndex = index;
     // asked after the list is drawn: a question of the firmware is closed when the screen is drawn
@@ -1348,10 +1624,27 @@ void PbFileManager::askNow()
 {
     lString32 text;
     switch (_ask) {
-    case ASK_REMOTE_DELETE:
-        text = _askDir ? tr("Delete the folder \"$1\" on the server? Some servers delete only an empty folder.")
-                       : tr("Delete the file \"$1\" on the server?");
+    case ASK_JOB_DELETE:
+        if (_job == NULL) {
+            _hold = false;
+            return;
+        }
+        text = jobDeleteQuestion();
         break;
+    case ASK_JOB_REPLACE: {
+        if (_job == NULL) {
+            _hold = false;
+            return;
+        }
+        text = tr("Already in the folder of the other panel: $1 of $2. Replace them?");
+        text.replaceParam(1, num(_job->job->conflicts()));
+        text.replaceParam(2, num(_job->job->files()));
+        lString32 two = text;
+        two << "\n" << tr("\"Leave out\" leaves them as they are and goes on with the others.");
+        pbQuestion3(ICON_QUESTION, "CoolReader", UnicodeToUtf8(text).c_str(), _("Replace"), _("Leave out"), _("Cancel"),
+                    UnicodeToUtf8(two).c_str(), fmAnswered);
+        return;
+    }
     case ASK_REPLACE:
         text = tr("The file \"$1\" is already on the reader. Download it again in its place?");
         break;
@@ -1377,26 +1670,22 @@ void PbFileManager::answered(int button)
     CRLog::info("file manager: the question %d answered %s", (int)ask, button == 1 ? "yes" : "no");
     if (_wm == NULL)
         return;
+    if ((ask == ASK_JOB_REPLACE || ask == ASK_JOB_DELETE) && _job == NULL)
+        button = 0;
+    if (ask == ASK_JOB_REPLACE && button == 2) {
+        runJob(false);
+        return;
+    }
     if (button != 1) {
+        dropJob();
         SetWeakTimer("CR3FmScan", fmScanTimer, 300);
         return;
     }
     switch (ask) {
-    case ASK_REMOTE_DELETE: {
-        if (!ensureSource(_server)) {
-            notify(ICON_WARNING, u32(_emptyText), 5000);
-            _emptyText.clear();
-            return;
-        }
-        ShowHourglassForce();
-        const bool ok = _source->remove(_askPath, _askDir);
-        CRLog::info("file manager: %s on the server %s", _askPath.c_str(), ok ? "deleted" : "not deleted");
-        const std::string error = ok ? std::string() : _source->error;
-        goPlace(_wm, PLACE_REMOTE, _remotePath, _screen);
-        if (!ok)
-            notify(ICON_WARNING, u32(error), 5000);
+    case ASK_JOB_DELETE:
+    case ASK_JOB_REPLACE:
+        runJob(true);
         return;
-    }
     case ASK_REPLACE:
         downloadEntry(_askIndex, true);
         return;
@@ -1416,8 +1705,19 @@ void PbFileManager::answered(int button)
             if (_askIndex < (int)_serverFolders.size())
                 _serverFolders.erase(_serverFolders.begin() + _askIndex);
         }
-        dropSource();
+        dropSources();
         _server = -1;
+        // the other panel: its server may be the one that is gone, or have another number now
+        if (_other.server == _askIndex) {
+            _other.server = -1;
+            if (_other.place == PLACE_REMOTE) {
+                _other.place = PLACE_ROOT;
+                _other.folder.clear();
+                _other.marks.clear();
+            }
+        } else if (_other.server > _askIndex) {
+            _other.server--;
+        }
         goPlace(_wm, PLACE_ROOT, std::string());
         return;
     }
@@ -1628,7 +1928,7 @@ void PbFileManager::keyboardDone(bool typed)
             default: break;
             }
             fmServersSave(servers);
-            dropSource();
+            dropSources();
             CRLog::info("file manager: the field %d of the server %d is %s", _cardField, _cardServer,
                         value.empty() ? "cleared" : "typed");
         }
@@ -1640,21 +1940,15 @@ void PbFileManager::keyboardDone(bool typed)
             showList(_wm);
             return;
         }
-        if (!ensureSource(_server)) {
-            showList(_wm);
-            notify(ICON_WARNING, u32(_emptyText), 5000);
-            _emptyText.clear();
-            return;
-        }
-        ShowHourglassForce();
-        const bool ok = _source->makeFolder(_remotePath, value);
-        CRLog::info("file manager: a folder made on the server in %s: %s", _remotePath.c_str(), ok ? "yes" : "no");
-        const std::string error = ok ? std::string() : _source->error;
-        goPlace(_wm, PLACE_REMOTE, _remotePath, _screen);
-        if (!ok)
-            notify(ICON_WARNING, u32(error), 5000);
+        newFolder(value);
         return;
     }
+    case TYPE_RENAME:
+        if (!given || value.empty())
+            showList(_wm);
+        else
+            renameTo(value);
+        return;
     case TYPE_DOWNLOAD_DIR:
         if (given && main_win != NULL) {
             main_win->getProps()->setString(PROP_FM_DOWNLOAD_DIR, value.empty() ? lString32(PB_FM_DEFAULT_DOWNLOAD_DIR)
@@ -1749,7 +2043,9 @@ void PbFileManager::readFolder()
         return;
     }
     const bool hidden = hiddenShown();
-    const bool hideEmpty = prop(PROP_FM_HIDE_EMPTY, 0) != 0;
+    const bool all = prop(PROP_FM_ALL_FILES, 0) != 0;
+    // (with all the files shown a folder without books is not an empty one)
+    const bool hideEmpty = prop(PROP_FM_HIDE_EMPTY, 0) != 0 && !all;
     const bool scan = prop(PROP_FM_SCAN, 1) != 0;
     std::map<std::string, int> percents;
     readPercents(percents);
@@ -1775,8 +2071,16 @@ void PbFileManager::readFolder()
             e.type = E_FOLDER;
         } else {
             e.kind = pbBookKindOfName(n);
-            if (e.kind.empty())
+            if (e.kind.empty()) {
+                if (!all)
+                    continue;
+                e.type = E_FILE;
+                e.kind = fmFileKind(n);
+                e.size = st.st_size;
+                e.metaRead = true;
+                _entries.push_back(e);
                 continue;
+            }
             e.type = E_BOOK;
             e.size = st.st_size;
             std::map<std::string, int>::const_iterator p = percents.find(path);
@@ -1808,7 +2112,7 @@ void PbFileManager::readFolder()
         if (unread > 0 && unread <= PB_FM_SORT_READ_MAX) {
             const long long t = nowMs();
             if (unread > 8)
-                ShowHourglassForce();
+                pbBusyShow();
             int done = 0;
             for (size_t i = 0; i < _entries.size(); i++) {
                 Entry & e = _entries[i];
@@ -1817,6 +2121,7 @@ void PbFileManager::readFolder()
                 if (nowMs() - t > PB_FM_SORT_READ_MS)
                     break;
                 done++;
+                pbBusyStep();
                 PbBookMeta meta;
                 pbBookMeta(e.path, e.size, e.mtime, meta, true);
                 e.title = meta.title;
@@ -1899,8 +2204,9 @@ void PbFileManager::sortEntries()
     takeOrder(order);
 }
 
-void PbFileManager::showList(CRGUIWindowManager * wm)
+void PbFileManager::showList(CRGUIWindowManager * wm, bool whole)
 {
+    restorePanels();
     _wm = wm;
     _hold = false;
     // One list at a time. A list that is still open (the answer to a question, a list shown twice
@@ -1916,6 +2222,20 @@ void PbFileManager::showList(CRGUIWindowManager * wm)
     // the closing arrow and the Back key: one level up; from the first screen back to the book;
     // from the favourites opened in the settings back to the settings
     const bool simple = prop(PROP_FM_SIMPLE, 0) != 0;
+    if (prop(PROP_FM_SIMPLE, 0) == 2 && (_place == PLACE_FOLDER || _place == PLACE_RECENT || _place == PLACE_REMOTE)) {
+        // the dense rows: smaller letters and less room around them, still high enough for a finger
+        menu->titleFont = fontMan->GetFont(pbScaledSize(21), 600, false, css_ff_sans_serif, lString8("Liberation Sans"));
+        menu->subFont = fontMan->GetFont(pbScaledSize(17), 400, false, css_ff_sans_serif, lString8("Liberation Sans"));
+        menu->smallFont = menu->subFont;
+    }
+    if (twoPanels()) {
+        menu->panel = _panel;
+        menu->stripWidth = QueryTouchpanel() != 0 ? pbScaledSize(48) : 0;
+        menu->folderButton = _place == PLACE_FOLDER || (_place == PLACE_REMOTE && _emptyText.empty());
+        menu->marked = (int)_marks.size();
+        if (!_marks.empty())
+            menu->barHeight = pbScaledSize(68);
+    }
     const bool covers = prop(PROP_FM_COVERS, 1) != 0;
     const int coverSize = prop(PROP_FM_COVER_SIZE, 1);
     const int pad = menu->subFont->getHeight() / 3;
@@ -1923,18 +2243,25 @@ void PbFileManager::showList(CRGUIWindowManager * wm)
     int rowHeight;
     if (simple && _place != PLACE_ROOT) {
         rowHeight = menu->titleFont->getHeight() + 2 * pad + menu->subFont->getHeight() / 2;
+        if (prop(PROP_FM_SIMPLE, 0) == 2)
+            rowHeight = menu->titleFont->getHeight() * 9 / 5;
     } else if (_place == PLACE_ROOT || _place == PLACE_FAVORITES || _place == PLACE_REMOTE) {
         const int text = menu->titleFont->getHeight() + gap + menu->subFont->getHeight() + gap +
                          menu->smallFont->getHeight();
         menu->coverHeight = text;
         menu->coverWidth = text * 4 / 5;
         rowHeight = text + 2 * pad;
+    } else if (covers && coverSize == 0) {
+        menu->twoLines = true;
+        menu->coverHeight = menu->titleFont->getHeight() + gap + menu->subFont->getHeight() + pad;
+        menu->coverWidth = menu->coverHeight * 2 / 3;
+        rowHeight = menu->coverHeight + pad;
     } else {
         const int text = menu->titleFont->getHeight() + 2 * (gap + menu->subFont->getHeight()) + gap +
                          menu->smallFont->getHeight();
         int cover = text;
         if (covers)
-            cover = coverSize == 0 ? text : (coverSize == 2 ? text * 5 / 3 : text * 4 / 3);
+            cover = coverSize == 2 ? text * 5 / 3 : text * 4 / 3;
         menu->coverHeight = cover;
         menu->coverWidth = cover * 2 / 3;
         rowHeight = cover + 2 * pad;
@@ -1970,7 +2297,11 @@ void PbFileManager::showList(CRGUIWindowManager * wm)
         }
     }
     for (int i = first; i < first + _rows && i < total; i++)
-        menu->addItem(new FmItem(menu, PB_FM_CMD_ENTRY + i, i, u32(_entries[i].name)));
+    {
+        FmItem * item = new FmItem(menu, PB_FM_CMD_ENTRY + i, i, u32(_entries[i].name));
+        menu->rows.push_back(item);
+        menu->addItem(item);
+    }
     // the rows of the place without the row of the first screen
     const int real = total > 0 && _entries[0].type == E_HOME ? total - 1 : total;
     if (real == 0) {
@@ -1986,7 +2317,11 @@ void PbFileManager::showList(CRGUIWindowManager * wm)
         empty->first.font = menu->subFont;
         menu->addItem(empty);
     }
+    const bool force = forceFullUpdates;
+    if (whole)
+        forceFullUpdates = true;
     activate(wm, menu);
+    forceFullUpdates = force;
     _shown = true;
     writeState();
     // the titles, the counts and the covers of the rows of this screen are read after it is shown
@@ -2117,6 +2452,11 @@ void PbFileManager::openEntry(CRGUIWindowManager * wm, int index)
     case E_BOOK:
         openBook(wm, e.path);
         return;
+    case E_FILE:
+        // no book: what is known of it
+        showList(wm);
+        showInfo(index);
+        return;
     case E_HOME:
         goPlace(wm, PLACE_ROOT, std::string());
         return;
@@ -2150,25 +2490,65 @@ void PbFileManager::showContextMenu(int index)
     _menuIndex = index;
     // the items: 1 open, 2 information, 3 delete, 4 and 5 the favourites, 6 cancel, 7 send to a
     // network folder (its submenu: 100 + the server), 8 the card of a server, 9 a server out of
-    // the list, 10 download, 11 delete on the server, 12 a new folder on the server
-    static imenu context[10];
+    // the list, 10 download, 12 a new folder, 13 mark, 14 mark all, 15 copy, 16 move, 17 rename,
+    // 18 the other panel, 19 the marks off
+    static imenu context[20];
     static imenu servers[PB_NET_MAX_SERVERS + 1];
     static std::string serverNames[PB_NET_MAX_SERVERS];
+    static std::string labels[4];
     memset(context, 0, sizeof(context));
     memset(servers, 0, sizeof(servers));
     int n = 0;
+    struct Adder {
+        imenu * menu;
+        int & n;
+        void add(int index, const char * text, bool active = true)
+        {
+            menu[n].type = active ? ITEM_ACTIVE : ITEM_INACTIVE;
+            menu[n].index = index;
+            menu[n].text = (char *)text;
+            n++;
+        }
+    } menu = { context, n };
     std::vector<std::string> favs = favorites();
     const bool favorite = std::find(favs.begin(), favs.end(), e.path) != favs.end();
-    if (e.type == E_RFILE) {
-        context[n].type = ITEM_ACTIVE; context[n].index = 10; context[n].text = (char *)_("Download"); n++;
-    } else {
-        context[n].type = ITEM_ACTIVE; context[n].index = 1; context[n].text = (char *)_("Open"); n++;
+    if (e.type == E_RFILE)
+        menu.add(10, _("Download"));
+    else if (e.type != E_FILE)
+        menu.add(1, _("Open"));
+    if (e.type == E_BOOK || e.type == E_FILE)
+        menu.add(2, e.type == E_BOOK ? _("Book information") : _("File information"));
+    if (isFile(index)) {
+        // a marked row stands for all the marked ones
+        const bool many = isMarked(index) && _marks.size() > 1;
+        const bool busy = !many && holdsOpenBook(e.path);
+        const lString32 other = fmPanelNumber(1 - _panel), count = num((long long)_marks.size());
+        lString32 copy = many ? tr("Copy the marked ($2) to panel $1") : tr("Copy to panel $1");
+        lString32 move = many ? tr("Move the marked ($2) to panel $1") : tr("Move to panel $1");
+        lString32 remove = many ? tr("Delete the marked ($2)") : e.type == E_BOOK ? tr("Delete the book") : tr("Delete");
+        copy.replaceParam(1, other);
+        copy.replaceParam(2, count);
+        move.replaceParam(1, other);
+        move.replaceParam(2, count);
+        remove.replaceParam(2, count);
+        labels[0] = UnicodeToUtf8(copy).c_str();
+        labels[1] = UnicodeToUtf8(move).c_str();
+        labels[2] = UnicodeToUtf8(remove).c_str();
+        menu.add(13, isMarked(index) ? _("Take the mark off") : _("Mark"));
+        menu.add(14, _("Mark all"));
+        if (!_marks.empty())
+            menu.add(19, _("Take all marks off"));
+        menu.add(15, labels[0].c_str());
+        menu.add(16, labels[1].c_str(), !busy);
+        menu.add(17, _("Rename"), !busy);
+        menu.add(3, labels[2].c_str(), !busy);
     }
     if (e.type == E_BOOK) {
-        context[n].type = ITEM_ACTIVE; context[n].index = 2; context[n].text = (char *)_("Book information"); n++;
-        const bool open = main_win != NULL && u32(e.path) == pbCurrentBookFile();
-        context[n].type = open || e.path.find("@/") != std::string::npos ? ITEM_INACTIVE : ITEM_ACTIVE;
-        context[n].index = 3; context[n].text = (char *)_("Delete the book"); n++;
+        if (!isFile(index)) {
+            // a row of the recent books
+            const bool open = main_win != NULL && u32(e.path) == pbCurrentBookFile();
+            menu.add(3, _("Delete the book"), !open && e.path.find("@/") == std::string::npos);
+        }
         // the book sent to a network folder: to the folder of it shown last
         std::vector<PbNetServer> list = fmServers();
         int k = 0;
@@ -2188,16 +2568,18 @@ void PbFileManager::showContextMenu(int index)
             n++;
         }
     } else if (e.type == E_FOLDER || e.type == E_FAVORITE) {
-        context[n].type = ITEM_ACTIVE;
-        context[n].index = favorite ? 5 : 4;
-        context[n].text = (char *)(favorite ? _("Remove from favourites") : _("Add to favourites"));
-        n++;
+        menu.add(favorite ? 5 : 4, favorite ? _("Remove from favourites") : _("Add to favourites"));
     } else if (e.type == E_SERVER) {
-        context[n].type = ITEM_ACTIVE; context[n].index = 8; context[n].text = (char *)_("Settings of the folder"); n++;
-        context[n].type = ITEM_ACTIVE; context[n].index = 9; context[n].text = (char *)_("Take out of the list"); n++;
-    } else if (e.type == E_RFILE || e.type == E_RFOLDER) {
-        context[n].type = ITEM_ACTIVE; context[n].index = 11; context[n].text = (char *)_("Delete on the server"); n++;
-        context[n].type = ITEM_ACTIVE; context[n].index = 12; context[n].text = (char *)_("New folder here"); n++;
+        menu.add(8, _("Settings of the folder"));
+        menu.add(9, _("Take out of the list"));
+    }
+    if (_place == PLACE_FOLDER || _place == PLACE_REMOTE)
+        menu.add(12, _("New folder here"));
+    if (twoPanels()) {
+        lString32 other = tr("Panel $1");
+        other.replaceParam(1, fmPanelNumber(1 - _panel));
+        labels[3] = UnicodeToUtf8(other).c_str();
+        menu.add(18, labels[3].c_str());
     }
     // the menu left without a choice (the owner: a tap beside the menu is not seen as a way out)
     context[n].type = ITEM_ACTIVE; context[n].index = 6; context[n].text = (char *)_("Cancel"); n++;
@@ -2224,8 +2606,14 @@ void PbFileManager::contextChosen(int index)
             _cardServer = _entries[_menuIndex].server;
         break;
     case 10: command = PB_FM_CMD_DOWNLOAD; break;
-    case 11: command = PB_FM_CMD_REMOTE_DELETE; break;
     case 12: command = PB_FM_CMD_NEW_FOLDER; break;
+    case 13: command = PB_FM_CMD_MARK; break;
+    case 14: command = PB_FM_CMD_MARK_ALL; break;
+    case 15: command = PB_FM_CMD_COPY; break;
+    case 16: command = PB_FM_CMD_MOVE; break;
+    case 17: command = PB_FM_CMD_RENAME; break;
+    case 18: command = PB_FM_CMD_PANEL; break;
+    case 19: command = PB_FM_CMD_MARK_NONE; break;
     default:
         if (index >= 100 && index < 100 + PB_NET_MAX_SERVERS) {
             command = PB_FM_CMD_UPLOAD_TO;
@@ -2234,6 +2622,8 @@ void PbFileManager::contextChosen(int index)
         }
         break;
     }
+    if ((command == PB_FM_CMD_COPY || command == PB_FM_CMD_MOVE || command == PB_FM_CMD_DELETE) && isMarked(param))
+        param = -1;
     // nothing chosen, or "Cancel": the list stays, the reading of its rows goes on
     if (command == 0)
         SetWeakTimer("CR3FmScan", fmScanTimer, 300);
@@ -2278,37 +2668,461 @@ void PbFileManager::showInfo(int index)
     // the rows are not drawn again under the message; it has no answer to wait for, so the
     // reading goes on when its time is over, or with the next list
     _hold = true;
-    pbMessageLater(ICON_INFORMATION, _("Book information"), UnicodeToUtf8(text).c_str(), 15000);
+    pbMessageLater(ICON_INFORMATION, e.type == E_FILE ? _("File information") : _("Book information"), UnicodeToUtf8(text).c_str(), 15000);
     SetWeakTimer("CR3FmResume", fmResumeTimer, 15500);
 }
 
-void PbFileManager::askDeleteNow()
+// ------------------------------------------------------------ the files copied, moved, deleted
+
+void PbFileManager::dropJob()
 {
-    const int index = _deleteIndex;
-    if (index < 0 || index >= (int)_entries.size() || _entries[index].type != E_BOOK)
-        return;
-    const Entry & e = _entries[index];
-    lString32 text(_("Delete the book \"$1\"? Its file is removed from the reader."));
-    text.replaceParam(1, e.title.empty() ? u32(e.name) : e.title);
-    lString8 text8 = UnicodeToUtf8(text);
-    pbQuestion(ICON_QUESTION, "CoolReader", text8.c_str(), _("Yes"), _("No"), fmDeleteAnswered);
+    // its question, too: an answer that comes later finds nothing to do
+    if (_ask == ASK_JOB_DELETE || _ask == ASK_JOB_REPLACE)
+        _ask = ASK_NONE;
+    delete _job;
+    _job = NULL;
 }
 
-void PbFileManager::deleteAnswered(int button)
+/// what a job did not do, in words
+static lString32 jobFailure(const PbFileJob & job)
 {
-    _hold = false;
-    if (_wm == NULL)
+    lString32 why;
+    switch (job.failure) {
+    case PB_OP_CANCELLED: why = tr("Stopped."); break;
+    case PB_OP_SAME_FOLDER: why = tr("Both panels show the same folder. Open another one in the second panel."); break;
+    case PB_OP_INTO_ITSELF: why = tr("A folder cannot be copied or moved into itself."); break;
+    case PB_OP_TOO_MANY: why = tr("There are too many files or folders in it."); break;
+    case PB_OP_LIST: why = tr("The folder cannot be read."); break;
+    case PB_OP_NO_ROOM: why = tr("Not enough room on the reader."); break;
+    case PB_OP_TOO_LARGE: why = tr("The file is larger than 4 GB: the memory of the reader cannot keep it."); break;
+    case PB_OP_READ: why = tr("The file cannot be read."); break;
+    case PB_OP_WRITE: why = tr("The file cannot be written."); break;
+    case PB_OP_MAKE_FOLDER: why = tr("The folder cannot be made."); break;
+    case PB_OP_NAME_TAKEN: why = tr("There is already a file or a folder of that name."); break;
+    case PB_OP_REMOVE: why = tr("It cannot be deleted."); break;
+    default: break;
+    }
+    if (job.failure != PB_OP_CANCELLED && !job.error.empty())
+        why = u32(job.error);
+    if (job.failure == PB_OP_CANCELLED || job.failedName.empty())
+        return why;
+    return u32(job.failedName) + ": " + why;
+}
+
+lString32 PbFileManager::jobDeleteQuestion()
+{
+    const PbFileJob & job = *_job->job;
+    const bool server = _job->from != NULL;
+    lString32 text;
+    if (_job->items.size() == 1 && !_job->items[0].dir) {
+        text = server ? tr("Delete the file \"$1\" on the server?")
+                      : pbBookKindOfName(_job->items[0].name).empty()
+                            ? tr("Delete the file \"$1\" from the reader?")
+                            : tr("Delete the book \"$1\"? Its file is removed from the reader.");
+        text.replaceParam(1, u32(_askName));
+        return text;
+    }
+    // everything in the folders is counted, also what the list does not show
+    if (_job->items.size() == 1) {
+        text = tr("Delete the folder \"$1\" with everything in it?");
+        text.replaceParam(1, u32(_askName));
+    } else {
+        text = tr("Delete the marked: $1?");
+        text.replaceParam(1, num((long long)_job->items.size()));
+    }
+    lString32 counts = tr("Files: $1, folders: $2.");
+    counts.replaceParam(1, num(job.files()));
+    counts.replaceParam(2, num(job.folders()));
+    text << "\n" << counts;
+    if (server)
+        text << "\n" << tr("They are deleted on the server.");
+    return text;
+}
+
+/// the file of the book open now (the archive it lies in)
+static std::string openBookFile()
+{
+    return main_win != NULL ? fileOf(UnicodeToUtf8(pbCurrentBookFile()).c_str()) : std::string();
+}
+
+/// the book open now is this file or lies in this folder
+bool PbFileManager::holdsOpenBook(const std::string & path)
+{
+    if (main_win == NULL || _place == PLACE_REMOTE)
+        return false;
+    const std::string open = openBookFile();
+    return open == path || open.compare(0, path.size() + 1, path + "/") == 0;
+}
+
+/// The copying or the moving to the folder of the other panel, or the deletion, of the row (-1: of the
+/// marked ones): looked through, and asked about when something is to be deleted or replaced.
+void PbFileManager::startJob(int kind, int index)
+{
+    dropJob();
+    // the list is on the screen under the questions and the progress
+    showList(_wm);
+    const PbFileJob::Kind what = (PbFileJob::Kind)kind;
+    std::vector<PbSideEntry> chosen;
+    for (int i = 0; i < (int)_entries.size(); i++) {
+        const Entry & e = _entries[i];
+        // (a book of the recent ones is deleted from there too)
+        const bool recent = e.type == E_BOOK && _place == PLACE_RECENT && what == PbFileJob::REMOVE
+                            && e.path.find("@/") == std::string::npos;
+        if (!(index < 0 ? isMarked(i) : i == index && (isFile(i) || recent)))
+            continue;
+        PbSideEntry item;
+        item.name = e.name;
+        item.path = e.path;
+        item.dir = e.type == E_FOLDER || e.type == E_RFOLDER;
+        item.size = e.size;
+        item.mtime = e.mtime;
+        chosen.push_back(item);
+        _askName = e.title.empty() ? e.name : std::string(UnicodeToUtf8(e.title).c_str());
+        if (what != PbFileJob::COPY && holdsOpenBook(e.path)) {
+            notify(ICON_WARNING, tr("The book that is open now is among them. Open another book first."), 5000);
+            return;
+        }
+    }
+    if (chosen.empty())
         return;
-    CRLog::info("file manager: the question of the deletion answered %s", button == 1 ? "yes" : "no");
-    if (button != 1) {
-        // "No": the list is on the screen as it was, the reading of its rows goes on
-        SetWeakTimer("CR3FmScan", fmScanTimer, 300);
+    const bool remote = _place == PLACE_REMOTE, toRemote = _other.place == PLACE_REMOTE;
+    if (what != PbFileJob::REMOVE && _other.place != PLACE_FOLDER && !toRemote) {
+        lString32 text = tr("Open the folder to copy or move to in panel $1: the strip at the right edge.");
+        text.replaceParam(1, fmPanelNumber(1 - _panel));
+        notify(ICON_INFORMATION, text, 5000);
         return;
     }
-    // Done here, not posted: a command posted while the list is open goes to the list, which does
-    // not know it ("CRMenu::onCommand() - unsupported command 60009" in the log of the owner's
-    // reader: "Yes" deleted nothing). The new list closes the one that is open (showList).
-    onCommand(_wm, PB_FM_CMD_DELETE_APPLY, _deleteIndex);
+    // the connections: each panel has its own
+    bool ok = !remote || ensureSource(_server);
+    std::string why = _emptyText;
+    if (ok && what != PbFileJob::REMOVE && toRemote) {
+        swapPanels();
+        ok = ensureSource(_server);
+        why = _emptyText;
+        _emptyText.clear();
+        swapPanels();
+    }
+    _emptyText.clear();
+    if (!ok) {
+        notify(ICON_WARNING, u32(why), 5000);
+        return;
+    }
+    FmJob * job = new FmJob(what);
+    job->items.swap(chosen);
+    _job = job;
+    const std::string fromFolder = remote ? _remotePath : _folder;
+    const std::string toFolder = toRemote ? _other.remotePath : _other.folder;
+    if (remote)
+        job->from = new PbNetSide(*_source);
+    PbFileSide & from = remote ? (PbFileSide &)*job->from : (PbFileSide &)job->reader;
+    PbFileSide * to = NULL;
+    bool sameServer = false;
+    if (what != PbFileJob::REMOVE) {
+        if (toRemote)
+            job->to = new PbNetSide(*_other.source);
+        to = toRemote ? (PbFileSide *)job->to : (PbFileSide *)&job->reader;
+        sameServer = remote && toRemote && _server == _other.server;
+        if (remote && toRemote && !sameServer) {
+            // two cards of one server: a file written over itself and then deleted would be lost
+            const std::string here = _source->where(fromFolder), there = _other.source->where(toFolder);
+            bool same = here == there;
+            for (size_t i = 0; i < job->items.size(); i++) {
+                const std::string item = _source->where(job->items[i].path);
+                same = same || there == item || there.compare(0, item.size() + 1, item + "/") == 0;
+            }
+            if (same) {
+                dropJob();
+                notify(ICON_WARNING, tr("Both panels show the same folder. Open another one in the second panel."), 5000);
+                return;
+            }
+        }
+    }
+    mkdir(STATEPATH, 0777);
+    mkdir(STATEPATH "/cr3", 0777);
+    job->job = new PbFileJob(what, from, to, sameServer, STATEPATH "/cr3");
+    for (size_t i = 0; i < job->items.size(); i++)
+        job->job->add(job->items[i]);
+    pbBusyShow();
+    const long long t = nowMs();
+    const bool planned = job->job->plan(fromFolder, toFolder, NULL);
+    pbBusyHide();
+    CRLog::info("file manager: job %d from %s to %s: %d files, %d folders, %lld bytes, %d names taken, planned in %lld ms%s",
+                kind, fromFolder.c_str(), toFolder.c_str(), job->job->files(), job->job->folders(), job->job->bytes(),
+                job->job->conflicts(), nowMs() - t, planned ? "" : ", refused");
+    if (!planned) {
+        if (!job->job->leftover.empty())
+            CRLog::error("file manager: the folder %s made for a check is left on the server", job->job->leftover.c_str());
+        const lString32 text = jobFailure(*job->job);
+        dropJob();
+        notify(ICON_WARNING, text, 6000);
+        return;
+    }
+    if (to != NULL && to->local() && job->job->replaces(openBookFile())) {
+        dropJob();
+        notify(ICON_WARNING, tr("The book that is open now would be replaced. Open another book first."), 5000);
+        return;
+    }
+    if (what == PbFileJob::REMOVE)
+        askLater(ASK_JOB_DELETE, index);
+    else if (job->job->conflicts() > 0)
+        askLater(ASK_JOB_REPLACE, index);
+    else
+        runJob(false);
+}
+
+void PbFileManager::runJob(bool replace)
+{
+    if (_job == NULL)
+        return;
+    // the rows are not read and drawn over the window of the progress
+    ClearTimer(fmResumeTimer);
+    ClearTimer(fmScanTimer);
+    _hold = true;
+    FmJob & job = *_job;
+    PbFileJob & work = *job.job;
+    const char * title = job.kind == PbFileJob::COPY ? _("Copying") : job.kind == PbFileJob::MOVE ? _("Moving") : _("Deleting");
+    fmStopped = false;
+    OpenProgressbar(ICON_INFORMATION, title, job.items[0].name.c_str(), 0, fmProgressAnswered);
+    FmWatcher watcher;
+    const long long t = nowMs();
+    work.run(replace, &watcher);
+    CloseProgressbar();
+    CRLog::info("file manager: job %d: %d files done, %d left out, %d failed%s, %lld ms%s%s", (int)job.kind, work.done,
+                work.skipped, work.failed, work.cancelled ? ", stopped" : "", nowMs() - t,
+                work.failure != PB_OP_OK ? ": " : "", work.failure != PB_OP_OK ? UnicodeToUtf8(jobFailure(work)).c_str() : "");
+    if (!work.leftover.empty())
+        CRLog::error("file manager: the folder %s made for a check is left on the server", work.leftover.c_str());
+    // what is kept of the files on the reader
+    std::vector<PbBookFile> gone;
+    for (size_t i = 0; i < work.gone.size(); i++) {
+        PbBookFile f;
+        f.path = work.gone[i].path;
+        f.size = work.gone[i].size;
+        f.mtime = work.gone[i].mtime;
+        gone.push_back(f);
+    }
+    pbBookMetaForget(gone);
+    filesPlaced(work.placed, work.placedFolders, job.kind == PbFileJob::COPY);
+    if (job.kind == PbFileJob::REMOVE && job.from == NULL) {
+        // the favourite folders that are deleted
+        std::vector<std::string> favs = favorites(), left;
+        for (size_t i = 0; i < favs.size(); i++) {
+            bool in = false;
+            for (size_t k = 0; k < job.items.size(); k++)
+                in = in || favs[i] == job.items[k].path || favs[i].compare(0, job.items[k].path.size() + 1, job.items[k].path + "/") == 0;
+            if (!in || isFolder(favs[i]))
+                left.push_back(favs[i]);
+        }
+        if (left.size() != favs.size())
+            setFavorites(left);
+    }
+    if (job.from == NULL || (job.kind != PbFileJob::REMOVE && job.to == NULL))
+        pbRequestLibraryScan();
+    lString32 text = job.kind == PbFileJob::COPY ? tr("Files copied: $1.") : job.kind == PbFileJob::MOVE ? tr("Files moved: $1.")
+                                                                                       : tr("Files deleted: $1.");
+    text.replaceParam(1, num(work.done));
+    if (work.skipped > 0) {
+        lString32 left = tr("Left out: $1.");
+        left.replaceParam(1, num(work.skipped));
+        text << " " << left;
+    }
+    const bool clean = work.failure == PB_OP_OK;
+    if (!clean)
+        text << "\n" << jobFailure(work);
+    // what was not done stays marked
+    if (clean && work.skipped == 0)
+        _marks.clear();
+    dropJob();
+    reread(true);
+    notify(clean ? ICON_INFORMATION : ICON_WARNING, text, clean ? 2500 : 7000);
+}
+
+/// Files of the reader are somewhere else on the reader, or have a copy there: what the program keeps of
+/// them goes along. (The statistics and the position sync know a book by what it holds.)
+void PbFileManager::filesPlaced(const std::vector<std::pair<std::string, std::string> > & files,
+                                const std::vector<std::pair<std::string, std::string> > & folders, bool copy)
+{
+    std::vector<std::pair<std::string, std::string> > history(files);
+#ifdef CR3_PAGEDOC
+    for (size_t i = 0; i < files.size(); i++) {
+        PbPageWindow::statePlaced(u32(files[i].first), u32(files[i].second), copy);
+        std::string oldBook, newBook;
+        if (pbPdfBookPlaced(files[i].first, files[i].second, copy, oldBook, newBook))
+            history.push_back(std::make_pair(oldBook, newBook));
+    }
+#endif
+    if (main_win != NULL)
+        main_win->historyPlaced(history, copy);
+    if (copy || folders.empty())
+        return;
+    // the favourite folders, and those inside the folders moved
+    std::vector<std::string> favs = favorites();
+    bool changed = false;
+    for (size_t i = 0; i < favs.size(); i++)
+        for (size_t k = 0; k < folders.size(); k++) {
+            const std::string & from = folders[k].first;
+            if (favs[i] == from || favs[i].compare(0, from.size() + 1, from + "/") == 0) {
+                favs[i] = folders[k].second + favs[i].substr(from.size());
+                changed = true;
+                break;
+            }
+        }
+    if (changed)
+        setFavorites(favs);
+}
+
+/// every file in the folder and below it
+static void collectFiles(PbFileSide & side, const std::string & folder, int depth, std::vector<PbSideEntry> & files)
+{
+    std::vector<PbSideEntry> inside;
+    if (depth > PB_OP_MAX_DEPTH || !side.list(folder, inside))
+        return;
+    for (size_t i = 0; i < inside.size(); i++) {
+        if (inside[i].dir)
+            collectFiles(side, inside[i].path, depth + 1, files);
+        else
+            files.push_back(inside[i]);
+    }
+}
+
+/// a name a server can take: no path
+static bool serverName(const std::string & name)
+{
+    return name.find('/') == std::string::npos && name.find('\\') == std::string::npos && name != "." && name != "..";
+}
+
+void PbFileManager::renameTo(const std::string & given)
+{
+    int index = -1;
+    for (int i = 0; i < (int)_entries.size(); i++)
+        if (isFile(i) && _entries[i].path == _renamePath)
+            index = i;
+    if (index < 0) {
+        showList(_wm);
+        return;
+    }
+    const Entry e = _entries[index];
+    const bool dir = e.type == E_FOLDER || e.type == E_RFOLDER;
+    std::string name = given;
+    if (!dir) {
+        // A name typed without the extension: the file keeps it, or the book would be no book any more.
+        const std::string kind = fmFileKind(e.name);
+        size_t dot = e.name.rfind('.');
+        // "book.fb2.zip" has two of them
+        if (dot != std::string::npos && dot > 0 && lowerText(u32(e.name.substr(dot))) == lString32(".zip")) {
+            const size_t before = e.name.rfind('.', dot - 1);
+            if (before != std::string::npos && before > 0 && !pbBookKindOfName(e.name.substr(0, dot)).empty())
+                dot = before;
+        }
+        if (!kind.empty() && dot != std::string::npos && pbBookKindOfName(name).empty() && fmFileKind(name) != kind)
+            name += e.name.substr(dot);
+    }
+    PbLocalSide reader;
+    std::string error;
+    bool ok;
+    if (_place == PLACE_REMOTE) {
+        if (!serverName(name)) {
+            showList(_wm);
+            notify(ICON_WARNING, tr("A name cannot have \"/\" in it."), 5000);
+            return;
+        }
+        ok = ensureSource(_server);
+        if (!ok) {
+            error = _emptyText;
+            _emptyText.clear();
+        } else {
+            pbBusyShow();
+            // a server may take the place of another file without a word
+            PbNetSide side(*_source);
+            std::vector<PbSideEntry> there;
+            ok = side.list(_remotePath, there);
+            for (size_t i = 0; ok && i < there.size(); i++)
+                if (there[i].name != e.name && pbFoldName(there[i].name) == pbFoldName(name)) {
+                    ok = false;
+                    side.error = _("There is already a file or a folder of that name.");
+                }
+            ok = ok && (name == e.name || side.rename(e.path, dir, _remotePath, name));
+            error = side.error;
+        }
+    } else {
+        name = reader.safeName(name);
+        PbOpFailure why = PB_OP_OK;
+        ok = !holdsOpenBook(e.path) && pbRenameLocal(e.path, name, why);
+        if (!ok)
+            error = why == PB_OP_NAME_TAKEN ? _("There is already a file or a folder of that name.")
+                                            : _("It cannot be renamed.");
+    }
+    CRLog::info("file manager: %s renamed to %s: %s", e.path.c_str(), name.c_str(), ok ? "yes" : error.c_str());
+    if (ok && _place == PLACE_FOLDER && name != e.name) {
+        const std::string target = parentOf(e.path) + "/" + name;
+        std::vector<std::pair<std::string, std::string> > files, folders;
+        std::vector<PbBookFile> gone;
+        std::vector<PbSideEntry> inside;
+        if (dir) {
+            folders.push_back(std::make_pair(e.path, target));
+            collectFiles(reader, target, 0, inside);
+        } else {
+            PbSideEntry one;
+            one.path = target;
+            one.size = e.size;
+            one.mtime = e.mtime;
+            inside.push_back(one);
+            // the bookmarks of the book as a text
+            if (main_win != NULL) {
+                const std::string notes = UnicodeToUtf8(main_win->getBookmarkDir()).c_str();
+                rename((notes + e.name + ".bmk.txt").c_str(), (notes + name + ".bmk.txt").c_str());
+            }
+        }
+        for (size_t i = 0; i < inside.size(); i++) {
+            const std::string old = e.path + inside[i].path.substr(target.size());
+            files.push_back(std::make_pair(old, inside[i].path));
+            PbBookFile f;
+            f.path = old;
+            f.size = inside[i].size;
+            f.mtime = inside[i].mtime;
+            gone.push_back(f);
+        }
+        pbBookMetaForget(gone);
+        filesPlaced(files, folders, false);
+        pbRequestLibraryScan();
+        _focus = target;
+    }
+    if (ok)
+        _marks.erase(e.path);
+    reread();
+    if (!ok)
+        notify(ICON_WARNING, u32(error), 5000);
+}
+
+void PbFileManager::newFolder(const std::string & given)
+{
+    std::string error, name = given;
+    bool ok = false;
+    if (_place == PLACE_REMOTE) {
+        ok = serverName(name) && ensureSource(_server);
+        if (!ok) {
+            error = serverName(name) ? _emptyText : _("A name cannot have \"/\" in it.");
+            _emptyText.clear();
+        } else {
+            pbBusyShow();
+            ok = _source->makeFolder(_remotePath, name);
+            error = _source->error;
+        }
+        _focus = pbNetJoin(_remotePath, name);
+    } else if (_place == PLACE_FOLDER) {
+        PbLocalSide reader;
+        name = reader.safeName(name);
+        ok = reader.makeFolder(_folder, name);
+        if (!ok)
+            error = access((_folder + "/" + name).c_str(), F_OK) == 0 ? _("There is already a file or a folder of that name.")
+                                                                     : _("The folder cannot be made.");
+        _focus = _folder + "/" + name;
+    }
+    CRLog::info("file manager: the folder %s made in %s: %s", name.c_str(),
+                _place == PLACE_REMOTE ? _remotePath.c_str() : _folder.c_str(), ok ? "yes" : error.c_str());
+    reread();
+    if (!ok)
+        notify(ICON_WARNING, u32(error), 5000);
 }
 
 bool PbFileManager::onCommand(CRGUIWindowManager * wm, int command, int params)
@@ -2337,6 +3151,9 @@ bool PbFileManager::onCommand(CRGUIWindowManager * wm, int command, int params)
     switch (command) {
     case PB_FM_CMD_CLOSE:
         _shown = false;
+        // (marks set before are not remembered by the person the next time)
+        _marks.clear();
+        _other.marks.clear();
         writeState();
         pbBookMetaSave();
         clearThumbs();
@@ -2390,28 +3207,42 @@ bool PbFileManager::onCommand(CRGUIWindowManager * wm, int command, int params)
         showInfo(params);
         return true;
     case PB_FM_CMD_DELETE:
-        // the list first, then the question over it (a question is closed when the screen is drawn)
-        showList(wm);
-        _deleteIndex = params;
-        // the rows are not drawn again until the question is answered
-        _hold = true;
-        SetWeakTimer("CR3FmDelete", fmAskDeleteTimer, 300);
+        startJob(PbFileJob::REMOVE, params);
         return true;
-    case PB_FM_CMD_DELETE_APPLY:
-        if (params >= 0 && params < (int)_entries.size() && _entries[params].type == E_BOOK) {
-            const std::string path = _entries[params].path;
-            if (unlink(path.c_str()) == 0) {
-                CRLog::info("file manager: the book %s is deleted", path.c_str());
-                pbBookMetaForget(path, _entries[params].size, _entries[params].mtime);
-                pbRequestLibraryScan();
-            } else {
-                CRLog::error("file manager: the book %s is not deleted", path.c_str());
-                pbMessageLater(ICON_WARNING, "CoolReader", _("The book could not be deleted."), 3000);
-            }
-            // the same screen of the list (the last one, when that screen is gone)
-            goPlace(wm, _place, _folder, _screen);
+    case PB_FM_CMD_COPY:
+        startJob(PbFileJob::COPY, params);
+        return true;
+    case PB_FM_CMD_MOVE:
+        startJob(PbFileJob::MOVE, params);
+        return true;
+    case PB_FM_CMD_RENAME:
+        if (!isFile(params)) {
+            showList(wm);
             return true;
         }
+        _renamePath = _entries[params].path;
+        typeText(TYPE_RENAME, _("New name"), _entries[params].name);
+        return true;
+    case PB_FM_CMD_PANEL:
+        switchPanel();
+        return true;
+    case PB_FM_CMD_MARK:
+        if (isFile(params)) {
+            const std::string path = _entries[params].path;
+            if (_marks.erase(path) == 0)
+                _marks.insert(path);
+            _focus = path;
+        }
+        showList(wm);
+        return true;
+    case PB_FM_CMD_MARK_ALL:
+        for (int i = 0; i < (int)_entries.size(); i++)
+            if (isFile(i))
+                _marks.insert(_entries[i].path);
+        showList(wm);
+        return true;
+    case PB_FM_CMD_MARK_NONE:
+        _marks.clear();
         showList(wm);
         return true;
     case PB_FM_CMD_FAVORITE_ADD:
@@ -2447,16 +3278,6 @@ bool PbFileManager::onCommand(CRGUIWindowManager * wm, int command, int params)
     case PB_FM_CMD_UPLOAD_TO:
         showList(wm);
         uploadBook(_uploadIndex, params);
-        return true;
-    case PB_FM_CMD_REMOTE_DELETE:
-        showList(wm);
-        if (params >= 0 && params < (int)_entries.size() &&
-            (_entries[params].type == E_RFILE || _entries[params].type == E_RFOLDER)) {
-            _askName = _entries[params].name;
-            _askPath = _entries[params].path;
-            _askDir = _entries[params].type == E_RFOLDER;
-            askLater(ASK_REMOTE_DELETE, params);
-        }
         return true;
     case PB_FM_CMD_NEW_FOLDER:
         typeText(TYPE_NEW_FOLDER, _("Name of the new folder"), std::string());
@@ -2499,7 +3320,7 @@ bool PbFileManager::onCommand(CRGUIWindowManager * wm, int command, int params)
         if (_cardServer >= 0 && _cardServer < (int)servers.size()) {
             servers[_cardServer].active = !servers[_cardServer].active;
             fmServersSave(servers);
-            dropSource();
+            dropSources();
         }
         showCard(wm);
         return true;
@@ -2511,7 +3332,7 @@ bool PbFileManager::onCommand(CRGUIWindowManager * wm, int command, int params)
             _emptyText.clear();
             return true;
         }
-        ShowHourglassForce();
+        pbBusyShow();
         std::vector<PbNetEntry> list;
         const long long t = nowMs();
         const bool ok = _source->list("/", list);

@@ -1,0 +1,10 @@
+# the program ends with a group of the settings on the screen
+wait 3000
+tap 702 900
+wait 600
+tap 1310 50
+wait 1000
+tap 500 150
+wait 800
+quit
+#after ! grep -q "exit 139" ui.log

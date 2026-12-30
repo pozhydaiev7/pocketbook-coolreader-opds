@@ -17,6 +17,7 @@
 #define PB_PDFBOOK_H_INCLUDED
 
 #include <crengine.h>
+#include <string>
 
 class CRGUIWindowManager;
 
@@ -46,6 +47,11 @@ bool pbPdfBookIsOpen();
 bool pbPdfBookPlace(lString32 & source, int & page, int & pages);
 /// The open book made of a file goes to the page of that file (from 0); false when it cannot.
 bool pbPdfBookGoPage(int page);
+/// A PDF or DjVu file of the reader was moved, renamed or copied: the book made of it goes along
+/// with a move. True, with the paths of the book before and now, when the history of the book is to
+/// follow them.
+bool pbPdfBookPlaced(const std::string & from, const std::string & to, bool copy, std::string & oldBook,
+                     std::string & newBook);
 /// True for a book made of a file (kept with the made books), whichever is open.
 bool pbPdfBookIsMade(const lString32 & file);
 

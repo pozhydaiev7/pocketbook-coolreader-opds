@@ -145,7 +145,7 @@ void PbFontPick::show(CRGUIWindowManager * wm)
     // Rows of two lines, as high as the rows of the other lists of the program. With rows of
     // one line and a sample two fifths of the screen high the list looked squashed (a tester).
     int rows = menu->setupRows(true);
-    _captionFont = menu->subFont;
+    _menu = menu;
     // The rows of the screen: the values, the sample. No row "Back to settings": the arrow at
     // the caption and the Back key leave the list, a row doing the same under that arrow was
     // reported as a duplicate (InkPad 4).
@@ -156,7 +156,7 @@ void PbFontPick::show(CRGUIWindowManager * wm)
     int panelRows = 2;
     LVFontRef sf = fontMan->GetFont(_size, _weight, false, css_ff_serif, _face);
     if (!sf.isNull() && rowHeight > 0) {
-        int need = sampleCaptionHeight(_captionFont) + sf->getHeight();
+        int need = sampleCaptionHeight(menu->subFont) + sf->getHeight();
         if (need > panelRows * rowHeight)
             panelRows = (need + rowHeight - 1) / rowHeight;
     }
@@ -211,7 +211,9 @@ void PbFontPick::show(CRGUIWindowManager * wm)
 // in that font, as many whole lines as the panel holds.
 void PbFontPick::drawPanel(LVDrawBuf & buf, const lvRect & rc, lUInt32 textColor)
 {
-    LVFontRef cf = _captionFont;
+    if (_menu == NULL)
+        return;
+    LVFontRef cf = _menu->subFont;
     if (cf.isNull())
         return;
     int pad = cf->getHeight() / 2;
@@ -257,7 +259,7 @@ void PbFontPick::drawPanel(LVDrawBuf & buf, const lvRect & rc, lUInt32 textColor
 void PbFontPick::close(CRGUIWindowManager * wm)
 {
     _sample.clear();
-    _captionFont.Clear();
+    _menu = NULL;
     // opened from the settings menu: back to that menu, at its item
     if (_fromSettings) {
         _fromSettings = false;

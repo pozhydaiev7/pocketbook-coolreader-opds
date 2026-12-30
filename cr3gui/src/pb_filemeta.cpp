@@ -22,6 +22,7 @@
 #include <unistd.h>
 #include <sys/stat.h>
 #include <map>
+#include <set>
 #include <vector>
 
 extern "C" {
@@ -605,26 +606,38 @@ LVColorDrawBuf * pbBookThumb(const std::string & path, long long size, long long
     return buf;
 }
 
-void pbBookMetaForget(const std::string & path, long long size, long long mtime)
+void pbBookMetaForget(const std::vector<PbBookFile> & files)
 {
+    if (files.empty())
+        return;
     loadCache();
-    if (cache.erase(path) > 0)
-        cacheDirty = true;
     // the pictures of the cover, of every size: their names begin with the hash, the size and the time
-    char prefix[96];
-    snprintf(prefix, sizeof(prefix), "%08x-%llx-%llx-", (unsigned)Utf8ToUnicode(path.c_str()).getHash(),
-             (unsigned long long)size, (unsigned long long)mtime);
+    std::set<std::string> prefixes;
+    for (size_t i = 0; i < files.size(); i++) {
+        if (cache.erase(files[i].path) > 0)
+            cacheDirty = true;
+        char prefix[96];
+        snprintf(prefix, sizeof(prefix), "%08x-%llx-%llx-", (unsigned)Utf8ToUnicode(files[i].path.c_str()).getHash(),
+                 (unsigned long long)files[i].size, (unsigned long long)files[i].mtime);
+        prefixes.insert(prefix);
+    }
     DIR * dir = opendir(PB_THUMB_DIR);
     if (dir == NULL)
         return;
-    std::vector<std::string> files;
+    std::vector<std::string> pictures;
     struct dirent * de;
-    while ((de = readdir(dir)) != NULL)
-        if (strncmp(de->d_name, prefix, strlen(prefix)) == 0)
-            files.push_back(std::string(PB_THUMB_DIR "/") + de->d_name);
+    while ((de = readdir(dir)) != NULL) {
+        // up to the third dash
+        const char * end = de->d_name;
+        for (int dashes = 0; *end != 0 && dashes < 3; end++)
+            if (*end == '-')
+                dashes++;
+        if (prefixes.count(std::string(de->d_name, end - de->d_name)) != 0)
+            pictures.push_back(std::string(PB_THUMB_DIR "/") + de->d_name);
+    }
     closedir(dir);
-    for (size_t i = 0; i < files.size(); i++)
-        unlink(files[i].c_str());
+    for (size_t i = 0; i < pictures.size(); i++)
+        unlink(pictures[i].c_str());
 }
 
 void pbBookMetaSave()

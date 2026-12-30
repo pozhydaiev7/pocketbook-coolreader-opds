@@ -3,6 +3,7 @@
  * The screens are the full-screen touch lists of the OPDS catalog (opds/opdsmenu.h).
  */
 
+#include "pb_busy.h"
 #include "ota_update.h"
 
 #include <inkview.h>
@@ -571,7 +572,7 @@ void PbOta::showInstalled(CRGUIWindowManager * wm)
 {
     // the list of this run is good for ten minutes
     if (_fetched == 0 || (long long)time(NULL) - _fetched > 600) {
-        ShowHourglassForce();
+        pbBusyShow();
         if (!fetch(true, _error)) {
             CRLog::warn("OTA: notes of the installed version: the list of versions failed: %s",
                         UnicodeToUtf8(_error).c_str());
@@ -747,8 +748,8 @@ void PbOta::showCurrent(CRGUIWindowManager * wm)
 // A check asked by the user: a newer version opens its card, otherwise a message
 void PbOta::check(CRGUIWindowManager * wm)
 {
-    // No HideHourglass(): like the rest of CR3, the next screen update removes the hourglass.
-    ShowHourglassForce();
+    // No pbBusyHide(): the next drawing of the windows takes the sign off.
+    pbBusyShow();
     _result.clear();
     if (!fetch(true, _error)) {
         CRLog::warn("OTA: check failed: %s", UnicodeToUtf8(_error).c_str());
@@ -1029,7 +1030,7 @@ bool PbOta::onCommand(CRGUIWindowManager * wm, int command, int params)
     case PB_OTA_CMD_VERSIONS: {
         // the list of this run is good for ten minutes
         if (_fetched == 0 || (long long)time(NULL) - _fetched > 600) {
-            ShowHourglassForce();
+            pbBusyShow();
             if (!fetch(true, _error)) {
                 CRLog::warn("OTA: list of versions failed: %s", UnicodeToUtf8(_error).c_str());
                 showMenu(wm);

@@ -139,6 +139,7 @@ enum MainMenuItems_t {
     mm_fmSortDesc,
     mm_fmHideEmpty,
     mm_fmHidden,
+    mm_fmAllFiles,
     mm_fmStart,
     // "Wi-Fi transfer settings" (pb_wifitransfer.h)
     mm_wtPort,

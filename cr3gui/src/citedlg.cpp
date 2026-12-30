@@ -451,6 +451,8 @@ class CiteWindow : public BackgroundFitWindow
 #endif
 #endif
 protected:
+    // the bar: the page above it is not in the rectangle of the window
+    virtual bool darkAtNight() { return true; }
     virtual void draw()
     {
         BackgroundFitWindow::draw();

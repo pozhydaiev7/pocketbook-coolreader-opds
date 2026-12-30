@@ -1,0 +1,27 @@
+# a footnote of a book: the bar of the links, to the note and back
+wait 5000
+tap 1300 900
+wait 700
+tap 1300 900
+wait 700
+tap 1300 900
+wait 700
+tap 1300 900
+wait 900
+shot 01page
+tap 200 200
+wait 1500
+shot 02bar
+tap 426 40
+wait 1200
+shot 03left
+tap 702 900
+wait 700
+tap 702 1620
+wait 1200
+shot 04number
+type 100
+wait 1500
+shot 05page100
+quit
+#after ! grep -q "exit 139" ui.log

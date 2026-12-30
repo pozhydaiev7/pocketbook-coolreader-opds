@@ -48,7 +48,7 @@ public:
 
 private:
     PbFontPick() : _kind(SIZE), _fromSettings(false), _settingsItem(0), _current(0), _tried(0), _screen(-1), _perScreen(0),
-                   _size(0), _weight(400) {}
+                   _size(0), _weight(400), _menu(NULL) {}
 
     Kind _kind;
     bool _fromSettings;
@@ -64,7 +64,10 @@ private:
     int _size;
     int _weight;
     lString32 _sample; // text of the sample
-    LVFontRef _captionFont;
+    // The list on the screen; its font is used for the caption of the sample. (The font itself was kept
+    // here, in an object that lives until the end of the process: with the list open when the program
+    // ended, it was released after the fonts were shut down, and the program crashed.)
+    opdsui::OpdsMenu * _menu;
 
     void loadValues();
     void setTried(int index);

@@ -1,0 +1,16 @@
+# the night mode; covers; a mark on a cover; small updates of a mark
+wait 2000
+tap 600 305
+wait 700
+tap 600 350
+wait 3500
+shot 1covers
+tap 80 800
+wait 900
+shot 2mark
+tap 80 460
+wait 900
+shot 3marks
+tap 80 460
+wait 900
+quit

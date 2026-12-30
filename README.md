@@ -13,7 +13,8 @@ What this version has over the CoolReader it comes from:
 - **New firmware:** runs on the current firmware of PocketBook, 6.11 included.
 - **New engine,** CREngine 3.2.59: book layout closer to the original, faster page turns and opening. DOCX, ODT and FB3 books are added.
 - **PDF and DjVu:** as in the original, or as an ordinary book in your own font, with the dictionary and search (when the file has text).
-- **File manager** with covers, favourites and recent books.
+- **Night mode for everything:** the menus, the settings and all the other windows are dark together with the page.
+- **File manager** with two panels, covers, favourites and recent books; it copies and moves books together with their reading place.
 - **Network folders:** FTP, WebDAV and shared folders of Windows.
 - **Books sent over Wi-Fi** from a phone or a computer through a browser, without a cable.
 - **OPDS catalogs:** find, download and read books right on the reader, from your own Calibre library too.
@@ -88,7 +89,7 @@ Since 0.0.8.7-opds.
 Since 0.0.9.0-opds.
 
 - **Its own icon.** CoolReader is on the *Applications* screen among the other applications and can be put on the home screen. It opens the book read last, or the file manager when the program was left there. At its first start it puts itself first in the file associations; *Settings → File associations → Reset the file associations* gives them back to the firmware.
-- **The file manager** opens by the folder icon right of *Home* in the touch menu: the reader's memory, the SD card, favourite folders and recent books, with covers, titles and authors, how far a book was read; books are opened, their information shown, deleted, folders put in the favourites. *File manager settings* hold the view, the covers, the sorting and the first screen.
+- **The file manager** opens by the folder icon right of *Home* in the touch menu: the reader's memory, the SD card, favourite folders and recent books, with covers, titles and authors, how far a book was read; books are opened, their information shown, deleted, folders put in the favourites. It has two panels, a strip at the right edge shows the other one: marked books, files and whole folders are copied, moved, renamed and deleted between folders of the reader, the SD card and servers, and a book moved inside the reader keeps its place and bookmarks. *File manager settings* hold the view, the covers, the sorting and the first screen.
 - **Network folders:** FTP, WebDAV and SMB 2/3, added on the first screen of the manager. Books are opened from them, downloaded to the reader and sent from it. *Anonymous connection* is on for a new folder; turned off, it shows the login and the password.
 
 ### Books sent over Wi-Fi
@@ -111,7 +112,7 @@ Since 0.0.8-opds.
 Since 0.0.8-opds.
 
 - **Levels that fold.** A long contents list opens with its first level and the branch you are reading; a tap on the triangle opens or closes a branch. *Display settings → Contents: levels closed* shows every level as before. A book without a contents list gets one made of its headings. *End* is the last entry of every contents list.
-- **Contents in the night mode** (since 0.0.8.4). With *Inverse display* on, the contents are shown inverted too, over a book and over the pages of a PDF or a DjVu.
+- **Windows in the night mode.** With *Inverse display* on, all the windows of the program are dark: the contents (since 0.0.8.4), and since 0.0.9.3 the menus, the settings, the file manager, the catalogs, the statistics. Covers stay as they are.
 - **Main menu of your own.** *Control settings → Main menu*: choose what each of its items does.
 - **OPDS catalogs with a login.** A catalog closed by a password (a Calibre library, for example) opens with the login and the password set in its card.
 - **Bookmark names** (since 0.0.8.2). A bookmark set from the list of the bookmarks gets a name typed on the keyboard, shown in the list; *Bookmark name* of the menu of a long press changes it. A page has one bookmark.

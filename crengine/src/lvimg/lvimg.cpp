@@ -241,9 +241,11 @@ void LVDrawBatteryIcon( LVDrawBuf * drawbuf, const lvRect & batteryRc, int perce
             rc.top,
             sz.x,
             sz.y, false );
+        // the pole of the battery is at its right: the number stands in the body
+        rc.right -= sz.x / 9;
+        // beside the flash
         if ( charging )
-            drawText = false;
-        rc.left += 3;
+            rc.right -= sz.x / 4;
     } else {
         // todo: draw w/o icons
     }
@@ -251,10 +253,7 @@ void LVDrawBatteryIcon( LVDrawBuf * drawbuf, const lvRect & batteryRc, int perce
     if ( drawText ) {
         // rc is rectangle to draw text to
         lString32 txt;
-        if ( charging )
-            txt = "+++";
-        else
-            txt = lString32::itoa(percent); // + U"%";
+        txt = lString32::itoa(percent); // + U"%";
         int w = font->getTextWidth(txt.c_str(), txt.length());
         int h = font->getHeight();
         int x = (rc.left + rc.right - w)/2;

@@ -89,7 +89,7 @@ LVContainerRef LVOpenArchieve( LVStreamRef stream );
 */
 LVStreamRef LVCreateMemoryStream( void * buf = NULL, int bufSize = 0, bool createCopy = false, lvopen_mode_t mode = LVOM_READ );
 /// Creates memory stream as copy of another stream.
-LVStreamRef LVCreateMemoryStream( LVStreamRef srcStream );
+LVStreamRef LVCreateMemoryStream( LVStreamRef srcStream, lvsize_t maxSize = 0x200000 );
 /// Creates memory stream as copy of file contents.
 LVStreamRef LVCreateMemoryStream( lString32 filename );
 /// Creates memory stream as copy of string contents

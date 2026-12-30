@@ -257,6 +257,8 @@ struct ldomNodeStyleInfo
 class ldomBlobItem;
 #define BLOB_NAME_PREFIX U"@blob#"
 #define MOBI_IMAGE_NAME_PREFIX U"mobi_image_"
+#define MOBI_FLOW_NAME_PREFIX U"mobi_flow_"
+int mobiPictureNumber( const lString32 & text );
 class ldomBlobCache
 {
     CacheFile * _cacheFile;

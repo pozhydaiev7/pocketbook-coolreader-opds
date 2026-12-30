@@ -1,0 +1,23 @@
+wait 2500
+tap 600 305
+wait 700
+shot 01internal
+tap 600 460
+wait 1500
+shot 02
+tap 1375 1000
+wait 900
+shot 03panel2
+tap 600 460
+wait 900
+shot 04sd
+tap 1375 1000
+wait 900
+shot 05back
+tap 100 400
+wait 700
+shot 06marked
+tap 100 700
+wait 700
+shot 07marked2
+quit

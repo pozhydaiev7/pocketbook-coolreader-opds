@@ -1,0 +1,33 @@
+# the groups of the settings: 01font, 02format, 03styles, 04page, 05display
+wait 3000
+tap 702 900
+wait 600
+tap 1310 50
+wait 1000
+tap 500 150
+wait 800
+shot 01font
+tap 40 40
+wait 700
+tap 500 300
+wait 800
+shot 02format
+tap 40 40
+wait 700
+tap 500 450
+wait 800
+shot 03styles
+tap 40 40
+wait 700
+tap 500 600
+wait 800
+shot 04page
+tap 40 40
+wait 700
+tap 500 750
+wait 800
+shot 05display
+tap 40 40
+wait 700
+quit
+#after ! grep -q "exit 139" ui.log

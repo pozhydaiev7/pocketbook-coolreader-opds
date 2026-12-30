@@ -1,0 +1,19 @@
+# the window of a picture; the quotes; the keyboard of the program
+wait 3000
+long 702 700
+wait 1500
+shot 01picture
+tap 420 1810
+wait 900
+shot 02plus
+tap 980 1810
+wait 900
+shot 03turn
+tap 1300 1810
+wait 900
+shot 04closed
+tap 100 1810
+wait 900
+shot 06cite
+quit
+#after ! grep -q "exit 139" ui.log

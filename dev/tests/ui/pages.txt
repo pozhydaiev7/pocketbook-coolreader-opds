@@ -1,0 +1,66 @@
+# a PDF or a DjVu shown as its pages (UI_BOOK): pages, contents, view, every scale, the leafing, a page by its number
+wait 6000
+shot 01open
+tap 1300 900
+wait 2000
+shot 02forward
+tap 100 900
+wait 1500
+shot 03back
+tap 702 900
+wait 900
+tap 358 50
+wait 1500
+shot 04contents
+tap 40 40
+wait 1200
+tap 702 900
+wait 900
+tap 494 50
+wait 1500
+shot 05bookmark
+tap 40 40
+wait 1200
+tap 702 900
+wait 900
+tap 766 50
+wait 1200
+shot 06view
+tap 500 250
+wait 1200
+tap 500 115
+wait 2500
+shot 07whole
+tap 702 900
+wait 900
+tap 766 50
+wait 1200
+tap 500 250
+wait 1200
+tap 500 230
+wait 2500
+shot 08width
+tap 702 900
+wait 900
+tap 766 50
+wait 1200
+tap 500 365
+wait 2000
+shot 09leafing
+tap 702 900
+wait 900
+tap 766 50
+wait 1200
+tap 500 600
+wait 9000
+shot 10asbook
+tap 1300 900
+wait 1500
+shot 11book2
+tap 702 900
+wait 900
+shot 12menu
+quit
+#after ! grep -q "exit 139" ui.log
+#after same 01open 03back
+#after ! same 01open 02forward

@@ -1,0 +1,28 @@
+# the position sync (kosync_server.py on port 8767): the login is checked, the place is sent and taken
+wait 5000
+expect Перейти на более новую позицию 50%
+answer 1
+wait 2500
+shot 00moved
+tap 702 900
+wait 700
+tap 1310 50
+wait 1000
+tap 500 1800
+wait 1000
+tap 500 300
+wait 1200
+shot 01screen
+tap 500 760
+wait 4000
+shot 02login
+wait 3000
+tap 500 1000
+wait 4000
+shot 03sent
+wait 3000
+tap 500 1120
+wait 4000
+shot 04taken
+quit
+#after ! grep -q "exit 139" ui.log

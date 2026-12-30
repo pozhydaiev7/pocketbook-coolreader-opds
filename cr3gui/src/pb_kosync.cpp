@@ -1,4 +1,5 @@
 // The position sync of KOReader in CoolReader on PocketBook. See pb_kosync.h.
+#include "pb_busy.h"
 #include "pb_kosync.h"
 
 #include <inkview.h>
@@ -86,10 +87,12 @@ bool pbEnsureNetwork(const char * who)
     // asked for two connections at once, this one waits for that one (the reader has asked for
     // the action, an hourglass tells it is on its way).
     if (autoConnecting()) {
-        ShowHourglassForce();
-        for (int i = 0; i < 400 && autoConnecting(); i++)
+        pbBusyShow();
+        for (int i = 0; i < 400 && autoConnecting(); i++) {
             usleep(100000);
-        HideHourglass();
+            pbBusyStep();
+        }
+        pbBusyHide();
         if (networkOn())
             return true;
     }
@@ -540,10 +543,10 @@ bool PbKosync::pushPlace(const std::string & document, kosync::Progress place, b
     place.device = deviceModel();
     place.deviceId = deviceId();
     if (interactive)
-        ShowHourglassForce();
+        pbBusyShow();
     kosync::Result r = kosync::push(accountFor(true), document, place);
     if (interactive)
-        HideHourglass();
+        pbBusyHide();
     CRLog::info("kosync: place %s (%.4f) of %s sent: HTTP %ld %s", place.progress.c_str(), place.percentage,
                 document.c_str(), r.http, r.error.c_str());
     if (r.ok()) {
@@ -570,11 +573,11 @@ bool PbKosync::pushPlace(const std::string & document, kosync::Progress place, b
 bool PbKosync::pullPlace(const std::string & document, const kosync::Progress & here, bool interactive)
 {
     if (interactive)
-        ShowHourglassForce();
+        pbBusyShow();
     kosync::Progress there;
     kosync::Result r = kosync::pull(accountFor(true), document, there);
     if (interactive)
-        HideHourglass();
+        pbBusyHide();
     return pulled(document, here, r, there, interactive);
 }
 
@@ -1033,10 +1036,10 @@ bool PbKosync::onCommand(CRGUIWindowManager * wm, int command, int params)
             showMenu(wm);
             return true;
         }
-        ShowHourglassForce();
+        pbBusyShow();
         const bool reg = command == PB_KOSYNC_CMD_REGISTER;
         kosync::Result r = reg ? kosync::registerUser(accountFor(false)) : kosync::authorize(accountFor(false));
-        HideHourglass();
+        pbBusyHide();
         CRLog::info("kosync: %s: HTTP %ld %s", reg ? "register" : "authorize", r.http, r.error.c_str());
         if (r.http == 0)
             message(web::isCertificateError(r.curl) ? tr("The certificate of the server is not accepted.")
@@ -1069,9 +1072,9 @@ bool PbKosync::onCommand(CRGUIWindowManager * wm, int command, int params)
             return true;
         }
         const int kept = queueCount();
-        ShowHourglassForce();
+        pbBusyShow();
         const int sent = drainQueue();
-        HideHourglass();
+        pbBusyHide();
         lString32 text = tr("Places sent: $1 of $2.");
         text.replaceParam(1, lString32::itoa(sent));
         text.replaceParam(2, lString32::itoa(kept));

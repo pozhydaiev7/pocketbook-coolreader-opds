@@ -59,6 +59,14 @@ public:
         view_(view) {
             ldomXPointerEx middle = view_.getCurrentPageMiddleParagraph();
             middle.prevVisibleText();
+            // On a page with little text (the title of a part) that is a paragraph of the page before:
+            // the first one of this page then. The quote was made of a text nobody saw.
+            LVRef<ldomXRange> page = view_.getPageDocumentRange(-1);
+            if (!page.isNull() && !middle.isNull() && !page->isInside(middle)) {
+                ldomXPointerEx first = page->getStart();
+                if (!first.isNull() && (first.isText() || first.nextVisibleText()) && page->isInside(first))
+                    middle = first;
+            }
             start_ = middle;
             point_to_begin(start_);
             end_ = middle;

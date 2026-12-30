@@ -1,0 +1,57 @@
+# the reading place goes with a book: read, moved to the SD card in the manager, opened there; then a copy of it
+wait 2500
+tap 1375 1000
+wait 700
+tap 600 460
+wait 700
+tap 1375 1000
+wait 700
+tap 600 305
+wait 700
+tap 600 240
+wait 1500
+tap 600 600
+wait 3500
+tap 1300 900
+wait 600
+tap 1300 900
+wait 600
+tap 1300 900
+wait 600
+tap 1300 900
+wait 1500
+shot 1read
+tap 702 900
+wait 900
+shot 2menu
+tap 222 50
+wait 2500
+# the open book cannot be moved
+long 600 600
+wait 600
+shot 3openbook
+menu -
+wait 600
+tap 600 475
+wait 2500
+tap 702 900
+wait 900
+tap 222 50
+wait 1500
+long 600 600
+wait 600
+menu Переместить в панель 2
+wait 1500
+expect Перемещено файлов: 1.
+wait 2500
+tap 1375 1000
+wait 1500
+shot 4sd
+tap 600 162
+wait 3500
+shot 5again
+quit
+#after test -s ext2/solovki.epub
+#after test ! -e after/Books/solovki.epub
+#after same 1read 5again
+#after grep -q "<doc-filepath>/mnt/ext2/" after/system/state/cr3/.cr3hist

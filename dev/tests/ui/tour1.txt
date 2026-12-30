@@ -1,0 +1,35 @@
+# contents, a chapter looked for; bookmarks; go to page
+wait 3500
+tap 1300 900
+wait 700
+tap 1300 900
+wait 900
+tap 702 900
+wait 700
+tap 358 50
+wait 1500
+shot 01toc
+tap 600 120
+wait 1200
+shot 02tocfind
+type маяк
+wait 1200
+shot 03tocfound
+tap 40 40
+wait 1000
+shot 04
+tap 702 900
+wait 700
+tap 494 50
+wait 1500
+shot 05bookmark
+tap 702 900
+wait 700
+long 494 50
+wait 1500
+shot 06bookmarks
+tap 40 40
+wait 900
+shot 07
+quit
+#after ! grep -q "exit 139" ui.log

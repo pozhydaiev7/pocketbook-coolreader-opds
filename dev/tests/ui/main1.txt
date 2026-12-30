@@ -1,0 +1,33 @@
+# the main menu: information, recent, quotes, keys
+wait 3000
+tap 1300 900
+wait 700
+long 702 1200
+wait 1000
+shot 00menu
+tap 500 300
+wait 800
+shot 01info
+tap 40 40
+wait 800
+long 702 1200
+wait 1000
+tap 500 450
+wait 800
+shot 02recent
+tap 40 40
+wait 800
+long 702 1200
+wait 1000
+tap 500 600
+wait 800
+shot 03cites
+tap 40 40
+wait 800
+long 702 1200
+wait 1000
+tap 500 1200
+wait 800
+shot 04keys
+quit
+#after ! grep -q "exit 139" ui.log

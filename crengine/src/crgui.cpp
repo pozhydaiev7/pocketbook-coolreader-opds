@@ -223,6 +223,10 @@ bool CRGUIWindowManager::onKeyPressed( int key, int flags )
 
 bool CRGUIWindowManager::onTouch( int x, int y, CRGUITouchEventType evType )
 {
+    // A new press: the finger was lifted long ago, over a menu of the firmware that the long press had
+    // opened. Without this the first tap after such a menu was lost.
+    if (evType == CRTOUCH_DOWN)
+        _ignoreTillUp = false;
     if (_ignoreTillUp) {
         if (evType == CRTOUCH_UP)
             _ignoreTillUp = false;
@@ -292,6 +296,7 @@ void CRGUIWindowManager::updateWindow( CRGUIWindow * window )
     int index = _windows.indexOf( window );
     if ( index < 0 )
         return;
+    beforeDrawing();
     lvRect coverBox;
     if  ( _windows.empty() )
         return;
@@ -321,6 +326,7 @@ void CRGUIWindowManager::updateWindow( CRGUIWindow * window )
 
 void CRGUIWindowManager::update( bool fullScreenUpdate, bool forceFlushScreen )
 {
+    beforeDrawing();
     lvRect coverBox;
     if  ( _windows.empty() )
         return;
@@ -1238,7 +1244,15 @@ void CRGUIWindowBase::drawTitleBar()
     }
     lvRect textRect = titleRc;
     textRect.left += imgWidth;
-    titleSkin->drawText( buf, textRect, _caption );
+    // a caption longer than its place ends with an ellipsis, it stood against the page counter
+    lString32 caption = _caption;
+    const int room = textRect.width() - ITEM_MARGIN - hh / 4;
+    if ( scroll && titleSkin->measureText( caption ).x > room ) {
+        while ( caption.length() > 1 && titleSkin->measureText( caption + U"\x2026" ).x > room )
+            caption = caption.substr( 0, caption.length() - 1 );
+        caption << U"\x2026";
+    }
+    titleSkin->drawText( buf, textRect, caption );
 }
 
 void CRGUIWindowBase::setSkinName( const lString32  & skin )
@@ -1940,7 +1954,8 @@ void CRGUIWindowManager::drawBattery( LVDrawBuf & buf, const lvRect & rc )
 //                    DEFAULT_FONT_FAMILY, m_statusFontFace);
             icons.add(getBatteryIcons()[getBatteryIcons().length()-1]);
         } else {
-            for ( int i=1; i<getBatteryIcons().length()-1; i++ )
+            // (the last two are for the number, LVDocView::drawBatteryState)
+            for ( int i=1; i<getBatteryIcons().length()-2; i++ )
                 icons.add(getBatteryIcons()[i]);
         }
     } else {

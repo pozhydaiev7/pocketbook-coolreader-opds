@@ -74,7 +74,7 @@ public:
     lverror_t Create();
 
     /// Creates memory stream as copy of another stream.
-    lverror_t CreateCopy(LVStreamRef srcStream, lvopen_mode_t mode);
+    lverror_t CreateCopy(LVStreamRef srcStream, lvopen_mode_t mode, lvsize_t maxSize = 0x200000 );
 
     lverror_t CreateCopy(const lUInt8 *pBuf, lvsize_t size, lvopen_mode_t mode);
 

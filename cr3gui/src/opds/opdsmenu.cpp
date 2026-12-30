@@ -1,5 +1,6 @@
 // Full-screen touch lists of the CoolReader PocketBook port. See opdsmenu.h.
 #include "opdsmenu.h"
+#include "pb_linepic.h"
 
 #include <inkview.h>
 #include <cri18n.h>
@@ -99,7 +100,7 @@ lString32 menuSkinName(CRGUIWindowManager * wm)
 OpdsMenu::OpdsMenu(CRGUIWindowManager * wm, const lString32 & caption, lvRect & rc, bool paged)
     : CRFullScreenMenu(wm, OPDS_CMD_CLOSE, caption, 8, rc), _rows(0), _paged(paged),
       _prevCommand(OPDS_CMD_PREV), _nextCommand(OPDS_CMD_NEXT), _closeCommand(OPDS_CMD_CLOSE),
-      _screen(0), _screens(0), _swipes(false), _bookTurns(false), _plain(false), _night(false), _touchStarted(false)
+      _screen(0), _screens(0), _swipes(false), _bookTurns(false), _plain(false), _touchStarted(false)
 {
     if (!fontAntiAliasingActivated())
         forcePartialBwUpdates = true;
@@ -141,14 +142,16 @@ bool OpdsMenu::isScrollEnabled(bool down)
 // the pages of a PDF or a DjVu and the dictionary window are. A menu whose page stays draws only
 // the rows that have changed; an inverted window is drawn whole each time, or the part left alone
 // would be inverted once more.
+bool OpdsMenu::nightNow() const
+{
+    return const_cast<OpdsMenu *>(this)->darkAtNight() && _wm->nightMode();
+}
+
 void OpdsMenu::draw()
 {
-    const bool night = _night && pbNightMode();
-    if (night)
-        _pageUpdate = true;
+    const bool whole = _pageUpdate;
     CRFullScreenMenu::draw();
-    if (night)
-        _wm->getScreen()->getCanvas()->InvertRect(_rect.left, _rect.top, _rect.right, _rect.bottom);
+    drawOver(whole);
 }
 
 void OpdsMenu::drawTitleBar()
@@ -379,59 +382,24 @@ OpdsItem::OpdsItem(OpdsMenu * menu, int id, const lString32 & title, const lStri
     menu->_rowItems.push_back(this);
 }
 
+// The chevrons of the lists stand in a square of a part of the height of the font; the pictures have a
+// ground of one light colour: that of the row.
 int drawBranchMark(LVDrawBuf & buf, int x, int top, int height, int size, lUInt32 color, int open)
 {
-    int half = size * 5 / 24;
-    if (half < 3)
-        half = 3;
-    const int side = half * 2;          // the triangle stands in a square of this side
-    if (open >= 0) {
-        int t = size / 16;              // the width of its lines
-        if (t < 1)
-            t = 1;
-        const int cy = top + height / 2 + size / 16;
-        if (open == 0) {
-            // pointing right: the left side, and the two slanted sides
-            const int width = half * 3 / 2;
-            const int x0 = x + (side - width) / 2;
-            for (int dy = -half; dy <= half; dy++) {
-                int len = width * (half + 1 - (dy < 0 ? -dy : dy)) / (half + 1);
-                if (len <= 0)
-                    continue;
-                buf.FillRect(x0, cy + dy, x0 + t, cy + dy + 1, color);
-                buf.FillRect(x0 + len - t, cy + dy, x0 + len, cy + dy + 1, color);
-            }
-        } else {
-            // pointing down: the top side, and the two slanted sides
-            const int depth = half * 3 / 2;
-            const int y0 = cy - depth / 2;
-            for (int dy = 0; dy <= depth; dy++) {
-                int w = half * (depth + 1 - dy) / (depth + 1);
-                if (w <= 0)
-                    continue;
-                if (dy < t)
-                    buf.FillRect(x + half - w, y0 + dy, x + half + w, y0 + dy + 1, color);
-                buf.FillRect(x + half - w, y0 + dy, x + half - w + t, y0 + dy + 1, color);
-                buf.FillRect(x + half + w - t, y0 + dy, x + half + w, y0 + dy + 1, color);
-            }
-        }
-    }
+    const int side = size * 5 / 12 < 6 ? 6 : size * 5 / 12, big = side * 2;
+    const int cy = top + height / 2 + size / 16;
+    if (open >= 0)
+        picDraw(buf, lvRect(x - side / 2, cy - side, x - side / 2 + big, cy + side), open == 0 ? PIC_NEXT : PIC_DOWN, side * 3 / 2, color,
+                buf.GetBackgroundColor());
     return side + size / 4;
 }
 
 int drawRowMark(LVDrawBuf & buf, int x, int top, int height, int size, lUInt32 color)
 {
-    int half = size * 5 / 24;          // the triangle is about 0.4 of the font height
-    if (half < 3)
-        half = 3;
-    int width = half * 3 / 2;
-    // the middle of the lower-case letters of a text centred in the row
-    int cy = top + height / 2 + size / 16;
-    for (int dy = -half; dy <= half; dy++) {
-        int len = width * (half + 1 - (dy < 0 ? -dy : dy)) / (half + 1);
-        if (len > 0)
-            buf.FillRect(x, cy + dy, x + len, cy + dy + 1, color);
-    }
+    // the row read now: a dot, which is not taken for the way into a branch
+    const int width = size * 5 / 12 < 6 ? 6 : size * 5 / 12, d = width * 2 / 3;
+    const int cy = top + height / 2 + size / 16;
+    picFrame(buf, lvRect(x, cy - d / 2, x + d, cy - d / 2 + d), d / 2, d / 2 < 3 ? d : d / 2, color, buf.GetBackgroundColor());
     return width + size / 4;
 }
 
@@ -504,26 +472,15 @@ void OpdsItem::Draw(LVDrawBuf & buf, lvRect & rc, CRRectSkinRef skin, CRRectSkin
         drawLine(buf, first, r, y, first.font.isNull() ? 0 : first.font->getBaseline());
         drawLine(buf, second, r, y2, second.font.isNull() ? 0 : second.font->getBaseline());
     } else if (button) {
-        // a dark bar with the corners cut, the title in its middle; drawn here and not by the
-        // skin, so it is the same in every skin
+        // a frame with round corners, the title in its middle; drawn here and not by the skin, so
+        // it is the same in every skin
         int margin = tf->getHeight() / 5;
         lvRect bar(r.left, r.top + margin, r.right, r.bottom - margin);
-        int corner = tf->getHeight() / 6;
-        if (corner < 2)
-            corner = 2;
-        lUInt32 dark = 0x000000;
-        buf.FillRect(bar.left + corner, bar.top, bar.right - corner, bar.bottom, dark);
-        buf.FillRect(bar.left, bar.top + corner, bar.right, bar.bottom - corner, dark);
+        picFrame(buf, bar, tf->getHeight() / 3, std::max(2, tf->getHeight() / 18), 0x000000, 0xFFFFFF);
         lString32 t = fitText(tf, _title, bar.width() - 2 * pad);
-        lUInt32 textColor = buf.GetTextColor();
-        lUInt32 backColor = buf.GetBackgroundColor();
-        buf.SetTextColor(0xFFFFFF);
-        buf.SetBackgroundColor(dark);
         tf->DrawTextString(&buf, bar.left + (bar.width() - textWidth(tf, t)) / 2,
                            bar.top + (bar.height() - tf->getHeight()) / 2,
                            t.c_str(), t.length(), U'?', NULL, false, 0);
-        buf.SetTextColor(textColor);
-        buf.SetBackgroundColor(backColor);
     } else if (_subtitle.empty()) {
         lvRect tr = r;
         tr.left += indent;

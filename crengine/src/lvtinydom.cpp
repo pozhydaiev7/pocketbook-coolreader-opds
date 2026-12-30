@@ -19441,6 +19441,22 @@ public:
     }
 };
 
+/// "0001?mime=image/jpeg" of a MOBI of version 8: digits of base 32, 0-9 and A-V
+int mobiPictureNumber( const lString32 & text )
+{
+    int n = 0;
+    for ( int i = 0; i < text.length() && i < 6; i++ ) {
+        const lChar32 ch = text[i];
+        if ( ch >= '0' && ch <= '9' )
+            n = n * 32 + (ch - '0');
+        else if ( ch >= 'A' && ch <= 'V' )
+            n = n * 32 + (ch - 'A' + 10);
+        else
+            break;
+    }
+    return n;
+}
+
 /// returns object image ref name
 lString32 ldomNode::getObjectImageRefName(bool percentDecode)
 {
@@ -19479,6 +19495,11 @@ lString32 ldomNode::getObjectImageRefName(bool percentDecode)
     }
     if ( refName.length()<2 )
         return lString32::empty_str;
+    // a MOBI of version 8: a picture, or a drawing that holds one (PDBFile::readFlows), by its number
+    if ( refName.startsWith("kindle:embed:") )
+        return lString32(MOBI_IMAGE_NAME_PREFIX) + fmt::decimal( mobiPictureNumber( refName.substr(13) ) );
+    if ( refName.startsWith("kindle:flow:") )
+        return lString32(MOBI_FLOW_NAME_PREFIX) + fmt::decimal( mobiPictureNumber( refName.substr(12) ) );
     if (percentDecode)
         refName = DecodeHTMLUrlString(refName);
     return refName;

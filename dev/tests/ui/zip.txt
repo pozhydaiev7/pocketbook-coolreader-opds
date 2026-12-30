@@ -1,0 +1,65 @@
+# books of archives: read, renamed, moved to the SD card, opened there; a copy keeps the place
+wait 2000
+tap 1375 1000
+wait 600
+tap 600 460
+wait 600
+tap 1375 1000
+wait 600
+tap 600 305
+wait 600
+tap 600 350
+wait 1200
+shot 1zips
+tap 600 162
+wait 3500
+tap 1300 900
+wait 600
+tap 1300 900
+wait 600
+tap 1300 900
+wait 1000
+shot 2read
+tap 702 900
+wait 700
+tap 222 50
+wait 1500
+shot 3list
+tap 600 225
+wait 3000
+shot 4epub
+tap 702 900
+wait 700
+tap 222 50
+wait 1500
+shot 5list
+tap 600 287
+wait 3000
+shot 6several
+tap 702 900
+wait 700
+tap 222 50
+wait 1500
+long 600 162
+wait 500
+menu Копировать в панель 2
+wait 3500
+long 600 162
+wait 500
+menu Переименовать
+wait 900
+type renamed book
+wait 1500
+shot 7renamed
+tap 1375 1000
+wait 900
+tap 600 162
+wait 3500
+shot 8copy
+quit
+#after test -s "after/Zip/renamed book.fb2.zip"
+#after test ! -e "after/Zip/a one.fb2.zip"
+#after same 2read 8copy
+#after test -s "ext2/a one.fb2.zip"
+#after grep -q "renamed book.fb2.zip" after/system/state/cr3/.cr3hist
+#after grep -q "b epub.zip" after/system/state/cr3/.cr3hist

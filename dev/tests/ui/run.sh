@@ -1,0 +1,78 @@
+#!/bin/bash
+# The program of the reader on a PC (WSL, as root): the ARM binary of the last build under qemu-arm, with the
+# firmware library of fakeink.cpp. Nothing of the machine is changed: the folders of the reader are mounted in a
+# namespace of this run alone.
+#   run.sh <script> [folder with files for /mnt/ext1]     pictures and the log: ~/PBDEV/bench/ui/last-<script name>
+# A script, one command a line: tap X Y | long X Y | swipe X Y X2 Y2 | key N | menu TEXT (a row of a menu of the
+# firmware, "-" closes it) | answer N (the button of a question) | type TEXT (the keyboard) | expect TEXT (a window of
+# the firmware shows it) | wait MS | shot NAME | quit.
+# "#after COMMAND": checked when the program has ended. X and Y are pixels of the screen: UI_SIZE, 1404x1872.
+HERE=$(cd "$(dirname "$0")" && pwd); R=$(cd "$HERE/../../.." && pwd); P=~/PBDEV
+NAME=$(basename "$1" .txt); U=$P/bench/ui; S=$P/SDK_481/arm-obreey-linux-gnueabi/sysroot
+APP=${APP:-$P/sources/cr3-line-master/pbpro5/cr3gui/cr3-pb.app}
+# every run has a folder of its own, "last-<script name>" points to the newest one; nothing is deleted
+O=$U/$NAME-$(date +%m%d-%H%M%S); mkdir -p "$O/ext1" "$O/shots" "$O/ext2" "$O/after"; ln -sfn "$O" "$U/last-$NAME"
+mkdir -p "$U"
+# (one run at a time looks at the library: several are started together by suite.sh)
+exec 9> "$U/library.lock"; flock 9
+if [ "$HERE/fakeink.cpp" -nt "$U/libinkview.so" ]; then
+    $P/SDK_481/bin/arm-obreey-linux-gnueabi-g++ -O1 -w -shared -fPIC -Wl,-soname,libinkview.so -I$S/usr/local/include -I$S/usr/include/freetype2 -I$S/usr/include \
+        "$HERE/fakeink.cpp" -o "$U/libinkview.so" -L$S/usr/lib -lfreetype -lrt || exit 1
+fi
+exec 9>&-
+# the storage as the package makes it, the skins and translations of the last build
+PKG=${PKG:-$(ls -t /mnt/c/Temp/cr3-opds-build/beta/cr3-v*-pro5.zip | head -1)}
+python3 -I - "$PKG" "$O/ext1" <<'PY'
+import sys, zipfile
+z = zipfile.ZipFile(sys.argv[1])
+for n in z.namelist():
+    z.extract(n, sys.argv[2])
+PY
+[ -d "$O/ext1/system" ] || mv "$O/ext1/System" "$O/ext1/system" 2>/dev/null
+cp "$(dirname "$APP")"/*.cr3skin "$O/ext1/system/share/cr3/skins/"
+for l in ru uk; do msgfmt -o "$O/ext1/system/share/cr3/i18n/$l.mo" "$R/cr3gui/po/cr3_$l.po" || exit 1; done
+mkdir -p "$O/ext1/system/config/cr3"; printf 'language=%s\n' "${UI_LANG:-ru}" > "$O/ext1/system/config/global.cfg"
+printf "${SETTINGS:-}" > "$O/ext1/system/config/cr3/cr3.ini"
+# CRLOG=TRACE (INFO...): the log of the program, after/cr3log.log
+[ -n "$CRLOG" ] && printf 'crengine.log.filename=/mnt/ext1/cr3log.log\ncrengine.log.level=%s\ncrengine.log.autoflush=1\n' "$CRLOG" > "$O/ext1/system/share/cr3/crlog.ini"
+mkdir -p "$O/ext1/system/fonts"; cp $P/bench/fonts/*.ttf "$O/ext1/system/fonts/"
+[ -n "$2" ] && cp -r "$2"/. "$O/ext1/"
+[ -n "$PREPARE" ] && ( cd "$O/ext1" && eval "$PREPARE" )
+tr -d '\r' < "$1" > "$O/script"
+unshare -m bash -c "
+    mount --make-rprivate /; mkdir -p /tmp/uimnt/ext1 /tmp/uimnt/ext2 /tmp/uimnt/w; mount -t tmpfs tmpfs /tmp/uimnt; mkdir /tmp/uimnt/ext1 /tmp/uimnt/ext2
+    python3 -I '$HERE/mkfat32.py' '$O/ext1.img' 400; mount -o loop,utf8,shortname=mixed '$O/ext1.img' /tmp/uimnt/ext1; cp -r '$O/ext1/.' /tmp/uimnt/ext1/; [ -n '$SD' ] && python3 -I '$HERE/mkfat32.py' '$O/ext2.img' 64 && mount -o loop,utf8,shortname=mixed '$O/ext2.img' /tmp/uimnt/ext2; mount --rbind /tmp/uimnt /mnt
+    # (LC_ALL: the C library of the reader cannot read the locales of this machine)
+    export UI_SCRIPT='$O/script' UI_SHOTS='$O/shots' UI_LOG='$O/ui.log' UI_FONTS='$P/bench/fonts'
+    cd /mnt/ext1/system/bin 2>/dev/null || cd /mnt/ext1
+    timeout ${LIMIT:-90} $P/pdfcheck/qemu-arm-static -L $S -E LC_ALL=C -E LD_LIBRARY_PATH=$U:$S/usr/lib:$S/lib '$APP' \$UI_BOOK > '$O/program.log' 2>&1
+    echo \"exit \$?\" >> '$O/ui.log'
+    # the storages are FAT32, two disks, as in the reader; what is on them after the run is copied out
+    cp -r /mnt/ext1/. '$O/after/'
+    [ -n '$SD' ] && cp -r /mnt/ext2/. '$O/ext2/'"
+# what must be true after the run: the lines "#after COMMAND" of the script, run in the folder of the run
+# (after/ is /mnt/ext1, ext2/ the card, shots/ the pictures)
+# night: every picture of a run in the night mode is dark, but for the frames of a picture in a book
+dark() { python3 -I - "$@" <<'PY'
+import glob, sys
+bad = []
+for f in sorted(glob.glob('shots/*.pgm')):
+    d = open(f, 'rb').read()[-1404 * 1872:]
+    if sum(d[::997]) / len(d[::997]) > 110 and not any(w in f for w in sys.argv[1:]):
+        bad.append(f)
+print(bad); sys.exit(bool(bad))
+PY
+}
+# differ: no two of the pictures named (a pattern) are alike
+differ() { [ "$(md5sum shots/$1 | cut -c1-32 | sort -u | wc -l)" = "$(ls shots/$1 | wc -l)" ]; }
+same() { python3 -I - "$1" "$2" <<'PY'
+import sys   # two pictures of one page: the status line with its clock is left out
+a, b = [open('shots/%s.pgm' % n, 'rb').read() for n in sys.argv[1:3]]
+w = int(a.split()[1]); sys.exit(a[-(len(a) - 40 - w * 40):] != b[-(len(b) - 40 - w * 40):] or len(a) != len(b))
+PY
+}
+( cd "$O"; grep '^#after ' script | cut -c8- | while read -r line; do if eval "$line" > /dev/null 2>&1; then echo "ok: $line"; else echo "FAIL: $line"; fi; done ) >> "$O/ui.log"
+# the program must be the one of the sources
+diff -rq --strip-trailing-cr "$R/cr3gui/src" "$P/sources/cr3-line-master/cr3gui/src" | sed 's/^/WARNING: newer than the program: /' | head -5 | tee -a "$O/ui.log"
+for d in include src; do diff -rq --strip-trailing-cr "$R/crengine/$d" "$P/sources/cr3-line-master/crengine/$d"; done | sed 's/^/WARNING: newer than the program: /' | head -5 | tee -a "$O/ui.log"
+grep "FAIL\|WARNING\|^exit" "$O/ui.log"; [ -z "$(grep FAIL "$O/ui.log")" ] && grep -q "^exit 0" "$O/ui.log"

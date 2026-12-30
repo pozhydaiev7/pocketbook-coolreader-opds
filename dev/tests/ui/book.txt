@@ -1,0 +1,80 @@
+# a book of any format that is laid out by the program (UI_BOOK): pages, contents, bookmark, search, dictionary,
+# quote, information, statistics, another font size, all from the reading menu
+wait 6000
+shot 01open
+tap 1300 900
+wait 900
+tap 1300 900
+wait 900
+tap 1300 900
+wait 900
+tap 1300 900
+wait 900
+shot 02forward
+tap 100 900
+wait 900
+tap 1300 900
+wait 900
+shot 03same
+swipe 1200 1000 300 1000
+wait 900
+shot 04swiped
+swipe 300 1000 1200 1000
+wait 900
+shot 05swipedback
+tap 702 900
+wait 800
+shot 06menu
+tap 358 50
+wait 1500
+shot 07contents
+tap 600 500
+wait 1800
+shot 08chapter
+tap 702 900
+wait 800
+tap 494 50
+wait 1500
+shot 09bookmark
+tap 40 40
+wait 1200
+tap 702 900
+wait 800
+tap 766 50
+wait 1200
+type a
+wait 2500
+shot 10found
+# the panel stands at the side of the page where the place found is not
+tap 1250 1820
+wait 4000
+shot 11list
+tap 600 500
+wait 1500
+shot 12place
+tap 116 1820
+wait 1200
+tap 116 50
+wait 1500
+shot 13closed
+tap 702 900
+wait 800
+tap 630 50
+wait 1500
+shot 14dictionary
+tap 660 1105
+wait 1200
+shot 15dictback
+tap 702 200
+wait 1200
+shot 16
+key 27
+wait 1500
+shot 17
+quit
+#after ! grep -q "exit 139" ui.log
+#after same 02forward 03same
+#after same 03same 05swipedback
+#after ! same 03same 04swiped
+#after ! same 01open 02forward
+#after ! same 07contents 08chapter

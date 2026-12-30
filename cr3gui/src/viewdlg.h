@@ -34,6 +34,8 @@ protected:
 	static LVRef<CRDictionary> _dict;
     virtual void draw( int pageOffset );
     virtual void draw();
+    // a text in a frame; without the frame it is the book, which has the colors of the page
+    virtual bool darkAtNight() { return _showFrame; }
 public:
 
     int getLastNavigationDirection() { return _lastNavigationDirection; }

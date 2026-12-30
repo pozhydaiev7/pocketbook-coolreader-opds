@@ -1,0 +1,6 @@
+wait 4000
+shot book
+tap 702 40
+wait 500
+shot touchmenu
+quit

@@ -1,0 +1,38 @@
+# windows behind the settings: the tap zones, the main menu, the Wi-Fi transfer, its folder
+wait 3000
+tap 702 900
+wait 600
+tap 1310 50
+wait 1000
+tap 500 900
+wait 900
+tap 500 150
+wait 900
+shot 01tapzones
+tap 300 900
+wait 900
+shot 02action
+tap 40 40
+wait 700
+tap 40 40
+wait 700
+tap 1310 40
+wait 700
+shot 03control
+tap 500 1650
+wait 900
+shot 04mainmenu
+tap 40 40
+wait 700
+tap 40 40
+wait 700
+tap 500 1200
+wait 900
+tap 500 150
+wait 2500
+shot 05transfer
+tap 40 40
+wait 1500
+shot 06after
+quit
+#after ! grep -q "exit 139" ui.log

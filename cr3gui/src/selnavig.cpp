@@ -69,16 +69,16 @@ void CRSelNavigationDialog::draw()
         const lvRect & rc = buttons[i];
         pbPanelFrame( canvas, rc );
         switch ( i ) {
-        case FIND_CLOSE: pbPanelCross( canvas, rc ); break;
-        case FIND_PREV: pbPanelArrow( canvas, rc, -1 ); break;
-        case FIND_NEXT: pbPanelArrow( canvas, rc, 1 ); break;
-        case FIND_LIST: pbPanelLabel( canvas, rc, font, tr("List") ); break;
+        case FIND_CLOSE: pbPanelPicture( canvas, rc, PIC_NONE ); break;
+        case FIND_PREV: pbPanelPicture( canvas, rc, PIC_PREV ); break;
+        case FIND_NEXT: pbPanelPicture( canvas, rc, PIC_NEXT ); break;
+        case FIND_LIST: pbPanelList( canvas, rc, font, tr("List") ); break;
         default:
-            if ( !font.isNull() )
-                pbPanelLabel( canvas, rc, font, fitText( font, _pattern, rc.width() - rc.height() / 2 ) );
+            pbPanelField( canvas, rc, font, _pattern );
             break;
         }
     }
+    // (the window has no height of its own, see the constructor: the panel is inverted here)
     if ( pbNightMode() )
         canvas->InvertRect( panel.left, panel.top, panel.right, panel.bottom );
 }

@@ -1,0 +1,22 @@
+# the first screen of the settings, both pages
+wait 3500
+tap 1300 900
+wait 700
+tap 1300 900
+wait 900
+tap 702 900
+wait 700
+tap 1310 50
+wait 1500
+shot 01settings
+tap 1310 40
+wait 1000
+shot 02settings
+tap 40 40
+wait 1200
+shot 03
+long 702 900
+wait 1200
+shot 04mainmenu
+quit
+#after ! grep -q "exit 139" ui.log

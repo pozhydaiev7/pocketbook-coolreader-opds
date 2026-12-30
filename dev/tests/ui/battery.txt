@@ -1,0 +1,11 @@
+# the battery of the status line and of a title
+wait 2500
+tap 1300 900
+wait 700
+shot 1page
+tap 702 900
+wait 600
+tap 1310 50
+wait 900
+shot 2title
+quit

@@ -1,0 +1,67 @@
+# the compact list (a row is 66 pixels, the first one at 108): panel 2 shows the SD card, panel 1 the folder Books
+wait 2500
+tap 1375 1000
+wait 700
+tap 600 460
+wait 700
+tap 1375 1000
+wait 700
+tap 600 305
+wait 700
+tap 600 240
+wait 1500
+shot 01books
+# the folder with mixed files and the first book are marked, then copied
+tap 40 306
+wait 500
+tap 40 372
+wait 500
+shot 02marked
+tap 140 1820
+wait 2000
+expect Скопировано файлов: 6.
+wait 2000
+shot 03copied
+# a long tap: the menu of a row
+wait 2500
+long 600 306
+wait 500
+expect Переместить в панель 2
+expect Переименовать
+shot 04menu
+menu -
+wait 500
+# again: the names are taken
+tap 40 306
+wait 500
+tap 140 1820
+wait 1500
+expect Заменить их
+shot 05question
+answer 2
+wait 1500
+expect Пропущено: 5.
+wait 3000
+# rename, a new folder
+long 600 372
+wait 500
+menu Переименовать
+wait 1200
+expect Новое имя
+type Новое имя книги
+wait 1500
+shot 06renamed
+tap 1375 1700
+wait 1200
+expect Имя новой папки
+type Мои книги
+wait 1500
+shot 07folder
+quit
+#after cmp after/Books/Фантастика/.скрытый ext2/Фантастика/.скрытый
+#after cmp after/Books/Фантастика/Лем/рисунки/обложка.jpg ext2/Фантастика/Лем/рисунки/обложка.jpg
+#after test "$(find ext2 -type f | wc -l)" = 6
+#after test -s "after/Books/Новое имя книги.epub"
+#after test ! -e after/Books/pg1342.epub
+#after test -d "after/Books/Мои книги"
+#after test -z "$(find after ext2 -name "*cr3part*")"

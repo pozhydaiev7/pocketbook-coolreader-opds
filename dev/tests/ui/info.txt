@@ -1,0 +1,19 @@
+# the information about the book: the title, the author, the size
+wait 5000
+tap 1300 900
+wait 900
+tap 1300 900
+wait 900
+tap 1300 900
+wait 900
+tap 1300 900
+wait 900
+long 702 1000
+wait 1200
+shot 0menu
+tap 500 300
+wait 1500
+shot 1info
+key 27
+wait 800
+quit

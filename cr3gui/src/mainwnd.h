@@ -12,6 +12,9 @@
 #ifndef MAINWND_H_INCLUDED
 #define MAINWND_H_INCLUDED
 
+#include <string>
+#include <utility>
+#include <vector>
 #include <crengine.h>
 #include <crgui.h>
 #include <crtrace.h>
@@ -155,6 +158,9 @@ public:
     bool saveSettings( lString32 filename );
     bool loadHistory( lString32 filename );
     bool saveHistory( lString32 filename, bool exportBookmarks = true );
+    /// The file manager has moved (or renamed) or copied these files of the reader, the old and the
+    /// new path of each: the places and the bookmarks of the books among them go along.
+    bool historyPlaced( const std::vector<std::pair<std::string, std::string> > & files, bool copy );
     bool loadHistory( LVStreamRef stream );
     bool saveHistory( LVStreamRef stream );
     /// The records of the other books are taken from the history file as it is now: another copy

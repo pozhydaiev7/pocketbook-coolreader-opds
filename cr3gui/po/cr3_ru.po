@@ -3606,3 +3606,156 @@ msgstr "Каталог пришёл повреждённым или не пол�
 
 msgid "The server did not return an OPDS catalog. Check the catalog address."
 msgstr "Сервер вернул не OPDS-каталог. Проверьте адрес каталога."
+
+msgid "Copy"
+msgstr "Копировать"
+
+msgid "Move"
+msgstr "Переместить"
+
+msgid "Delete"
+msgstr "Удалить"
+
+msgid "All"
+msgstr "Все"
+
+msgid "Clear: $1"
+msgstr "Снять: $1"
+
+msgid "Already in the folder of the other panel: $1 of $2. Replace them?"
+msgstr "В папке другой панели уже есть: $1 из $2. Заменить их?"
+
+msgid "\"Leave out\" leaves them as they are and goes on with the others."
+msgstr "«Пропустить» оставит их как есть и продолжит с остальными."
+
+msgid "Replace"
+msgstr "Заменить"
+
+msgid "Leave out"
+msgstr "Пропустить"
+
+msgid "File information"
+msgstr "Информация о файле"
+
+msgid "Copy the marked ($2) to panel $1"
+msgstr "Копировать отмеченное ($2) в панель $1"
+
+msgid "Copy to panel $1"
+msgstr "Копировать в панель $1"
+
+msgid "Move the marked ($2) to panel $1"
+msgstr "Переместить отмеченное ($2) в панель $1"
+
+msgid "Move to panel $1"
+msgstr "Переместить в панель $1"
+
+msgid "Delete the marked ($2)"
+msgstr "Удалить отмеченное ($2)"
+
+msgid "Take the mark off"
+msgstr "Снять отметку"
+
+msgid "Mark"
+msgstr "Отметить"
+
+msgid "Mark all"
+msgstr "Отметить всё"
+
+msgid "Rename"
+msgstr "Переименовать"
+
+msgid "Panel $1"
+msgstr "Панель $1"
+
+msgid "Stopped."
+msgstr "Остановлено."
+
+msgid "Both panels show the same folder. Open another one in the second panel."
+msgstr "В обеих панелях одна и та же папка. Откройте во второй панели другую."
+
+msgid "A folder cannot be copied or moved into itself."
+msgstr "Папку нельзя скопировать или переместить в саму себя."
+
+msgid "There are too many files or folders in it."
+msgstr "В ней слишком много файлов или папок."
+
+msgid "The folder cannot be read."
+msgstr "Папку не удаётся прочитать."
+
+msgid "The file is larger than 4 GB: the memory of the reader cannot keep it."
+msgstr "Файл больше 4 ГБ: память читалки не может его хранить."
+
+msgid "The file cannot be read."
+msgstr "Файл не удаётся прочитать."
+
+msgid "The file cannot be written."
+msgstr "Файл не удаётся записать."
+
+msgid "The folder cannot be made."
+msgstr "Папку не удаётся создать."
+
+msgid "It cannot be deleted."
+msgstr "Не удаётся удалить."
+
+msgid "Delete the file \"$1\" from the reader?"
+msgstr "Удалить файл «$1» с читалки?"
+
+msgid "Delete the folder \"$1\" with everything in it?"
+msgstr "Удалить папку «$1» со всем содержимым?"
+
+msgid "Delete the marked: $1?"
+msgstr "Удалить отмеченное: $1?"
+
+msgid "Files: $1, folders: $2."
+msgstr "Файлов: $1, папок: $2."
+
+msgid "They are deleted on the server."
+msgstr "Они удаляются на сервере."
+
+msgid "The book that is open now is among them. Open another book first."
+msgstr "Среди них книга, которая сейчас открыта. Сначала откройте другую."
+
+msgid "Open the folder to copy or move to in panel $1: the strip at the right edge."
+msgstr "Откройте папку назначения в панели $1: полоса у правого края."
+
+msgid "Copying"
+msgstr "Копирование"
+
+msgid "Moving"
+msgstr "Перемещение"
+
+msgid "Deleting"
+msgstr "Удаление"
+
+msgid "Files copied: $1."
+msgstr "Скопировано файлов: $1."
+
+msgid "Files moved: $1."
+msgstr "Перемещено файлов: $1."
+
+msgid "Files deleted: $1."
+msgstr "Удалено файлов: $1."
+
+msgid "Left out: $1."
+msgstr "Пропущено: $1."
+
+msgid "A name cannot have \"/\" in it."
+msgstr "В имени не может быть «/»."
+
+msgid "It cannot be renamed."
+msgstr "Не удаётся переименовать."
+
+msgid "New name"
+msgstr "Новое имя"
+
+msgid "Compact"
+msgstr "Компактный"
+
+msgid "Show all files, not only books"
+msgstr "Показывать все файлы, не только книги"
+
+msgid "Take all marks off"
+msgstr "Снять все отметки"
+
+msgid "The book that is open now would be replaced. Open another book first."
+msgstr "Среди заменяемых книга, которая сейчас открыта. Сначала откройте другую."

@@ -1,5 +1,90 @@
 # Changelog
 
+## 0.0.9.3-opds-alpha1 — 2026-12-30
+
+### Two panels in the file manager
+
+A tester: a full two-panel file manager as Total Commander for Android, one panel on the screen, the
+other one behind a button at the side; the reading place moved with the book; more books on a screen.
+Checked on a PC (`dev/tests/filemgr`, the emulator `dev/tests/ui`); **not run on a reader yet**.
+
+- **Panels** (`pb_filemgr.cpp`): the manager is the panel on the screen, the other one waits in `Panel
+  _other` and `swapPanels()` changes them over; each has its own place, marks and connection to a server.
+  The strip at the right edge (owner's choice) and the buttons at the bottom are cut off the area of the
+  rows (`FmMenu::getClientRect`). Both panels are kept in `manager.state` (`panel`, `place2`, `folder2`).
+- **Marks**: a tap on the cover or the picture. The row and the buttons are updated on the e-ink screen as two
+  small areas; the change of the panel and the end of a job refresh the whole screen whatever the settings say.
+- **Files** (`pb_fileops.cpp`, no header of the firmware): copy, move, delete of files and whole folders with
+  everything in them, between the reader, the SD card, FTP, WebDAV and SMB in every combination
+  (`pb_netside.h`); a file goes under `name.part` first; one question for all the names taken (three
+  buttons, `pbQuestion3`); names a server tells apart and FAT32 does not get a number (a name that differs only by letters outside of the
+  alphabets `pbFoldName` knows is refused); three failures in a row end the job. `PbNetSource::rename` is new for all three kinds. Rename and a new folder on the reader too.
+- **The window of the progress stops a transfer**, also a download and a book sent.
+- **What is kept of a book goes along** inside the reader (owner: not to servers): its record of the history
+  (`CRFileHist::placed`, `V3DocViewWin::historyPlaced`), the state of a PDF or DjVu, the book made of it, the
+  favourite folders, the text of the bookmarks at a rename.
+- **Copies of a book have places of their own**: the history found a book by its name and size alone, so a copy in
+  another folder shared the record. The path is compared first now (`findEntry`, `givesWay`); a book moved by a
+  computer is still found by its name and size.
+- **More books on a screen**: "View of the list: Compact" (about 26 rows on 1404 x 1872, 19 with "One line"), the small
+  covers have two lines of text. "Show all files, not only books".
+- **The look**: outlines with round ends, as the icon of the program (`pb_fmdraw.h`). The manager follows the night mode,
+  covers stay as they are.
+
+- **Limits**: the counting before a job cannot be stopped; copying a book when the history is full (33 books) pushes
+  out its oldest record; a book open in another copy of the program is not protected; an archive with several books
+  opens its first one, as before. SMB was not tested, there was no server for it.
+
+### The night mode in every window
+
+The owner: the settings stay white at night. Only the page, the contents, the dictionary and its keyboard were dark.
+
+- `CRGUIWindowBase::flush` (`crgui.h`) draws a window as by day and inverts it when `nightMode()` is on (`darkAtNight`,
+  `buttonsDark`, `drawWhole`); the windows with colours of their own are left out. The touch menu, drawn by calls of the firmware,
+  inverts its two bars. Covers, the QR code of the Wi-Fi transfer and the picture on the whole screen stay as they
+  are. The keyboard, questions and messages of the firmware are drawn by the firmware.
+
+### Pictures and controls as thin lines
+
+The owner chose the look of the application icon for all menus: outlines with round ends, no fills, which e-ink draws
+sharp and refreshes faster.
+
+- 447 pictures of all skins are made by `dev/tools/make_line_icons.py`, in the sizes they had. Panels, lists and the
+  keyboard are drawn by `pb_linepic.h` and `pb_panel.h`.
+- **The battery** (`pb_batterypic.h`): four thin bars, a sign when nearly empty, a flash while charged. "Battery percent"
+  puts the number inside of the outline; it stood beside the page number as a text.
+- **The sign of a long work** (`pb_busy.h`): the book of the icon with a page turning, in the place of the hourglass, while a
+  book is opened or laid out, a catalog, a server or an update is waited for. The work itself moves it (the
+  callbacks of libcurl and of the layout), no thread does; the frames go by the fast update of their own small area,
+  every fourth one by the usual update, which takes the traces away. It stands still where the work has no callback
+  (SMB, the search of a server name). The firmware keeps its own hourglass at the start and the end of a program.
+
+### Found by the first run of everything in an emulator
+
+`dev/tests/ui` runs the real program on a PC (see `dev/README.md`): every row of the groups of the settings, FB2, EPUB, MOBI, HTML, PDF and
+DjVu, by day and at night. Fixed:
+
+- **Crashes at the exit**: with a group of the settings open the submenu was deleted twice, before the book window
+  wrote its place (`CRGUIWindowManager::closeAllWindows`); with the list of fonts, sizes or weights open
+  (`PbFontPick` kept a font past the shutdown of the fonts).
+- **"Right-to-left books" could not be switched off** (since 0.0.9.1): the setting had no value, and a tap on such a row
+  does nothing. The sizes of the tap zones and the depth of the gray buffer show their values too.
+- **The first tap after a menu of a long press was lost** (`CRGUIWindowManager::onTouch`): the firmware takes the lift
+  of the finger, the program waited for it.
+- **A quote on a page with little text** began in the last paragraph of the page before, unseen (`citecore.h`).
+- **EPUB over 2 MB inside of a ZIP** did not open (`lvdocview.cpp`, up to 64 MB now).
+- **MOBI** (`pdbfmt.cpp`): the title and the author were lost, and the subject of the book was taken for its title;
+  photographs with Exif were not shown. KF8 (MOBI version 8): pictures were not shown, and the last pages were the style
+  sheets of the book; the parts of the file are read now (`readFlows`). Damaged files are read without going
+  past their ends: 400 of them opened under AddressSanitizer.
+- A caption longer than its place ends with an ellipsis. "File format" names MOBI, PRC and PDB.
+
+### Fixed: the commands of FTP went to another folder
+
+`DELE` and `MKD` had a path without the folder of the login, and libcurl keeps the connection in the folder of the last
+transfer: a file was not found there. The path begins with that folder now (`FtpSource::absolute`). Found by
+`dev/tests/filemgr/net_test.cpp`; in every version since 0.0.9.0.
+
 ## 0.0.9.2-opds — 2026-12-30
 
 The release: the program of `0.0.9.2-opds-alpha3` with the version of the release. Test builds:

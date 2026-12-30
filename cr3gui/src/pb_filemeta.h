@@ -20,6 +20,7 @@
 #include <lvstream.h>
 #include <lvcolordrawbuf.h>
 #include <string>
+#include <vector>
 
 /// what is known of a book file
 struct PbBookMeta {
@@ -52,7 +53,14 @@ LVColorDrawBuf * pbBookThumb(const std::string & path, long long size, long long
 /// read through).
 void pbBookMetaSave();
 
-/// A book file that was deleted: its line of the cache and the pictures of its cover go.
-void pbBookMetaForget(const std::string & path, long long size, long long mtime);
+struct PbBookFile {
+    std::string path;
+    long long size;
+    long long mtime;
+};
+
+/// Book files that were deleted, moved or replaced: their lines of the cache and the pictures of
+/// their covers go.
+void pbBookMetaForget(const std::vector<PbBookFile> & files);
 
 #endif

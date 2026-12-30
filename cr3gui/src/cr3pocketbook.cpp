@@ -25,7 +25,8 @@
     #endif
     #include "web.h"
     #include "ota_update.h"
-    #include "pb_kosync.h"
+    #include "pb_busy.h"
+#include "pb_kosync.h"
     #include "pb_toc.h"
 #endif
 #include "opdsbrowser.h"
@@ -256,6 +257,31 @@ void pbQuestion(int icon, const char * title, const char * text, const char * bu
     pbQuestionHandler = handler;
     CRLog::info("question of the firmware: asked");
     Dialog(icon, title, text, button1, button2, pbQuestionAnswered);
+}
+
+void pbQuestion3(int icon, const char * title, const char * text, const char * button1, const char * button2,
+                 const char * button3, const char * textOfTwo, void (*handler)(int))
+{
+    typedef void (*Dialog3Proc)(int, const char *, const char *, const char *, const char *, const char *,
+                                void (*)(int));
+    static Dialog3Proc dialog3 = NULL;
+    static bool looked = false;
+    if (!looked) {
+        looked = true;
+        void * lib = dlopen("libinkview.so", RTLD_LAZY);
+        if (lib != NULL)
+            *(void **)(&dialog3) = dlsym(lib, "Dialog3");
+    }
+    if (dialog3 == NULL) {
+        pbQuestion(icon, title, textOfTwo, button1, button2, handler);
+        return;
+    }
+    pbQuestionClose("another question is asked");
+    pbQuestionOpen = true;
+    pbQuestionAt = pbPerfNow();
+    pbQuestionHandler = handler;
+    CRLog::info("question of the firmware: asked, three buttons");
+    dialog3(icon, title, text, button1, button2, button3, pbQuestionAnswered);
 }
 
 // A menu of the firmware (OpenMenu) closed without a choice, by a tap beside it. That tap is for
@@ -1102,8 +1128,14 @@ static int pbColorSetup(CRPropRef props, int bpp)
     return pbColorMode ? 32 : bpp;
 }
 
+static void pbFwPartialUpdateBW(int x, int y, int w, int h);
+static void pbFwPartialUpdate(int x, int y, int w, int h);
+
 class CRPocketBookScreen : public CRGUIScreenBase {
 private:
+    // the frame has been on the screen since the program started or the screen was turned; before
+    // that the rows beside an area are not in the front buffer (sendArea)
+    bool _frameSent;
     bool _forceSoft;
     bool _update_gray;
     CRGUIWindowBase *m_mainWindow;
@@ -1156,6 +1188,7 @@ public:
         _directOrientation = -1;
         _shiftState = 0;
         _frameBlank = false;
+        _frameSent = false;
         _areaHasColor = false;
         _panelHasColor = false;
         _adjustTold = false;
@@ -1209,6 +1242,45 @@ public:
         if (colourUpdate(0, _front->GetHeight()))
             adjustColour(false);
         _frameBlank = false;
+    }
+    bool frameSent() const { return _frameSent; }
+    virtual bool setSize( int dx, int dy )
+    {
+        const bool changed = CRGUIScreenBase::setSize( dx, dy );
+        if (changed)
+            _frameSent = false;
+        return changed;
+    }
+    /// see pbScreenArea(). The left and the right side stand on multiples of 4 pixels.
+    void sendArea(const lvRect & rc, bool fast)
+    {
+        if (!_frameSent) {
+            flush(true);
+            return;
+        }
+        if (_frameBlank) {
+            // nothing of the frame is in the memory of the firmware: all of it goes
+            invalidateRect(rc);
+            flush(false);
+            return;
+        }
+        const int from = pbCanvasBytes(m_bpp, rc.left), size = pbCanvasBytes(m_bpp, rc.width());
+        bool changed = false;
+        for (int y = rc.top; y < rc.bottom; y++) {
+            lUInt8 * front = _front->GetScanLine(y) + from;
+            const lUInt8 * canvas = _canvas->GetScanLine(y) + from;
+            if (memcmp(front, canvas, size) != 0) {
+                memcpy(front, canvas, size);
+                changed = true;
+            }
+        }
+        if (!changed)
+            return;
+        draw(0, rc.top, _front->GetWidth(), rc.height());
+        if (fast)
+            pbFwPartialUpdateBW(rc.left, rc.top, rc.width(), rc.height());
+        else
+            pbFwPartialUpdate(rc.left, rc.top, rc.width(), rc.height());
     }
     bool setForceSoftUpdate(bool force)
     {
@@ -1302,7 +1374,6 @@ private:
     bool m_incommand;
 protected:
     LVHashTable<lString8, int> _pbTable;
-    bool _logoPending; // the start logo is not on the canvas yet, see restoreOrientation()
 
     void initPocketBookActionsTable() {
         for (unsigned i = 0; i < sizeof(pbActions)/sizeof(pbActions[0]); i++) {
@@ -1360,7 +1431,7 @@ public:
     }
 
     CRPocketBookWindowManager(int dx, int dy, int bpp)
-        : CRGUIWindowManager(NULL), m_incommand(false), _pbTable(32), _logoPending(false)
+        : CRGUIWindowManager(NULL), m_incommand(false), _pbTable(32)
     {
         CRPocketBookScreen * s = new CRPocketBookScreen(dx, dy, bpp);
         _orientation = pocketbook_orientations[GetOrientation()];
@@ -1374,31 +1445,31 @@ public:
     {
         if (_orientation != storedOrientation)
             reconfigure(ScreenWidth(), ScreenHeight(), (cr_rotate_angle_t)storedOrientation);
-        // The logo is the background of the wait icon of a book that takes long to open. A book
-        // opened from its cache shows no icon, and the full-screen picture was decoded and
-        // scaled for nothing at every start: it is drawn when the first icon is.
+        // Nothing is sent to the screen before the page of the book, or the first sign of a long
+        // work (showWaitIcon).
         _screen->getCanvas()->Clear(0xFFFFFF);
-        _logoPending = true;
     }
 
-    /// the book is on its way to the screen: no logo under a wait icon from here on
-    void dropStartLogo() { _logoPending = false; }
+    virtual bool nightMode() { return pbNightMode(); }
 
+    /// The sign of a long work (pb_busy.h) in place of the picture of the skin.
     virtual void showWaitIcon( lString32 filename, int progressPercent = -1 )
     {
-        if ( _logoPending ) {
-            _logoPending = false;
-            long long perfT0 = pbPerfNow();
-            const lChar32 * imgname =
-                    ( _orientation &1 ) ? U"cr3_logo_screen_landscape.png" : U"cr3_logo_screen.png";
-            LVImageSourceRef img = getSkin()->getImage(imgname);
-            if ( !img.isNull() )
-                _screen->getCanvas()->Draw(img, 0, 0, _screen->getWidth(), _screen->getHeight());
-            if (pbPerfOn())
-                CRLog::info("perf: start logo drawn for the wait icon in %.1f ms", PB_PERF_MS(pbPerfNow() - perfT0));
-        }
-        CRGUIWindowManager::showWaitIcon( filename, progressPercent );
+        CR_UNUSED(filename);
+        // the first one of a start, or after a turn of the screen: over an empty page
+        if ( !CRPocketBookScreen::instance->frameSent() )
+            _screen->getCanvas()->Clear(nightMode() ? 0x000000 : 0xFFFFFF);
+        pbBusyShow(progressPercent);
     }
+
+    /// The progress of a loading or of a long search. The sign turns its pages at its own pace.
+    virtual void showProgress( lString32 filename, int progressPercent )
+    {
+        showWaitIcon(filename, progressPercent);
+    }
+
+    virtual void beforeDrawing() { pbBusyHide(false); }
+    virtual void windowDrawn( const lvRect & rc ) { pbBusyDrawnOver(rc); }
 
     // runs event loop
     virtual int runEventLoop()
@@ -1510,8 +1581,21 @@ static void cache_timer()
 }
 #endif
 
+// The sign of a long work does not outlive the event the work was made in: a window that was drawn has taken
+// it off already, this is for a work that has left no window to draw. Stands in main_handler() and in
+// executeCommand(), which the firmware calls through the handlers of its keyboard and menus. (Not after the
+// first event, hide is false then: the sign of the loading stays for the layout, which the next one, EVT_SHOW,
+// begins with.)
+struct PbBusyGuard {
+    const bool _hide;
+    static int & depth() { static int d = 0; return d; }
+    PbBusyGuard(bool hide = true) : _hide(hide) { depth()++; }
+    ~PbBusyGuard() { if (--depth() == 0 && _hide) pbBusyHide(true); }
+};
+
 void executeCommand(int commandId, int commandParam)
 {
+    PbBusyGuard busyGuard;
     CRPocketBookWindowManager::instance->onCommand(commandId, commandParam);
     CRPocketBookWindowManager::instance->processPostedEvents();
 }
@@ -2526,6 +2610,7 @@ void CRPocketBookScreen::update( const lvRect & rc2, bool full )
     // the frame was cleared when the program left the screen (blankFrame): all of it is copied
     // anew, also the rows that have not changed
     const bool wholeFrame = _frameBlank;
+    _frameSent = true;
     _frameBlank = false;
     if (rc2.isEmpty() && !full && !wholeFrame)
         return;
@@ -3007,6 +3092,8 @@ public:
             // Shitty bug fix (some black line shows up at the right of the icons)
             int shittyWidth = round(icon_width*0.04);
             FillArea(position+icon_width-shittyWidth, 0, shittyWidth, icon_height, 0x00FFFFFF);
+            if( pbNightMode() )
+                InvertArea(position, 0, icon_width, icon_height);
 
             // Free memory
             free(bmp);
@@ -3083,14 +3170,15 @@ public:
         // page has a bookmark or not): unpacking the pictures of the icons and stretching them
         // took 54-58 ms of the 85 ms the menu opens in (InkPad 4), at every opening. A strip is
         // drawn anew when the screen, the size of the icons or the skin is another one.
-        struct TopStrip { ibitmap * bmp; int sw, sh, iw, ih; lString32 skin; };
+        struct TopStrip { ibitmap * bmp; int sw, sh, iw, ih; bool night; lString32 skin; };
         // two more for the original view of a PDF or DjVu, whose row has another icon
         static TopStrip strips[4];
         bool bookmarked = tmBookmarked();
         TopStrip & strip = strips[(bookmarked ? 1 : 0) + (tmPages() ? 2 : 0)];
         lString32 skinName = main_win->getProps()->getStringDef(PROP_SKIN_FILE, "");
+        const bool night = pbNightMode();
         if( strip.bmp != NULL && strip.sw == ScreenWidth() && strip.sh == ScreenHeight() &&
-                strip.iw == icon_width && strip.ih == icon_height && strip.skin == skinName ) {
+                strip.iw == icon_width && strip.ih == icon_height && strip.night == night && strip.skin == skinName ) {
             DrawBitmap(0, 0, strip.bmp);
             if( updateScreen )
                 PartialUpdate(0, 0, ScreenWidth(), icon_height+1);
@@ -3142,6 +3230,10 @@ public:
             position += icon_width + icon_space;
         }
 
+        // the menu is drawn as by day and inverted in the night mode
+        if( night )
+            InvertArea(0, 0, ScreenWidth(), icon_height+2);
+
         // the strip as it is on the canvas now, for the next time
         if( strip.bmp != NULL )
             free(strip.bmp);
@@ -3150,6 +3242,7 @@ public:
         strip.sh = ScreenHeight();
         strip.iw = icon_width;
         strip.ih = icon_height;
+        strip.night = night;
         strip.skin = skinName;
 
         if( updateScreen ) {
@@ -3310,6 +3403,17 @@ public:
             DrawString( textX, bottomY-textH-round(plusH/1.6), UnicodeToUtf8(chapterName).c_str() );
         }
 
+        // Night mode: what was drawn above is inverted, the box of the chapter and the bar
+        if( pbNightMode() ) {
+            InvertArea(0, bottomY-1, ScreenWidth(), bottomH+1);
+            if( chapterH > 1 ) {
+                if( dragging )
+                    InvertArea(0, bottomY-chapterH, ScreenWidth(), chapterH-1);
+                else
+                    InvertArea(textX-textH, bottomY-chapterH, textW+(2*textH), chapterH-1);
+            }
+        }
+
         // The place a tap opens the page number box at: the wider of the two texts, the page
         // numbers and the name of the chapter, both being centred. The tap was tested against
         // textX and textW, which the name of the chapter has taken by now: without such a name
@@ -3349,7 +3453,7 @@ public:
         TM_lastDragPage = -1;
 
         if( fontAntiAliasingActivated() ) {
-            DimArea(0, 0, ScreenWidth(), ScreenHeight(), 0x00FFFFFF);
+            DimArea(0, 0, ScreenWidth(), ScreenHeight(), pbNightMode() ? 0x00000000 : 0x00FFFFFF);
         }
 
         // Activate system panel
@@ -3373,8 +3477,9 @@ public:
 
         // Draw side lines
         CRLog::trace("CRPocketBookQuickMenuWindow::OpenTouchMenu(): Draw side lines");
-        FillArea(0, 0, 1, ScreenHeight()-PanelHeight(), 0x00000000);
-        FillArea(ScreenWidth()-1, 0, 1, ScreenHeight()-PanelHeight(), 0x00000000);
+        const int sideColor = pbNightMode() ? 0x00FFFFFF : 0x00000000;
+        FillArea(0, 0, 1, ScreenHeight()-PanelHeight(), sideColor);
+        FillArea(ScreenWidth()-1, 0, 1, ScreenHeight()-PanelHeight(), sideColor);
 
         // Set class vars
         CRLog::trace("CRPocketBookQuickMenuWindow::OpenTouchMenu(): Set class vars");
@@ -3468,6 +3573,29 @@ public:
 };
 
 CRPocketBookQuickMenuWindow * CRPocketBookQuickMenuWindow::instance = NULL;
+
+// a request is on its way (web.cpp): the sign of the waiting turns its page
+static void pbNetWaits()
+{
+    pbBusyStep();
+}
+
+LVDrawBuf * pbScreenCanvas()
+{
+    return CRPocketBookScreen::instance != NULL ? CRPocketBookScreen::instance->getCanvas().get() : NULL;
+}
+
+void pbScreenArea(const lvRect & rc, bool fast)
+{
+    if (CRPocketBookScreen::instance != NULL)
+        CRPocketBookScreen::instance->sendArea(rc, fast);
+}
+
+void pbScreenChanged(const lvRect & rc)
+{
+    if (CRPocketBookScreen::instance != NULL)
+        CRPocketBookScreen::instance->invalidateRect(rc);
+}
 
 /// The windows drawn anew and sent to the screen, whole: the firmware asks for the screen, or
 /// has brought the program back. With the touch menu open it is the menu over the page
@@ -3799,6 +3927,9 @@ public:
         return 0;
     }
     virtual void draw() { CRMenu::draw(); _dirty = false; }
+    // the window of the dictionary inverts itself with the list in it
+    virtual bool darkAtNight() { return false; }
+    virtual bool buttonsDark() { return _wm->nightMode(); }
     void invalidateMenu()
     {
         _pageUpdate = true;
@@ -4729,15 +4860,6 @@ public:
             m_bmFromSkin = false;
         }
         V3DocViewWin::reconfigure(flags);
-    }
-
-    void showProgress( lString32 filename, int progressPercent )
-    {
-        CRGUIWindowBase *wnd = new CRGUIWindowBase(_wm);
-        // this is to avoid flashing when updating progressbar
-        _wm->activateWindow(wnd);
-        V3DocViewWin::showProgress(filename, progressPercent);
-        _wm->closeWindow(wnd);
     }
 
     bool onCommand(int command, int params)
@@ -8686,6 +8808,13 @@ int InitDoc(const char *exename, char *fileName)
         main_win->getProps()->setIntDef(PROP_POCKETBOOK_ROTATE_MODE, PB_ROTATE_MODE_360);
         main_win->getProps()->setIntDef(PROP_POCKETBOOK_PAGE_PREPARE, 1);
         main_win->getProps()->setIntDef(PROP_POCKETBOOK_TOC_COLLAPSED, 1);
+        // (without a value the row of the settings showed none, and a tap on it could not change it)
+        main_win->getProps()->setIntDef(PROP_CTRL_RTL_PAGE_TURN, 1);
+        main_win->getProps()->setIntDef(PROP_TAP_ZONE_HEIGHT_1, 33);
+        main_win->getProps()->setIntDef(PROP_TAP_ZONE_HEIGHT_2, 33);
+        main_win->getProps()->setIntDef(PROP_TAP_ZONE_WIDTH_1, 33);
+        main_win->getProps()->setIntDef(PROP_TAP_ZONE_WIDTH_2, 33);
+        main_win->getProps()->setIntDef(PROP_POCKETBOOK_GRAYBUFFER_BPP, 0);
         PbFileManager::setDefaults(main_win->getProps());
         PbWifiTransfer::setDefaults(main_win->getProps());
         if (pbColorScreenFound())
@@ -8753,6 +8882,7 @@ int InitDoc(const char *exename, char *fileName)
         _docview->setBatteryState(CR_BATTERY_STATE_DISCHARGING, CR_BATTERY_CHARGER_NO, GetBatteryPower());
         wm->activateWindow( main_win );
         wm->restoreOrientation(orient);
+        web::waiting = pbNetWaits;
         long long perfActivated = pbPerfNow();
 #ifdef CR3_PAGEDOC
         // A PDF with text is read as a book made of it (pb_pdfbook.h): the book window loads
@@ -8776,7 +8906,6 @@ int InitDoc(const char *exename, char *fileName)
             return 0;
         }
         perfT[8] = pbPerfNow();
-        wm->dropStartLogo();
         if (pbPerfOn()) {
             pbCpuLog("after the start");
             CRLog::info("perf: processor when the program started: %d MHz", pbCpuStartMhz);
@@ -10053,6 +10182,8 @@ int main_handler(int type, int par1, int par2)
         return 0;
     }
 
+    PbBusyGuard busyGuard(type != EVT_INIT);
+
     // The registers d8-d15 leave the event as they came. The calls of the firmware that show the
     // canvas have a watch of their own (CRPocketBookScreen::update); a change found here was made
     // by another call of the firmware within the event.
@@ -10347,6 +10478,9 @@ int main_handler(int type, int par1, int par2)
             long long perfExit = pbPerfNow();
             if (CRPocketBookWindowManager::instance->getWindowCount() != 0)
                 CRPocketBookWindowManager::instance->closeAllWindows();
+            // a book closed right after a change of the settings is laid out once more, with the sign:
+            // the engine and its log are gone when this event ends
+            pbBusyHide(false);
             // the last line of the log: the engine is shut down with its logger
             if (pbPerfOn())
                 CRLog::info("perf: exit: windows closed, the book and its cache file released in %.1f ms",

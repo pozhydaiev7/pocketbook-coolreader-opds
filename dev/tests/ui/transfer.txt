@@ -1,0 +1,17 @@
+# a book taken over Wi-Fi: run with a program that sends it meanwhile (curl --data-binary @book "http://127.0.0.1:8080/upload?name=...")
+wait 3000
+tap 702 900
+wait 600
+tap 1310 50
+wait 1000
+tap 500 1200
+wait 900
+tap 500 150
+wait 9000
+shot 1taken
+tap 700 1810
+wait 1500
+shot 2stopped
+quit
+#after find after -name "Новая книга.fb2" -size +100k | grep -q .
+#after ! grep -q "exit 139" ui.log

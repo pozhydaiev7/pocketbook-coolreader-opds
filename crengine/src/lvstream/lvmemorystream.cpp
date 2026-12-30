@@ -173,19 +173,24 @@ lverror_t LVMemoryStream::Create()
     return LVERR_OK;
 }
 
-lverror_t LVMemoryStream::CreateCopy(LVStreamRef srcStream, lvopen_mode_t mode)
+lverror_t LVMemoryStream::CreateCopy(LVStreamRef srcStream, lvopen_mode_t mode, lvsize_t maxSize)
 {
     Close();
     if ( mode!=LVOM_READ || srcStream.isNull() )
         return LVERR_FAIL;
     lvsize_t sz = srcStream->GetSize();
-    if ( (int)sz <= 0 || sz > 0x200000 )
+    if ( (int)sz <= 0 || sz > maxSize )
         return LVERR_FAIL;
     m_bufsize = sz;
     m_size = 0;
     m_pos = 0;
     m_pBuffer = (lUInt8*)malloc((int)m_bufsize);
-    if (m_pBuffer) {
+    if (!m_pBuffer) {
+        // (large copies are asked for since the limit is given: there may be no memory for them)
+        m_bufsize = 0;
+        return LVERR_FAIL;
+    }
+    {
         lvsize_t bytesRead = 0;
         srcStream->Read( m_pBuffer, m_bufsize, &bytesRead );
         if ( bytesRead!=m_bufsize ) {

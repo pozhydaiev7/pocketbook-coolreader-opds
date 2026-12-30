@@ -1,0 +1,53 @@
+# a bookmark: set by a long tap on the icon, named, gone to, deleted; a quote made, edited, deleted; both survive in the history
+wait 4000
+tap 1300 900
+wait 700
+tap 1300 900
+wait 700
+tap 1300 900
+wait 700
+shot 01page
+tap 702 900
+wait 700
+long 494 50
+wait 1500
+shot 02set
+tap 1300 900
+wait 700
+tap 1300 900
+wait 900
+tap 702 900
+wait 700
+tap 494 50
+wait 1200
+shot 03list
+long 500 100
+wait 1000
+menu Название закладки
+wait 1000
+type Моя закладка
+wait 1200
+shot 04named
+tap 500 100
+wait 1500
+shot 05gone
+tap 200 1700
+wait 1500
+shot 06cite
+tap 1330 1820
+wait 1500
+shot 07saved
+long 702 900
+wait 1200
+tap 500 600
+wait 1200
+shot 08cites
+long 500 250
+wait 1000
+menu Удалить цитату
+wait 1200
+shot 09deleted
+quit
+#after ! grep -q "exit 139" ui.log
+#after same 01page 05gone
+#after grep -q "Моя закладка" after/system/state/cr3/.cr3hist

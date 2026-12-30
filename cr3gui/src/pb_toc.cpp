@@ -120,12 +120,7 @@ bool CRTocMenu::foundMode = false;
 
 void CRTocMenu::draw()
 {
-    const bool night = pbNightMode();
-    if ( night )
-        _pageUpdate = true;
     CRFullScreenMenu::draw();
-    if ( night )
-        _wm->getScreen()->getCanvas()->InvertRect( _rect.left, _rect.top, _rect.right, _rect.bottom );
 }
 
 bool CRTocMenu::onCommand( int command, int params )

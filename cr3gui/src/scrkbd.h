@@ -29,6 +29,7 @@ protected:
     int _cols;
     lString32Collection _keymap;
     virtual void draw();
+        virtual bool darkAtNight() { return true; }
     virtual lChar32 digitsToChar( lChar32 digit1, lChar32 digit2 );
     bool digitEntered( lChar32 c );
 public:

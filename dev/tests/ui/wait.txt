@@ -1,0 +1,23 @@
+# the sign of a long work: a long book is opened, a slow catalog is asked, its picture goes away after it
+wait 12000
+shot 1book
+tap 1300 900
+wait 900
+tap 702 900
+wait 700
+tap 902 50
+wait 1500
+shot 2list
+tap 400 100
+wait 8000
+shot 2catalog
+tap 400 100
+wait 2500
+shot 2during
+wait 5000
+tap 40 40
+wait 1500
+shot 3back
+quit
+#after differ 'frame0[234].pgm'
+#after grep -q "update bw" ui.log

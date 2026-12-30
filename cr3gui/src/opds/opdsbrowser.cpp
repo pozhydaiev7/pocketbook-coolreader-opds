@@ -1,4 +1,5 @@
 // OPDS catalog browser for the CoolReader PocketBook port. See opdsbrowser.h.
+#include "../pb_busy.h"
 #include "opdsbrowser.h"
 #include "opdserror.h"
 
@@ -652,8 +653,8 @@ bool OpdsBrowser::fetch(const std::string & url, opds::Feed & feed)
         pbMessageLater(ICON_WARNING, "OPDS", _("No network connection. Turn on Wi-Fi and try again."), 4000);
         return false;
     }
-    // No HideHourglass(): like the rest of CR3, the next screen update removes the hourglass.
-    ShowHourglassForce();
+    // No pbBusyHide(): the next drawing of the windows takes the sign off.
+    pbBusyShow();
     std::string body = web::get(url);
     CRLog::info("OPDS: got %d bytes, HTTP %ld", (int)body.size(), web::lastHttpCode);
     pbLogStep("OPDS: a list loaded");
@@ -992,7 +993,7 @@ void OpdsBrowser::download(CRGUIWindowManager * wm, int formatIndex)
             showBook(wm, _bookIndex);
             return;
         }
-        ShowHourglassForce();
+        pbBusyShow();
         bool ok = web::getBinary(a.href, part);
         std::string reason;
         if (ok && (web::lastHttpCode == 401 || web::lastHttpCode == 403)) {

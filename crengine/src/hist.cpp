@@ -405,7 +405,8 @@ bool CRFileHist::isDropped( CRFileHistRecord * rec )
     lString32 key = droppedKey( rec->getFileName(), rec->getFileSize() );
     for ( int i=0; i<_dropped.length(); i++ )
         if ( _dropped[i] == key )
-            return true;
+            // (a copy of the book in another folder has a record of its own, which stays)
+            return !hasRecordOfFile( rec );
     return false;
 }
 
@@ -432,6 +433,29 @@ static bool sameBook( CRFileHistRecord * a, CRFileHistRecord * b )
     return a->getFileSize() == b->getFileSize() && a->getFileName() == b->getFileName();
 }
 
+static bool sameFile( CRFileHistRecord * a, CRFileHistRecord * b )
+{
+    return sameBook( a, b ) && a->getFilePath() == b->getFilePath();
+}
+
+bool CRFileHist::hasRecordOfFile( CRFileHistRecord * rec ) const
+{
+    for ( int i=0; i<_records.length(); i++ )
+        if ( sameFile( _records[i], rec ) )
+            return true;
+    return false;
+}
+
+// Two copies of a book in two folders have two records (placed()): the other copy stays. A book
+// moved to another folder by other means keeps its one record, found by the name and the size:
+// the file still has it under the old folder, where nothing here has it any more.
+bool CRFileHist::givesWay( CRFileHistRecord * rec, const CRFileHist & file, CRFileHistRecord * mine ) const
+{
+    if ( !mine || !sameBook( rec, mine ) )
+        return false;
+    return sameFile( rec, mine ) || ( !file.hasRecordOfFile( mine ) && !hasRecordOfFile( rec ) );
+}
+
 bool CRFileHist::saveMergedToStream( LVStream * targetStream, CRFileHist & file, CRFileHistRecord * mine, int maxItems )
 {
     if (!targetStream) return false;
@@ -445,7 +469,7 @@ bool CRFileHist::saveMergedToStream( LVStream * targetStream, CRFileHist & file,
     }
     for ( int i=0; i<file._records.length(); i++ ) {
         CRFileHistRecord * rec = file._records[i];
-        if ( mine && sameBook( rec, mine ) )
+        if ( givesWay( rec, file, mine ) )
             continue; // the record of the book open here, written above
         if ( isDropped( rec ) || written > maxItems ) {
             leftOut++;
@@ -473,14 +497,18 @@ bool CRFileHist::saveMergedToStream( LVStream * targetStream, CRFileHist & file,
 
 void CRFileHist::takeOthersFrom( CRFileHist & file, CRFileHistRecord * mine )
 {
+    // told before the records kept here go
+    LVArray<int> leaves;
+    for ( int i=0; i<file._records.length(); i++ )
+        leaves.add( givesWay( file._records[i], file, mine ) || isDropped( file._records[i] ) ? 1 : 0 );
     if ( mine && _records.remove( mine ) == NULL )
         mine = NULL; // not a record of this history
     _records.clear();
     if ( mine )
         _records.add( mine );
-    while ( file._records.length() > 0 ) {
+    for ( int i=0; file._records.length() > 0; i++ ) {
         CRFileHistRecord * rec = file._records.remove( 0 );
-        if ( ( mine && sameBook( rec, mine ) ) || isDropped( rec ) )
+        if ( leaves[i] )
             delete rec;
         else
             _records.add( rec );
@@ -564,7 +592,12 @@ int CRFileHistRecord::getFirstFreeShortcutBookmark()
 
 int CRFileHist::findEntry( const lString32 & fname, const lString32 & fpath, lvsize_t sz ) const
 {
-    CR_UNUSED(fpath);
+    // the file itself first: a copy in another folder has the same name and size
+    for ( int i=0; i<_records.length(); i++ ) {
+        CRFileHistRecord * rec = _records[i];
+        if ( rec->getFileSize() == sz && rec->getFileName() == fname && rec->getFilePath() == fpath )
+            return i;
+    }
     for ( int i=0; i<_records.length(); i++ ) {
         CRFileHistRecord * rec = _records[i];
         if ( rec->getFileName().compare(fname) )
@@ -609,6 +642,46 @@ bool CRFileHist::renamedTo( const lString32 & fpathname, const lString32 & finge
         return true;
     }
     return false;
+}
+
+int CRFileHist::placed( const lString32 & from, const lString32 & to, bool copy )
+{
+    int changed = 0;
+    const lString32 inside = from + "@/";
+    for ( int i=0; i<_records.length(); i++ ) {
+        CRFileHistRecord * rec = _records[i];
+        const lString32 full = rec->getFilePathName();
+        lString32 target;
+        if ( full == from )
+            target = to;
+        else if ( full.startsWith( inside ) )
+            target = to + full.substr( from.length() );
+        else
+            continue;
+        lString32 name, path;
+        splitFName( target, path, name );
+        CRFileHistRecord * placedRecord = copy ? new CRFileHistRecord( *rec ) : rec;
+        if ( !copy )
+            // the history of another copy of the program may write it under the old name
+            dropped( rec->getFileName(), rec->getFileSize() );
+        placedRecord->setFileName( name );
+        placedRecord->setFilePath( path );
+        const lString32 key = droppedKey( name, rec->getFileSize() );
+        for ( int k=_dropped.length()-1; k>=0; k-- )
+            if ( _dropped[k] == key )
+                _dropped.erase( k, 1 );
+        if ( copy )
+            _records.insert( ++i, placedRecord );
+        // the file that was there is replaced
+        for ( int k=_records.length()-1; k>=0; k-- )
+            if ( _records[k] != placedRecord && _records[k] != rec && _records[k]->getFilePathName() == target )
+                _records[k]->setFileName( lString32::empty_str );
+        changed++;
+    }
+    for ( int k=_records.length()-1; k>=0; k-- )
+        if ( _records[k]->getFileName().empty() )
+            _records.erase( k, 1 );
+    return changed;
 }
 
 void CRFileHist::makeTop( int index )

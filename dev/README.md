@@ -182,6 +182,30 @@ harmless (every page of every book the same) and how a speed-up is measured befo
 The device is 30 to 50 times slower than the PC of the bench (an image drawn in 10 ms on the PC took
 285 ms on InkPad 4; a layout of 54 ms took 2.7 s).
 
+## The tests
+
+`dev/tests/filemgr/run.sh [ops|history|net|draw]` builds and runs the checks of the file manager in WSL: files
+and folders, real books that open at their page after a move, FTP and WebDAV against `servers.py`, FAT32.
+
+`dev/tests/ui` is an emulator of the reader: the real ARM program of the last build under `qemu-arm`, with
+`fakeink.cpp` in the place of the firmware library, on FAT32 images. A script taps, types, waits and takes
+pictures of the screen; the head of `run.sh` lists its commands and checks.
+
+    build_package.sh master check                          # the program that is run
+    bash dev/tests/ui/run.sh dev/tests/ui/manager.txt      # one script (as root in WSL)
+    bash dev/tests/ui/suite.sh both                        # all scripts and formats, by day and at night
+    bash dev/tests/ui/suite.sh day crawl                   # every row of the groups of the settings (crawl.py)
+
+- Results: `~/PBDEV/bench/ui/last-<script>`: `ui.log`, `program.log`, `shots/`, `after/` (the storage after
+  the run). `CRLOG=TRACE` keeps the log of the program, `UI_SIZE`, `UI_DEPTH`, `UI_BATTERY`, `UI_NO_TOUCH` describe
+  another reader. After a crash at the exit `program.log` has the addresses for `addr2line`.
+- The menus, questions, messages and the keyboard of the firmware are stand-ins; its fonts, its flicker, the ghosts
+  of e-ink and SMB are not covered. After a fix run the scripts it touches; the whole set once, before a package.
+- The pictures are for the eye: look at them when the look of a window was changed.
+
+The pictures of the skins are made by `python -I dev/tools/make_line_icons.py .`, the application icon by
+`dev/tools/make_app_icon.py`.
+
 ## Rules of the owner
 
 - He writes and reads Russian; code, comments, commit messages, changelog and this folder are English.

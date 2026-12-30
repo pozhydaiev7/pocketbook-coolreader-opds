@@ -1,0 +1,45 @@
+# after the review: only the case of a name changes and the place stays; a question whose panel is left does nothing
+wait 2000
+tap 1375 1000
+wait 600
+tap 600 460
+wait 600
+tap 1375 1000
+wait 600
+tap 600 305
+wait 600
+tap 600 225
+wait 1200
+tap 600 600
+wait 3500
+tap 1300 900
+wait 600
+tap 1300 900
+wait 600
+tap 1300 900
+wait 1200
+shot 1read
+tap 702 900
+wait 700
+tap 222 50
+wait 1500
+tap 600 475
+wait 2500
+tap 702 900
+wait 700
+tap 222 50
+wait 1500
+long 600 600
+wait 500
+menu Переименовать
+wait 900
+type SOLOVKI.epub
+wait 1500
+shot 2renamed
+tap 600 600
+wait 3500
+shot 3again
+quit
+#after ls after/Books | grep -qx SOLOVKI.epub
+#after same 1read 3again
+#after grep -q SOLOVKI.epub after/system/state/cr3/.cr3hist

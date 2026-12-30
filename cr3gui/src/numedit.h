@@ -26,6 +26,7 @@ class CRNumberEditDialog : public CRGUIWindowBase
         int _resultCmd;
         CRMenuSkinRef _skin;
         virtual void draw();
+        virtual bool darkAtNight() { return true; }
     public:
         CRNumberEditDialog( CRGUIWindowManager * wm, lString32 title, lString32 initialValue, int resultCmd, int minvalue, int maxvalue );
         virtual ~CRNumberEditDialog()

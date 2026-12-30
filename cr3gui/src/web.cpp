@@ -40,6 +40,7 @@ public:
 char web::errorBuffer[CURL_ERROR_SIZE];
 string web::buffer;
 long web::lastHttpCode = 0;
+void (*web::waiting)() = NULL;
 int web::lastCurlCode = 0;
 string web::authHost;
 string web::authUser;
@@ -214,6 +215,21 @@ string web::post(const string &url, map<string, string> &m)
     return easycurl(url, usepost, poststring);
 }
 //---------------------------------------------------------------------------
+static int waitProgress(void *, double, double, double, double)
+{
+    web::waiting();
+    return 0;
+}
+
+// a request without a progress of its own tells that it waits, see web::waiting
+static void tellWaiting(CURL *curl)
+{
+    if (!web::waiting)
+        return;
+    curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
+    curl_easy_setopt(curl, CURLOPT_PROGRESSFUNCTION, waitProgress);
+}
+
 string web::easycurl(const string &url, bool post, const string &postparamstring)
 {
     WebLock lock;
@@ -258,6 +274,7 @@ string web::easycurl(const string &url, bool post, const string &postparamstring
       curl_easy_setopt(curl, CURLOPT_TIMEOUT, 60L);
       webAcceptCompressed(curl);
       applyCredentials(curl, url);
+      tellWaiting(curl);
 
       // Attempt to retrieve the remote page
       CRLog::trace("web::easycurl(): Attempt to retrieve the remote page");
@@ -340,6 +357,7 @@ bool web::easycurlBinary(const string &url, bool post, const string &postparamst
       curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 100L);
       curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, 60L);
       applyCredentials(curl, url);
+      tellWaiting(curl);
 
       // Attempt to retrieve the remote page
       CRLog::trace("web::easycurlBinary(): Attempt to retrieve the remote binary");
@@ -412,6 +430,10 @@ static int requestSeekFile(void *source, curl_off_t offset, int origin)
 static int requestProgress(void *data, double dltotal, double dlnow, double ultotal, double ulnow)
 {
     WebRequest *rq = (WebRequest *)data;
+    if (web::waiting)
+        web::waiting();
+    if (!rq->progress)
+        return 0;
     // an upload counts what is sent
     if (rq->uploadFile != NULL && ultotal > 0)
         return rq->progress(ulnow, ultotal, rq->progressData) ? 0 : 1;
@@ -518,6 +540,7 @@ bool web::request(const string &url, WebRequest &rq, string *body, const char *o
         curl_easy_setopt(curl, CURLOPT_QUOTE, quote);
     if (rq.noBody)
         curl_easy_setopt(curl, CURLOPT_NOBODY, 1L);
+    curl_easy_setopt(curl, CURLOPT_FRESH_CONNECT, rq.freshConnection ? 1L : 0L);
     if (rq.activeFtp)
         curl_easy_setopt(curl, CURLOPT_FTPPORT, "-");
     if (rq.userAgent)
@@ -536,7 +559,7 @@ bool web::request(const string &url, WebRequest &rq, string *body, const char *o
         curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 100L);
         curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, 60L);
     }
-    if (rq.progress) {
+    if (rq.progress || web::waiting) {
         curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
         curl_easy_setopt(curl, CURLOPT_PROGRESSFUNCTION, requestProgress);
         curl_easy_setopt(curl, CURLOPT_PROGRESSDATA, (void *)&rq);
@@ -547,6 +570,12 @@ bool web::request(const string &url, WebRequest &rq, string *body, const char *o
 
     CURLcode result = curl_easy_perform(curl);
     curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &rq.httpCode);
+    if (rq.freshConnection && url.compare(0, 3, "ftp") == 0) {
+        // (libcurl names the folder of the login it made last: this one)
+        char * entry = NULL;
+        if (curl_easy_getinfo(curl, CURLINFO_FTP_ENTRY_PATH, &entry) == CURLE_OK && entry)
+            rq.ftpEntryPath = entry;
+    }
     if (!rq.followRedirects) {
         char * location = NULL;
         if (curl_easy_getinfo(curl, CURLINFO_REDIRECT_URL, &location) == CURLE_OK && location)

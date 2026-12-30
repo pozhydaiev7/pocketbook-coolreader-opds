@@ -1,0 +1,33 @@
+# the groups of the settings: 06control, 07files, 08wifi, 09pdf, 10dict
+wait 3000
+tap 702 900
+wait 600
+tap 1310 50
+wait 1000
+tap 500 900
+wait 800
+shot 06control
+tap 40 40
+wait 700
+tap 500 1050
+wait 800
+shot 07files
+tap 40 40
+wait 700
+tap 500 1200
+wait 800
+shot 08wifi
+tap 40 40
+wait 700
+tap 500 1350
+wait 800
+shot 09pdf
+tap 40 40
+wait 700
+tap 500 1500
+wait 800
+shot 10dict
+tap 40 40
+wait 700
+quit
+#after ! grep -q "exit 139" ui.log

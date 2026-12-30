@@ -27,6 +27,7 @@
 #include "pb_toclist.h"
 #include "pb_statsview.h"
 #include "opdsmenu.h"
+#include "pb_panel.h"
 #include "pb_pdfbook.h"
 #include "pb_kosync.h"
 #include "pb_pagesearch.h"
@@ -235,6 +236,40 @@ static lString8 stateFileOf(const lString32 & path)
     char name[48];
     snprintf(name, sizeof(name), "/%08x.state", hashOf(UnicodeToUtf8(path)));
     return lString8(PAGES_DIR) + name;
+}
+
+void PbPageWindow::statePlaced(const lString32 & from, const lString32 & to, bool copy)
+{
+    if (!hasExtension(to, ".pdf") && !hasExtension(to, ".djvu") && !hasExtension(to, ".djv") && !hasExtension(to, ".zip"))
+        return;
+    const lString8 old = stateFileOf(from), target = stateFileOf(to);
+    if (old == target)
+        return;
+    // the lines of the state with the new path in its "file" line
+    std::string text;
+    FILE * f = fopen(old.c_str(), "r");
+    if (f == NULL) {
+        // never opened as pages: the state of a file that was replaced is not its own
+        unlink(target.c_str());
+        return;
+    }
+    char line[1024];
+    while (fgets(line, sizeof(line), f) != NULL)
+        if (strncmp(line, "file ", 5) != 0)
+            text += line;
+    fclose(f);
+    text += std::string("file ") + UnicodeToUtf8(to).c_str() + "\n";
+    const lString8 temp = target + ".tmp";
+    f = fopen(temp.c_str(), "w");
+    if (f == NULL)
+        return;
+    const bool written = fwrite(text.data(), 1, text.size(), f) == text.size();
+    if (pbCommitFile(f, written, temp.c_str(), target.c_str(), true)) {
+        if (!copy)
+            unlink(old.c_str());
+    } else {
+        CRLog::error("pages: the state of %s is not written", UnicodeToUtf8(to).c_str());
+    }
 }
 
 // ------------------------------------------------------------------------------------ opening
@@ -1011,26 +1046,6 @@ static void shiftFrame(PbPageOwnFrame & frame, float angle, float sx, float sy)
     frame.cy += (-sx * s + sy * c) / frame.zoom;
 }
 
-/// The arrow of a shift button: a filled triangle in the middle of the button. Drawn, so that it
-/// does not depend on the font having the arrow signs.
-static void drawArrow(LVDrawBuf * canvas, const lvRect & rc, int button)
-{
-    const int half = rc.height() / 5 > 4 ? rc.height() / 5 : 4;   // half of the base
-    const int len = half * 3 / 2;                                  // from the base to the point
-    const int cx = (rc.left + rc.right) / 2, cy = (rc.top + rc.bottom) / 2;
-    for (int d = -half; d <= half; d++) {
-        const int l = len * (half + 1 - (d < 0 ? -d : d)) / (half + 1);
-        if (l <= 0)
-            continue;
-        switch (button) {
-        case ADJ_LEFT:  canvas->FillRect(cx + len / 2 - l, cy + d, cx + len / 2, cy + d + 1, 0x000000); break;
-        case ADJ_RIGHT: canvas->FillRect(cx - len / 2, cy + d, cx - len / 2 + l, cy + d + 1, 0x000000); break;
-        case ADJ_UP:    canvas->FillRect(cx + d, cy + len / 2 - l, cx + d + 1, cy + len / 2, 0x000000); break;
-        default:        canvas->FillRect(cx + d, cy - len / 2, cx + d + 1, cy - len / 2 + l, 0x000000); break;
-        }
-    }
-}
-
 void PbPageWindow::adjustButtons(std::vector<lvRect> & rects)
 {
     // three rows of four buttons at the bottom of the window
@@ -1058,10 +1073,9 @@ void PbPageWindow::drawAdjustPanel(LVDrawBuf * canvas)
     canvas->SetTextColor(0x000000);
     for (int i = 0; i < ADJ_COUNT; i++) {
         const lvRect & rc = rects[i];
-        canvas->FillRect(rc.left, rc.top, rc.right, rc.bottom, 0x000000);
-        canvas->FillRect(rc.left + 2, rc.top + 2, rc.right - 2, rc.bottom - 2, 0xFFFFFF);
+        pbPanelFrame(canvas, rc);
         if (i <= ADJ_RIGHT) {
-            drawArrow(canvas, rc, i);
+            pbPanelPicture(canvas, rc, i == ADJ_LEFT ? PIC_PREV : i == ADJ_RIGHT ? PIC_NEXT : i == ADJ_UP ? PIC_UP : PIC_DOWN);
             continue;
         }
         lString32 text = ADJUST_LABELS[i] != NULL ? Utf8ToUnicode(lString8(ADJUST_LABELS[i]))
@@ -2591,49 +2605,14 @@ void PbPageWindow::drawSearchPanel(LVDrawBuf * canvas)
         return;
     std::vector<lvRect> rects;
     searchButtons(rects);
-    for (int i = 0; i < FIND_COUNT; i++) {
-        const lvRect & rc = rects[i];
-        canvas->FillRect(rc.left, rc.top, rc.right, rc.bottom, 0x000000);
-        canvas->FillRect(rc.left + 2, rc.top + 2, rc.right - 2, rc.bottom - 2, 0xFFFFFF);
-    }
-    drawArrow(canvas, rects[FIND_PREV], ADJ_LEFT);
-    drawArrow(canvas, rects[FIND_NEXT], ADJ_RIGHT);
-    // the cross: two strokes, drawn (the font may have no sign for it)
-    const lvRect & cross = rects[FIND_CLOSE];
-    const int half = cross.height() / 5 > 5 ? cross.height() / 5 : 5;
-    const int cx = (cross.left + cross.right) / 2, cy = (cross.top + cross.bottom) / 2;
-    for (int d = -half; d <= half; d++) {
-        canvas->FillRect(cx + d - 1, cy + d - 1, cx + d + 2, cy + d + 2, 0x000000);
-        canvas->FillRect(cx + d - 1, cy - d - 1, cx + d + 2, cy - d + 2, 0x000000);
-    }
-    const lvRect & label = rects[FIND_LABEL];
-    LVFontRef font = pageWindowFont(label.height() * 2 / 5);
-    if (font.isNull())
-        return;
-    {
-        const lvRect & list = rects[FIND_LIST];
-        const lString32 word = tr("List");
-        canvas->SetTextColor(0x000000);
-        font->DrawTextString(canvas, list.left + (list.width() - (int)font->getTextWidth(word.c_str(), word.length())) / 2,
-                             list.top + (list.height() - font->getHeight()) / 2, word.c_str(), word.length(), '?', NULL,
-                             false);
-    }
-    const int pad = label.height() / 3;
-    const int room = label.width() - pad * 2;
-    lString32 text = tr("Search") + U": " + _findTyped;
-    if ((int)font->getTextWidth(text.c_str(), text.length()) > room) {
-        // what does not fit is cut off at its end
-        while (text.length() > 1) {
-            text.erase(text.length() - 1, 1);
-            const lString32 cut = text + U"...";
-            if ((int)font->getTextWidth(cut.c_str(), cut.length()) <= room)
-                break;
-        }
-        text << U"...";
-    }
-    canvas->SetTextColor(0x000000);
-    font->DrawTextString(canvas, label.left + pad, label.top + (label.height() - font->getHeight()) / 2, text.c_str(),
-                         text.length(), '?', NULL, false);
+    for (int i = 0; i < FIND_COUNT; i++)
+        pbPanelFrame(canvas, rects[i]);
+    pbPanelPicture(canvas, rects[FIND_PREV], PIC_PREV);
+    pbPanelPicture(canvas, rects[FIND_NEXT], PIC_NEXT);
+    pbPanelPicture(canvas, rects[FIND_CLOSE], PIC_NONE);
+    LVFontRef font = pageWindowFont(_findPanel * 2 / 5);
+    pbPanelList(canvas, rects[FIND_LIST], font, tr("List"));
+    pbPanelField(canvas, rects[FIND_LABEL], font, _findTyped);
 }
 
 bool PbPageWindow::searchTouch(int x, int y, CRGUITouchEventType evType)

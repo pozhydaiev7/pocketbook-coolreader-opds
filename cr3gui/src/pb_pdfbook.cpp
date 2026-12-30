@@ -258,6 +258,37 @@ bool pbPdfBookFromPages(CRGUIWindowManager * wm, const lString32 & path, int pag
     return true;
 }
 
+bool pbPdfBookPlaced(const std::string & from, const std::string & to, bool copy, std::string & oldBook,
+                     std::string & newBook)
+{
+    const PbPageDocKind kind = PbPageDoc::kindOfFile(to.c_str());
+    if (kind != PB_PAGEDOC_PDF && kind != PB_PAGEDOC_DJVU)
+        return false;
+    // the name of the book is made of the path, the size and the date of the file: the last two
+    // are the same at the new place
+    const bool djvu = kind == PB_PAGEDOC_DJVU;
+    const lString32 newPath = Utf8ToUnicode(lString8(to.c_str()));
+    const lString8 was = bookOf(lString8(to.c_str()), Utf8ToUnicode(lString8(from.c_str())), djvu);
+    const lString8 is = bookOf(lString8(to.c_str()), newPath, djvu);
+    oldBook = was.c_str();
+    newBook = is.c_str();
+    lString32 source;
+    int pages = 0;
+    if (was == is)
+        return false;
+    // the book itself goes along with a move; for a copy it is made when the copy is read so (the
+    // same book: the place and the bookmarks of its record hold for it)
+    if (!copy && readSource(was, source, pages) && rename(was.c_str(), is.c_str()) == 0) {
+        unlink((was + ".src").c_str());
+        FILE * f = fopen((is + ".src").c_str(), "w");
+        if (f != NULL) {
+            fprintf(f, "%s\n%d\n", to.c_str(), pages);
+            fclose(f);
+        }
+    }
+    return true;
+}
+
 bool pbPdfBookGoPage(int page)
 {
     if (!pbPdfBookIsOpen())

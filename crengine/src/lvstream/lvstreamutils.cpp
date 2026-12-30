@@ -180,10 +180,10 @@ LVStreamRef LVCreateMemoryStream( void * buf, int bufSize, bool createCopy, lvop
     return LVStreamRef( stream );
 }
 
-LVStreamRef LVCreateMemoryStream( LVStreamRef srcStream )
+LVStreamRef LVCreateMemoryStream( LVStreamRef srcStream, lvsize_t maxSize )
 {
     LVMemoryStream * stream = new LVMemoryStream();
-    if ( stream->CreateCopy(srcStream, LVOM_READ)==LVERR_OK )
+    if ( stream->CreateCopy(srcStream, LVOM_READ, maxSize)==LVERR_OK )
         return LVStreamRef( stream );
     else
         delete stream;

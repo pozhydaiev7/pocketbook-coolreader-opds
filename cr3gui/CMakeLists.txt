@@ -41,6 +41,7 @@ if (DEFINED POCKETBOOK_PRO)
     src/settings.cpp 
     src/viewdlg.cpp
     src/web.cpp
+    src/pb_busy.cpp
     src/ota_update.cpp
     src/pb_kosync.cpp
     src/pb_kosync_api.cpp
@@ -80,7 +81,7 @@ if (${GUI} STREQUAL CRGUI_PB)
     SET (CR3_STYLES
          data/epub.css  data/fb2.css  data/htm.css  data/rtf.css  data/txt.css data/chm.css data/doc.css data/dict.css
         )
-    SET (CR3_SOURCES ${CR3_SOURCES} src/cr3pocketbook.cpp src/pb_dict.cpp src/pb_stardict.cpp src/pb_xdxf.cpp src/pb_stats.cpp src/pb_statsview.cpp src/pb_debug.cpp src/pb_fontpick.cpp src/pb_openwith.cpp src/pb_filemgr.cpp src/pb_filemeta.cpp src/pb_netsrc.cpp src/pb_wifitransfer.cpp src/pb_fileutil.cpp src/pb_fwlibrary.cpp)
+    SET (CR3_SOURCES ${CR3_SOURCES} src/cr3pocketbook.cpp src/pb_dict.cpp src/pb_stardict.cpp src/pb_xdxf.cpp src/pb_stats.cpp src/pb_statsview.cpp src/pb_debug.cpp src/pb_fontpick.cpp src/pb_openwith.cpp src/pb_filemgr.cpp src/pb_fileops.cpp src/pb_filemeta.cpp src/pb_netsrc.cpp src/pb_wifitransfer.cpp src/pb_fileutil.cpp src/pb_fwlibrary.cpp)
     # PDF and DjVu (the picture mode, src/pb_pageview.cpp): -D PDFDJVU_DIR=<folder> names the folder
     # with the sources of MuPDF and DjVuLibre and their static libraries built for the reader
     # (dev/pdfdjvu/fetch_sources.sh, build_libs_arm.sh). Without it the program is built without them.

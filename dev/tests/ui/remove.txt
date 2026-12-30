@@ -1,0 +1,57 @@
+# a deletion refused and done; 30 books moved; marks of all; the strip after it
+wait 2000
+tap 1375 1000
+wait 600
+tap 600 460
+wait 600
+tap 1375 1000
+wait 600
+tap 600 305
+wait 600
+tap 600 225
+wait 1200
+long 600 225
+wait 500
+menu Переместить в панель 2
+wait 2000
+expect Перемещено файлов: 30.
+wait 1500
+shot 1moved
+wait 1500
+long 600 225
+wait 500
+menu Удалить
+wait 900
+expect со всем содержимым
+expect Файлов: 5, папок: 3
+shot 2question
+answer 2
+wait 700
+long 600 225
+wait 500
+menu Удалить
+wait 900
+answer 1
+wait 1000
+expect Удалено файлов: 5.
+wait 500
+shot 3deleted
+wait 1500
+tap 40 225
+wait 500
+tap 980 1820
+wait 700
+shot 4all
+tap 1260 1820
+wait 700
+shot 5none
+tap 1375 1000
+wait 900
+tap 600 162
+wait 1200
+shot 6sd
+quit
+#after test "$(ls ext2/Разное | wc -l)" = 30
+#after test ! -e after/Books/Разное
+#after test ! -e after/Books/Фантастика
+#after test -s after/Books/lab.fb2

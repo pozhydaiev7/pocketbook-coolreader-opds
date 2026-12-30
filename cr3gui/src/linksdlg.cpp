@@ -64,6 +64,9 @@ void CRLinksDialog::draw()
     }
     if ( NULL!=_toolBar)
         _toolBar->draw();
+    lvRect bar;
+    if ( NULL!=_toolBar && _wm->nightMode() && _toolBar->getRect( bar ) )
+        _wm->getScreen()->getCanvas()->InvertRect( bar.left, bar.top, bar.right, bar.bottom );
 }
 
 CRLinksDialog * CRLinksDialog::create( CRGUIWindowManager * wm, CRViewDialog * docwin, bool backPreffered )

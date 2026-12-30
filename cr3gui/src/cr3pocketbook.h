@@ -172,7 +172,7 @@ enum CRPbCommands {
 
 #define PB_CR3_CACHE_SIZE (0x100000 * 64)
 
-#define CR_PB_VERSION "0.0.9.2-opds"
+#define CR_PB_VERSION "0.0.9.3-opds-alpha1"
 #define CR_PB_BUILD_DATE "2026-12-30"
 
 // Two switches for a package handed to a tester by hand and not published (the colour line had
@@ -297,6 +297,10 @@ void pbRequestLibraryScan();
 // touch. pbQuestionClose(): closes the question that is open, if one is; why goes to the log.
 void pbQuestion(int icon, const char * title, const char * text, const char * button1, const char * button2,
                 void (*handler)(int));
+// The same with a third button. A firmware without such a question (Dialog3 is looked for in it)
+// asks with the first two, and textOfTwo.
+void pbQuestion3(int icon, const char * title, const char * text, const char * button1, const char * button2,
+                 const char * button3, const char * textOfTwo, void (*handler)(int));
 void pbQuestionClose(const char * why);
 bool pbQuestionIsOpen();
 
@@ -345,6 +349,19 @@ bool pbTwoFingersDown();
 bool pbTwoFingersAt(int & x1, int & y1, int & x2, int & y2);
 // Night mode as the reader sees it: the page of a book is darker than its text.
 bool pbNightMode();
+// The bytes of so many pixels of a row of the canvas (a multiple of 4): packed at 1 and 2 bits a pixel, a
+// byte a pixel at 3, 4 and 8 (LVGrayDrawBuf), four at 32.
+inline int pbCanvasBytes(int bpp, int pixels)
+{
+    return bpp <= 2 ? pixels * bpp / 8 : bpp <= 8 ? pixels : pixels * 4;
+}
+// The canvas the windows are drawn on; NULL when there is none yet.
+LVDrawBuf * pbScreenCanvas();
+// An area of the canvas to the screen, by itself: it is not counted towards the full update, and what the
+// windows have changed beside it waits for their own. fast: the black-and-white update.
+void pbScreenArea(const lvRect & rc, bool fast);
+// The area goes to the screen with the next drawing of the windows.
+void pbScreenChanged(const lvRect & rc);
 
 // True when the contents open with their branches closed (PROP_POCKETBOOK_TOC_COLLAPSED).
 bool pbTocCollapsed();

@@ -20,6 +20,7 @@
 #include <map>
 
 #include "web.h"
+#include "pb_fileops.h"
 
 extern "C" {
 #include <smb2/smb2.h>
@@ -97,6 +98,8 @@ std::string requestError(const WebRequest & rq)
             return tr("The folder or the file is not on the server.");
         case 405:
             return tr("The server does not allow this here.");
+        case 412:
+            return tr("There is already a file or a folder of that name.");
         case 507:
             return tr("The server has no room for the file.");
         default: {
@@ -201,9 +204,11 @@ long long httpTime(const std::string & text)
 class FtpSource : public PbNetSource
 {
     std::string _base;  // "ftp://host:port"
+    std::string _entry; // the folder the login opens, "" when the server does not tell
+    bool _entryKnown;
     int _mlsd;          // -1 not known, 0 the server lists with LIST, 1 with MLSD
 public:
-    FtpSource(const PbNetServer & s) : PbNetSource(s), _mlsd(-1)
+    FtpSource(const PbNetServer & s) : PbNetSource(s), _entryKnown(false), _mlsd(-1)
     {
         std::string url = trimmed(s.url);
         if (url.find("://") == std::string::npos)
@@ -327,6 +332,9 @@ public:
             if (type == "cdir" || type == "pdir")
                 continue;
             e.dir = type == "dir";
+            // a link ("OS.unix=slink:/where"): its own size
+            if (type.find("link") != std::string::npos)
+                e.size = 0;
             e.path = pbNetJoin(path, e.name);
             entries.push_back(e);
         }
@@ -391,6 +399,8 @@ public:
                     const size_t arrow = e.name.find(" -> ");
                     if (arrow != std::string::npos)
                         e.name = e.name.substr(0, arrow);
+                    // the size is that of the link, the one of the file is not told
+                    e.size = 0;
                 }
             } else if (words.size() >= 4 && words[0].size() >= 8 && words[0][2] == '-') {
                 int mo = 0, d = 0, y = 0, h = 0, mi = 0;
@@ -432,8 +442,8 @@ public:
         return true;
     }
 
-    virtual bool upload(const std::string & localFile, const std::string & folder, const std::string & name,
-                        PbNetProgress progress, void * data)
+    virtual bool put(const std::string & localFile, const std::string & folder, const std::string & name,
+                     PbNetProgress progress, void * data)
     {
         WebRequest rq;
         prepare(rq);
@@ -447,21 +457,46 @@ public:
         return true;
     }
 
-    /// The path for a command. libcurl reads the path of an FTP address from the folder the login
-    /// opens, so the lists and the files are there; a command with a path from the top of the
-    /// server ("DELE /a.fb2") would name another file on a server whose login opens a folder of
-    /// its own.
-    std::string relative(const std::string & path)
+    /// The path for a command, from the top of the server. libcurl reads the path of an FTP address
+    /// from the folder the login opens, so the lists and the files are there, and the path of a command
+    /// begins with that folder. A path without it ("DELE a.fb2") is read from the folder the last
+    /// transfer left the connection in: the connection is kept, and a file was looked for there.
+    std::string absolute(const std::string & path)
     {
         const std::string p = full(path);
-        return p.size() > 1 ? p.substr(1) : std::string(".");
+        // (a server that does not tell its folder: the path from where the connection stands)
+        if (_entry.empty())
+            return p.size() > 1 ? p.substr(1) : std::string(".");
+        return cleanPath(_entry + "/" + p);
     }
 
-    bool command(const std::string & cmd)
+    /// the folder the login opens is asked for once; without an answer no command goes: it would go to
+    /// another folder
+    bool entry()
+    {
+        if (_entryKnown)
+            return true;
+        WebRequest rq;
+        prepare(rq);
+        rq.noBody = true;
+        rq.freshConnection = true;
+        if (!web::request(_base + "/", rq, NULL, NULL)) {
+            error = requestError(rq);
+            return false;
+        }
+        _entryKnown = true;
+        _entry = rq.ftpEntryPath;
+        CRLog::info("FTP: the login opens the folder \"%s\"", _entry.c_str());
+        return true;
+    }
+
+    bool command(const std::string & cmd, const std::string & second = std::string())
     {
         WebRequest rq;
         prepare(rq);
         rq.quote.push_back(cmd);
+        if (!second.empty())
+            rq.quote.push_back(second);
         rq.noBody = true;
         if (!web::request(_base + "/", rq, NULL, NULL)) {
             error = rq.curlCode == CURLE_QUOTE_ERROR ? tr("The server refused it.") + " (" + rq.error + ")"
@@ -473,12 +508,22 @@ public:
 
     virtual bool remove(const std::string & path, bool dir)
     {
-        return command((dir ? "RMD " : "DELE ") + relative(path));
+        return entry() && command((dir ? "RMD " : "DELE ") + absolute(path));
     }
 
     virtual bool makeFolder(const std::string & folder, const std::string & name)
     {
-        return command("MKD " + relative(pbNetJoin(folder, name)));
+        return entry() && command("MKD " + absolute(pbNetJoin(folder, name)));
+    }
+
+    virtual bool rename(const std::string & path, bool, const std::string & folder, const std::string & name)
+    {
+        return entry() && command("RNFR " + absolute(path), "RNTO " + absolute(pbNetJoin(folder, name)));
+    }
+
+    virtual std::string where(const std::string & path)
+    {
+        return lowerAscii(_base) + "|" + (server.anonymous ? std::string() : server.user) + "|" + full(path);
     }
 };
 
@@ -649,8 +694,8 @@ public:
         return true;
     }
 
-    virtual bool upload(const std::string & localFile, const std::string & folder, const std::string & name,
-                        PbNetProgress progress, void * data)
+    virtual bool put(const std::string & localFile, const std::string & folder, const std::string & name,
+                     PbNetProgress progress, void * data)
     {
         WebRequest rq;
         prepare(rq);
@@ -665,10 +710,15 @@ public:
         return true;
     }
 
-    bool simple(const char * method, const std::string & url)
+    bool simple(const char * method, const std::string & url, const std::string & header1 = std::string(),
+                const std::string & header2 = std::string())
     {
         WebRequest rq;
         prepare(rq);
+        if (!header1.empty())
+            rq.headers.push_back(header1);
+        if (!header2.empty())
+            rq.headers.push_back(header2);
         rq.timeout = 60;
         rq.method = method;
         std::string answer;
@@ -687,6 +737,18 @@ public:
     virtual bool makeFolder(const std::string & folder, const std::string & name)
     {
         return simple("MKCOL", urlOf(pbNetJoin(folder, name), true));
+    }
+
+    virtual bool rename(const std::string & path, bool dir, const std::string & folder, const std::string & name)
+    {
+        // over nothing: a server left to its own way deletes what is there first (RFC 4918)
+        return simple("MOVE", urlOf(path, dir), "Destination: " + urlOf(pbNetJoin(folder, name), dir), "Overwrite: F");
+    }
+
+    virtual std::string where(const std::string & path)
+    {
+        const size_t scheme = _origin.find("://");
+        return "dav" + lowerAscii(scheme == std::string::npos ? _origin : _origin.substr(scheme)) + full(path);
     }
 };
 
@@ -917,8 +979,8 @@ public:
         return ok;
     }
 
-    virtual bool upload(const std::string & localFile, const std::string & folder, const std::string & name,
-                        PbNetProgress progress, void * data)
+    virtual bool put(const std::string & localFile, const std::string & folder, const std::string & name,
+                     PbNetProgress progress, void * data)
     {
         if (!connect())
             return false;
@@ -933,11 +995,8 @@ public:
             error = tr("The file of the reader cannot be read.");
             return false;
         }
-        // sent under another name and renamed when it is whole: a transfer broken off leaves the
-        // book the server had under this name as it was
         const std::string target = full(pbNetJoin(folder, name));
-        const std::string part = target + ".part";
-        struct smb2fh * fh = smb2_open(_smb, part.c_str(), O_WRONLY | O_CREAT | O_TRUNC);
+        struct smb2fh * fh = smb2_open(_smb, target.c_str(), O_WRONLY | O_CREAT | O_TRUNC);
         if (fh == NULL) {
             fclose(in);
             error = failed("create");
@@ -981,22 +1040,7 @@ public:
             error = failed("close");
             ok = false;
         }
-        if (!ok) {
-            smb2_unlink(_smb, part.c_str());
-            return false;
-        }
-        // (SMB renames onto no file that is there: the old one goes first)
-        struct smb2_stat_64 old;
-        if (smb2_stat(_smb, target.c_str(), &old) == 0 && smb2_unlink(_smb, target.c_str()) < 0) {
-            error = failed("unlink");
-            smb2_unlink(_smb, part.c_str());
-            return false;
-        }
-        if (smb2_rename(_smb, part.c_str(), target.c_str()) < 0) {
-            error = failed("rename");
-            return false;
-        }
-        return true;
+        return ok;
     }
 
     virtual bool remove(const std::string & path, bool dir)
@@ -1020,6 +1064,23 @@ public:
             return false;
         }
         return true;
+    }
+
+    virtual bool rename(const std::string & path, bool, const std::string & folder, const std::string & name)
+    {
+        if (!connect())
+            return false;
+        if (smb2_rename(_smb, full(path).c_str(), full(pbNetJoin(folder, name)).c_str()) < 0) {
+            error = failed("rename");
+            return false;
+        }
+        return true;
+    }
+
+    virtual std::string where(const std::string & path)
+    {
+        // (the names of SMB do not tell the case of the letters)
+        return lowerAscii("smb://" + _host + "/" + _share + "/" + full(path));
     }
 };
 
@@ -1172,6 +1233,57 @@ std::string pbNetParent(const std::string & path)
     if (slash == std::string::npos || slash == 0)
         return "/";
     return p.substr(0, slash);
+}
+
+bool PbNetSource::upload(const std::string & localFile, const std::string & folder, const std::string & name, bool replace,
+                         PbNetProgress progress, void * data)
+{
+    nameTaken = false;
+    const std::string partName = name + PB_OP_PART, part = pbNetJoin(folder, partName);
+    if (!put(localFile, folder, partName, progress, data)) {
+        const std::string why = error;
+        remove(part, false);
+        error = why;
+        return false;
+    }
+    if (rename(part, false, folder, name))
+        return true;
+    // Is the name taken (SMB, WebDAV and many FTP servers rename onto none)? Only a file seen there goes, and
+    // only when it may.
+    std::string why = error, there;
+    std::vector<PbNetEntry> entries;
+    if (!list(folder, entries)) {
+        // the server is gone: the whole file stays there under the temporary name
+        error = why;
+        return false;
+    }
+    bool dir = false;
+    // (a server that tells the case of the letters may have both: the very name goes first)
+    for (size_t i = 0; i < entries.size(); i++)
+        if (entries[i].name == name || (there.empty() && pbFoldName(entries[i].name) == pbFoldName(name))) {
+            there = entries[i].path;
+            dir = entries[i].dir;
+        }
+    if (!there.empty() && (!replace || dir)) {
+        nameTaken = true;
+        error = tr("There is already a file or a folder of that name.");
+        remove(part, false);
+        error = tr("There is already a file or a folder of that name.");
+        return false;
+    }
+    if (there.empty()) {
+        // a server that takes files and renames none
+        remove(part, false);
+        return put(localFile, folder, name, progress, data);
+    }
+    if (!remove(there, false)) {
+        why = error;
+        remove(part, false);
+        error = why;
+        return false;
+    }
+    // (when this fails the new file stays under the temporary name: the old one is gone)
+    return rename(part, false, folder, name);
 }
 
 PbNetSource * PbNetSource::create(const PbNetServer & server)

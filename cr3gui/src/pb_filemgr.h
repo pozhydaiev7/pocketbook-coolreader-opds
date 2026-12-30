@@ -15,7 +15,17 @@
  * (the owner). A tap opens a folder or a book; a long tap gives the menu of the row (open,
  * information, delete, a folder to the favourites or out of them, a book sent to a network folder;
  * a file of a server downloaded or deleted, a folder made there). A tap on a file of a server
- * downloads it to the folder of the downloads. The titles and the covers are read from the files
+ * downloads it to the folder of the downloads.
+ *
+ * There are two panels, one of them on the screen, as in the file managers of phones (Total
+ * Commander for Android; asked for by a tester): the strip at the right edge shows the other one, the
+ * plus in it makes a folder. A tap on the cover or on the picture of a row marks it; while something
+ * is marked, the buttons at the bottom copy or move it to the folder of the other panel, or delete
+ * it. Either panel may be a folder of the reader or of a server (pb_fileops.h does the work, whole
+ * folders with everything in them). A book moved or copied inside the reader keeps its place, its
+ * bookmarks and the state of a PDF (the owner: not on a server).
+ *
+ * The titles and the covers are read from the files
  * after the screen is shown (pb_filemeta.h): the names of the files come first, the rest replaces
  * them screen by screen.
  */
@@ -23,12 +33,15 @@
 #define PB_FILEMGR_H_INCLUDED
 
 #include <crgui.h>
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 // The settings of the manager (the folder "File manager settings" of the settings). The names of
 // CoolReader for Android are in brackets.
-/// 0: the rows with the cover and three lines; 1: one line a row (app.browser.simple.mode)
+/// 0: the rows with the cover and three lines; 1: one line a row (app.browser.simple.mode); 2: one
+/// line in a smaller font
 #define PROP_FM_SIMPLE      "cr3.pocketbook.files.simple"
 /// the covers of the books in the rows (app.browser.coverpages)
 #define PROP_FM_COVERS      "cr3.pocketbook.files.covers"
@@ -45,6 +58,8 @@
 #define PROP_FM_HIDE_EMPTY  "cr3.pocketbook.files.hide.empty"
 /// the folders and files whose names begin with a dot are shown
 #define PROP_FM_HIDDEN      "cr3.pocketbook.files.hidden"
+/// the files that are no books are shown too
+#define PROP_FM_ALL_FILES   "cr3.pocketbook.files.all"
 /// PbFmStart: what a start from the item of the Applications screen shows (app.startup.action)
 #define PROP_FM_START       "cr3.pocketbook.files.start"
 /// the favourite folders: .0, .1, ... ; an empty one ends the list
@@ -81,15 +96,21 @@ enum PbFmCommands {
     PB_FM_CMD_ROOT,         // the first screen
     PB_FM_CMD_OPEN,         // + param: index; from the menu of a long tap
     PB_FM_CMD_INFO,         // + param: index
-    PB_FM_CMD_DELETE,       // + param: index; asks first
-    PB_FM_CMD_DELETE_APPLY,
+    PB_FM_CMD_DELETE,       // + param: index, or -1: the marked rows; asks first
+    PB_FM_CMD_COPY,         // the same, to the folder of the other panel
+    PB_FM_CMD_MOVE,
+    PB_FM_CMD_RENAME,       // + param: index
+    PB_FM_CMD_PANEL,        // the other panel
+    PB_FM_CMD_MARK,         // + param: index; the mark set or taken off
+    PB_FM_CMD_MARK_ALL,
+    PB_FM_CMD_MARK_NONE,
     PB_FM_CMD_FAVORITE_ADD,     // + param: index of a folder
     PB_FM_CMD_FAVORITE_REMOVE,  // + param: index of a folder
     PB_FM_CMD_FAVORITES_EDIT,   // the favourite folders from the settings: a tap takes one out
     PB_FM_CMD_HOME,             // the first screen (from the first screen: back to the book)
     PB_FM_CMD_DOWNLOAD,         // + param: index of a file of a server
     PB_FM_CMD_UPLOAD_TO,        // + param: the server; the book of the menu of the long tap
-    PB_FM_CMD_NEW_FOLDER,       // a folder made in the folder of the server shown
+    PB_FM_CMD_NEW_FOLDER,       // a folder made in the folder shown
     PB_FM_CMD_SERVER_ADD,       // + param: the kind (pb_netsrc.h)
     PB_FM_CMD_SERVER_EDIT,      // + param: the server; its card
     PB_FM_CMD_SERVER_DELETE,    // + param: the server; asks first
@@ -98,7 +119,6 @@ enum PbFmCommands {
     PB_FM_CMD_CARD_CHECK,       // the connection to the server tried
     PB_FM_CMD_CARD_OPEN,        // the server of the card opened
     PB_FM_CMD_DOWNLOAD_DIR,     // the folder of the downloads typed (from the settings)
-    PB_FM_CMD_REMOTE_DELETE,    // + param: index of a file or a folder of a server; asks first
     PB_FM_CMD_TYPED,            // the keyboard gave its text (param 1) or was left (0)
     PB_FM_CMD_CARD_FIELD_FIRST = 60100, // + the field of the card to type
     PB_FM_CMD_CARD_FIELD_LAST = 60199,
@@ -132,15 +152,11 @@ public:
     void contextChosen(int index);
     /// the menu of the kinds of a new server was answered
     void kindChosen(int index);
-    /// the question of the deletion was answered
-    void deleteAnswered(int button);
-    /// the question of the deletion, asked by its timer after the list is on the screen (a question
-    /// of the firmware is closed when the screen is drawn over it)
-    void askDeleteNow();
     /// The program shows a book it was started with: the next start from the item of the
     /// Applications screen opens the book, not the manager it was left in before.
     void bookShown();
-    /// a question of the network servers, asked by its timer after the list is on the screen
+    /// a question, asked by its timer after the list is on the screen (a question of the firmware is
+    /// closed when the screen is drawn over it)
     void askNow();
     /// that question was answered
     void answered(int button);
@@ -161,12 +177,13 @@ private:
         E_SERVER,       // a network server on the first screen
         E_ADD_SERVER,   // "Add a server"
         E_RFOLDER,      // a folder of a server
-        E_RFILE         // a file of a server
+        E_RFILE,        // a file of a server
+        E_FILE          // a file of the reader that is no book (PROP_FM_ALL_FILES)
     };
     // a question of the firmware asked after the list is on the screen
-    enum Ask { ASK_NONE, ASK_DELETE, ASK_REMOTE_DELETE, ASK_REPLACE, ASK_OPEN, ASK_SERVER_DELETE };
+    enum Ask { ASK_NONE, ASK_JOB_DELETE, ASK_JOB_REPLACE, ASK_REPLACE, ASK_OPEN, ASK_SERVER_DELETE };
     // what the keyboard of the firmware was opened for
-    enum Typing { TYPE_NONE, TYPE_FIELD, TYPE_NEW_FOLDER, TYPE_DOWNLOAD_DIR };
+    enum Typing { TYPE_NONE, TYPE_FIELD, TYPE_NEW_FOLDER, TYPE_RENAME, TYPE_DOWNLOAD_DIR };
     struct Entry {
         EntryType type;
         std::string path;   // a book in an archive of the history: "archive.zip@/book.fb2"
@@ -185,13 +202,35 @@ private:
                   books(-1), folders(-1), server(-1) {}
     };
 
+    // What a panel shows. The manager is the panel on the screen (_place, _entries...: every
+    // function works with it), the other one waits in _other: swapPanels() changes them over.
+    struct Panel {
+        Place place;
+        std::string folder;         // the folder of PLACE_FOLDER
+        std::vector<Entry> entries;
+        std::set<std::string> marks; // the paths of the rows marked
+        int screen;                 // the screen of the list shown, from 0
+        int server;                 // the server of PLACE_REMOTE
+        std::string remotePath;     // its folder shown
+        class PbNetSource * source; // the connection to a server; NULL: none yet
+        int sourceServer;
+        std::string emptyText;      // the text of a list without rows (the error of a server)
+        Panel() : place(PLACE_ROOT), screen(0), server(-1), remotePath("/"), source(NULL), sourceServer(-1) {}
+    };
+    Panel _other;
+    int _panel;                     // the number of the panel on the screen: 0 or 1
+    bool _restored;                 // the panels of the state file were taken
+    struct FmJob * _job;            // the copying, moving or deletion planned, waiting for an answer
+    std::string _renamePath;        // the file or the folder renamed
+    bool _wholeUpdate;              // the next place is shown with a refresh of the whole screen
+
     Place _place;
     std::string _folder;            // the folder of PLACE_FOLDER
     std::vector<Entry> _entries;
+    std::set<std::string> _marks;
     int _screen;                    // the screen of the list shown, from 0
     int _rows;                      // rows of a screen
     int _menuIndex;                 // the row of the menu of a long tap
-    int _deleteIndex;               // the book asked about
     bool _shown;                    // a screen of the manager is on the screen
     bool _fromSettings;             // the favourites were opened from the settings
     // A menu, a question or a message of the firmware is over the list: the rows are not read and
@@ -214,18 +253,40 @@ private:
     Ask _ask;
     int _askIndex;                  // the row the question is about
     std::string _askName;           // what the question names
-    std::string _askPath;           // the path on the server the question is about
-    bool _askDir;
     int _uploadIndex;               // the book of the menu of a long tap sent to a server
     std::string _downloaded;        // the book just downloaded
 
-    void showList(CRGUIWindowManager * wm);
+    /// whole: the whole screen is refreshed whatever the settings of the reader say: nothing of the
+    /// other panel or of a window of the firmware shines through
+    void showList(CRGUIWindowManager * wm, bool whole = false);
     void goPlace(CRGUIWindowManager * wm, Place place, const std::string & folder, int screen = 0);
     void readRoot();
     void readRemote();
     void insertHome();
+    // two panels
+    void swapPanels();
+    void restorePanels();
+    void switchPanel();
+    bool twoPanels() const { return !(_place == PLACE_FAVORITES && _fromSettings); }
+    /// the row can be marked, copied, moved and deleted
+    bool isFile(int index) const;
+    bool isMarked(int index) const;
+    void toggleMark(int index);
+    // the files
+    void startJob(int kind, int index);
+    void runJob(bool replace);
+    void dropJob();
+    lString32 jobDeleteQuestion();
+    void renameTo(const std::string & name);
+    void newFolder(const std::string & name);
+    void filesPlaced(const std::vector<std::pair<std::string, std::string> > & files,
+                     const std::vector<std::pair<std::string, std::string> > & folders, bool copy);
+    bool holdsOpenBook(const std::string & path);
+    /// the place shown is read again
+    void reread(bool whole = false);
     bool ensureSource(int server);
     void dropSource();
+    void dropSources();
     void downloadEntry(int index, bool replace);
     void uploadBook(int index, int server);
     void showCard(CRGUIWindowManager * wm);
@@ -250,6 +311,7 @@ private:
     void writeState();
     std::string rootOf(const std::string & folder);
     lString32 caption();
+    lString32 placeName();
     bool hiddenShown();
 
 public:

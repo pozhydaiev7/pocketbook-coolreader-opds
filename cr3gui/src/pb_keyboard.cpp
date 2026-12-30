@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "mainwnd.h"
+#include "pb_linepic.h"
 
 extern V3DocViewWin * main_win;
 extern lString32 currentLang;
@@ -205,7 +206,7 @@ void PbKeyboard::drawTextField(LVDrawBuf & buf, bool invert)
     int line = _line;
     // text field: the text with the cursor; the starting text is selected (inverted)
     buf.FillRect(_textRc, 0xFFFFFF);
-    buf.DrawFrame(_textRc, 0x000000, line);
+    picFrame(buf, _textRc, _textRc.height() / 4, line, 0x000000, 0xFFFFFF);
     lvRect inner = _textRc;
     int textPad = _textFont->getHeight() / 3;
     inner.left += textPad;
@@ -234,7 +235,7 @@ void PbKeyboard::drawTextField(LVDrawBuf & buf, bool invert)
 }
 
 // Keys are black on white only: gray keys blink on e-ink when the screen is updated around them.
-// The service keys have bold labels; Shift turned on is inverted.
+// The service keys have bold labels.
 void PbKeyboard::drawKey(LVDrawBuf & buf, int index, bool invert)
 {
     const Key & k = _keys[index];
@@ -245,7 +246,10 @@ void PbKeyboard::drawKey(LVDrawBuf & buf, int index, bool invert)
     rc.right -= gap;
     rc.top += gap;
     rc.bottom -= gap;
-    buf.DrawFrame(rc, 0x000000, _line);
+    // a key pressed and Shift turned on have a thick frame: a key filled with black and emptied again leaves
+    // its shadow on the screen
+    const bool dark = (k.code == PBK_SHIFT && _shift) != (index == _pressed);
+    picFrame(buf, rc, rc.height() / 5, dark ? _line * 4 : _line, 0x000000, 0xFFFFFF);
     lString32 l = label(k);
     if (!l.empty()) {
         LVFontRef font = k.code < 0 ? _keyBoldFont : _keyFont;
@@ -255,9 +259,6 @@ void PbKeyboard::drawKey(LVDrawBuf & buf, int index, bool invert)
         font->DrawTextString(&buf, rc.left + (rc.width() - w) / 2, rc.top + (rc.height() - font->getHeight()) / 2,
                              l.c_str(), l.length(), U'?', NULL, false, 0);
     }
-    bool dark = (k.code == PBK_SHIFT && _shift) != (index == _pressed);
-    if (dark)
-        buf.InvertRect(rc.left, rc.top, rc.right, rc.bottom);
     if (invert)
         buf.InvertRect(k.rc.left, k.rc.top, k.rc.right, k.rc.bottom);
 }

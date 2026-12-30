@@ -25,6 +25,8 @@
 #endif
 
 #include "mainwnd.h"
+#include "pb_batterypic.h"
+#include "pb_busy.h"
 #include "pb_textcolor.h"
 
 
@@ -85,19 +87,6 @@ DECL_DEF_CR_FONT_SIZES;
 
 #define PROGRESS_ICON_FILE lString32("cr3_wait_icon.png")
 
-/// Battery gauge icon for the page header; enlarged on high-density PocketBook screens.
-static LVImageSourceRef batteryIcon( const char ** xpm )
-{
-    LVImageSourceRef img = LVCreateXPMImageSource( xpm );
-#ifdef CR_POCKETBOOK
-    int k = pbScaledSize(2); // 3 on high-density screens, 2 otherwise
-    if ( k > 2 && !img.isNull() )
-        img = LVCreateStretchFilledTransform( img, img->GetWidth() * k / 2, img->GetHeight() * k / 2,
-                                              IMG_TRANSFORM_STRETCH, IMG_TRANSFORM_STRETCH );
-#endif
-    return img;
-}
-
 V3DocViewWin::V3DocViewWin( CRGUIWindowManager * wm, lString32 dataDir )
 : CRViewDialog ( wm, lString32::empty_str, lString8::empty_str, lvRect(), false, false ), _dataDir(dataDir), _settingsSaveFailed(false), _historySaveFailed(false), _loadFileStart(0),
   _loadingFile(false), _layoutOfLoad(false), _layoutStart(0), _layoutWork(false), _layoutIcon(false), _lastLayoutMs(-1), _lastPageCount(0)
@@ -118,273 +107,18 @@ V3DocViewWin::V3DocViewWin( CRGUIWindowManager * wm, lString32 dataDir )
     //CRLog::debug("Skin file is %s", s8.c_str() );
     //loadSkin( skinfile );
 
-#define BATTERY_HEADER \
-        "36 19 5 1", \
-        "0 c #000000", \
-        "X c #000000", \
-        "o c #AAAAAA", \
-        ". c #FFFFFF", \
-        "  c None",
-
-
+    // the charging, the levels, the charging beside a number, the outline for a number
+    // (LVDocView::drawBatteryState)
+    const int batteryWidth = pbScaledSize( 36 ), batteryHeight = pbScaledSize( 19 );
     LVRefVec<LVImageSource> icons;
-    static const char * battery8[] = {
-        BATTERY_HEADER
-        "   .................................",
-        "   .0000000000000000000000000000000.",
-        "   .0.............................0.",
-        "   .0.XXXXXX.XXXXXX.XXXXXX.XXXXXX.0.",
-        "....0.XXXXXX.XXXXXX.XXXXXX.XXXXXX.0.",
-        ".0000.XXXXXX.XXXXXX.XXXXXX.XXXXXX.0.",
-        ".0..0.XXXXXX.XXXXXX.XXXXXX.XXXXXX.0.",
-        ".0..0.XXXXXX.XXXXXX.XXXXXX.XXXXXX.0.",
-        ".0..0.XXXXXX.XXXXXX.XXXXXX.XXXXXX.0.",
-        ".0..0.XXXXXX.XXXXXX.XXXXXX.XXXXXX.0.",
-        ".0..0.XXXXXX.XXXXXX.XXXXXX.XXXXXX.0.",
-        ".0..0.XXXXXX.XXXXXX.XXXXXX.XXXXXX.0.",
-        ".0..0.XXXXXX.XXXXXX.XXXXXX.XXXXXX.0.",
-        ".0000.XXXXXX.XXXXXX.XXXXXX.XXXXXX.0.",
-        "....0.XXXXXX.XXXXXX.XXXXXX.XXXXXX.0.",
-        "   .0.XXXXXX.XXXXXX.XXXXXX.XXXXXX.0.",
-        "   .0.............................0.",
-        "   .0000000000000000000000000000000.",
-        "   .................................",
-    };
-    static const char * battery7[] = {
-        BATTERY_HEADER
-        "   .................................",
-        "   .0000000000000000000000000000000.",
-        "   .0.............................0.",
-        "   .0.oooooo.XXXXXX.XXXXXX.XXXXXX.0.",
-        "....0.oooooo.XXXXXX.XXXXXX.XXXXXX.0.",
-        ".0000.oooooo.XXXXXX.XXXXXX.XXXXXX.0.",
-        ".0..0.oooooo.XXXXXX.XXXXXX.XXXXXX.0.",
-        ".0..0.oooooo.XXXXXX.XXXXXX.XXXXXX.0.",
-        ".0..0.oooooo.XXXXXX.XXXXXX.XXXXXX.0.",
-        ".0..0.oooooo.XXXXXX.XXXXXX.XXXXXX.0.",
-        ".0..0.oooooo.XXXXXX.XXXXXX.XXXXXX.0.",
-        ".0..0.oooooo.XXXXXX.XXXXXX.XXXXXX.0.",
-        ".0..0.oooooo.XXXXXX.XXXXXX.XXXXXX.0.",
-        ".0000.oooooo.XXXXXX.XXXXXX.XXXXXX.0.",
-        "....0.oooooo.XXXXXX.XXXXXX.XXXXXX.0.",
-        "   .0.oooooo.XXXXXX.XXXXXX.XXXXXX.0.",
-        "   .0.............................0.",
-        "   .0000000000000000000000000000000.",
-        "   .................................",
-    };
-    static const char * battery6[] = {
-        BATTERY_HEADER
-        "   .................................",
-        "   .0000000000000000000000000000000.",
-        "   .0.............................0.",
-        "   .0........XXXXXX.XXXXXX.XXXXXX.0.",
-        "....0........XXXXXX.XXXXXX.XXXXXX.0.",
-        ".0000........XXXXXX.XXXXXX.XXXXXX.0.",
-        ".0..0........XXXXXX.XXXXXX.XXXXXX.0.",
-        ".0..0........XXXXXX.XXXXXX.XXXXXX.0.",
-        ".0..0........XXXXXX.XXXXXX.XXXXXX.0.",
-        ".0..0........XXXXXX.XXXXXX.XXXXXX.0.",
-        ".0..0........XXXXXX.XXXXXX.XXXXXX.0.",
-        ".0..0........XXXXXX.XXXXXX.XXXXXX.0.",
-        ".0..0........XXXXXX.XXXXXX.XXXXXX.0.",
-        ".0000........XXXXXX.XXXXXX.XXXXXX.0.",
-        "....0........XXXXXX.XXXXXX.XXXXXX.0.",
-        "   .0........XXXXXX.XXXXXX.XXXXXX.0.",
-        "   .0.............................0.",
-        "   .0000000000000000000000000000000.",
-        "   .................................",
-    };
-    static const char * battery5[] = {
-        BATTERY_HEADER
-        "   .................................",
-        "   .0000000000000000000000000000000.",
-        "   .0.............................0.",
-        "   .0........oooooo.XXXXXX.XXXXXX.0.",
-        "....0........oooooo.XXXXXX.XXXXXX.0.",
-        ".0000........oooooo.XXXXXX.XXXXXX.0.",
-        ".0..0........oooooo.XXXXXX.XXXXXX.0.",
-        ".0..0........oooooo.XXXXXX.XXXXXX.0.",
-        ".0..0........oooooo.XXXXXX.XXXXXX.0.",
-        ".0..0........oooooo.XXXXXX.XXXXXX.0.",
-        ".0..0........oooooo.XXXXXX.XXXXXX.0.",
-        ".0..0........oooooo.XXXXXX.XXXXXX.0.",
-        ".0..0........oooooo.XXXXXX.XXXXXX.0.",
-        ".0000........oooooo.XXXXXX.XXXXXX.0.",
-        "....0........oooooo.XXXXXX.XXXXXX.0.",
-        "   .0........oooooo.XXXXXX.XXXXXX.0.",
-        "   .0.............................0.",
-        "   .0000000000000000000000000000000.",
-        "   .................................",
-    };
-    static const char * battery4[] = {
-        BATTERY_HEADER
-        "   .................................",
-        "   .0000000000000000000000000000000.",
-        "   .0.............................0.",
-        "   .0...............XXXXXX.XXXXXX.0.",
-        "....0...............XXXXXX.XXXXXX.0.",
-        ".0000...............XXXXXX.XXXXXX.0.",
-        ".0..0...............XXXXXX.XXXXXX.0.",
-        ".0..0...............XXXXXX.XXXXXX.0.",
-        ".0..0...............XXXXXX.XXXXXX.0.",
-        ".0..0...............XXXXXX.XXXXXX.0.",
-        ".0..0...............XXXXXX.XXXXXX.0.",
-        ".0..0...............XXXXXX.XXXXXX.0.",
-        ".0..0...............XXXXXX.XXXXXX.0.",
-        ".0000...............XXXXXX.XXXXXX.0.",
-        "....0...............XXXXXX.XXXXXX.0.",
-        "   .0...............XXXXXX.XXXXXX.0.",
-        "   .0.............................0.",
-        "   .0000000000000000000000000000000.",
-        "   .................................",
-    };
-    static const char * battery3[] = {
-        BATTERY_HEADER
-        "   .................................",
-        "   .0000000000000000000000000000000.",
-        "   .0.............................0.",
-        "   .0...............oooooo.XXXXXX.0.",
-        "....0...............oooooo.XXXXXX.0.",
-        ".0000...............oooooo.XXXXXX.0.",
-        ".0..0...............oooooo.XXXXXX.0.",
-        ".0..0...............oooooo.XXXXXX.0.",
-        ".0..0...............oooooo.XXXXXX.0.",
-        ".0..0...............oooooo.XXXXXX.0.",
-        ".0..0...............oooooo.XXXXXX.0.",
-        ".0..0...............oooooo.XXXXXX.0.",
-        ".0..0...............oooooo.XXXXXX.0.",
-        ".0000...............oooooo.XXXXXX.0.",
-        "....0...............oooooo.XXXXXX.0.",
-        "   .0...............oooooo.XXXXXX.0.",
-        "   .0.............................0.",
-        "   .0000000000000000000000000000000.",
-        "   .................................",
-    };
-    static const char * battery2[] = {
-        BATTERY_HEADER
-        "   .................................",
-        "   .0000000000000000000000000000000.",
-        "   .0.............................0.",
-        "   .0......................XXXXXX.0.",
-        "....0......................XXXXXX.0.",
-        ".0000......................XXXXXX.0.",
-        ".0..0......................XXXXXX.0.",
-        ".0..0......................XXXXXX.0.",
-        ".0..0......................XXXXXX.0.",
-        ".0..0......................XXXXXX.0.",
-        ".0..0......................XXXXXX.0.",
-        ".0..0......................XXXXXX.0.",
-        ".0..0......................XXXXXX.0.",
-        ".0000......................XXXXXX.0.",
-        "....0......................XXXXXX.0.",
-        "   .0......................XXXXXX.0.",
-        "   .0.............................0.",
-        "   .0000000000000000000000000000000.",
-        "   .................................",
-    };
-    static const char * battery1[] = {
-        BATTERY_HEADER
-        "   .................................",
-        "   .0000000000000000000000000000000.",
-        "   .0.............................0.",
-        "   .0......................oooooo.0.",
-        "....0......................oooooo.0.",
-        ".0000......................oooooo.0.",
-        ".0..0......................oooooo.0.",
-        ".0..0......................oooooo.0.",
-        ".0..0......................oooooo.0.",
-        ".0..0......................oooooo.0.",
-        ".0..0......................oooooo.0.",
-        ".0..0......................oooooo.0.",
-        ".0..0......................oooooo.0.",
-        ".0000......................oooooo.0.",
-        "....0......................oooooo.0.",
-        "   .0......................oooooo.0.",
-        "   .0.............................0.",
-        "   .0000000000000000000000000000000.",
-        "   .................................",
-    };
-    static const char * battery0[] = {
-        BATTERY_HEADER
-        "   .................................",
-        "   .0000000000000000000000000000000.",
-        "   .0.............................0.",
-        "   .0.............................0.",
-        "....0.............................0.",
-        ".0000.............................0.",
-        ".0..0.............................0.",
-        ".0..0.............................0.",
-        ".0..0.............................0.",
-        ".0..0.............................0.",
-        ".0..0.............................0.",
-        ".0..0.............................0.",
-        ".0..0.............................0.",
-        ".0000.............................0.",
-        "....0.............................0.",
-        "   .0.............................0.",
-        "   .0.............................0.",
-        "   .0000000000000000000000000000000.",
-        "   .................................",
-    };
-    static const char * battery_charge[] = {
-        BATTERY_HEADER
-        "   .................................",
-        "   .0000000000000000000000000000000.",
-        "   .0.............................0.",
-        "   .0.............................0.",
-        "....0.............................0.",
-        ".0000.............................0.",
-        ".0..0................XX...........0.",
-        ".0..0...............XXXXX.........0.",
-        ".0..0..XXXX........XXXXXXXX.......0.",
-        ".0..0....XXXXXX...XXXX...XXXXX....0.",
-        ".0..0.......XXXXXXXXX.......XXXX..0.",
-        ".0..0.........XXXXXX..............0.",
-        ".0..0............XX...............0.",
-        ".0000.............................0.",
-        "....0.............................0.",
-        "   .0.............................0.",
-        "   .0.............................0.",
-        "   .0000000000000000000000000000000.",
-        "   .................................",
-    };
-    static const char * battery_frame[] = {
-        BATTERY_HEADER
-        "   .................................",
-        "   .0000000000000000000000000000000.",
-        "   .0.............................0.",
-        "   .0.............................0.",
-        "....0.............................0.",
-        ".0000.............................0.",
-        ".0..0.............................0.",
-        ".0..0.............................0.",
-        ".0..0.............................0.",
-        ".0..0.............................0.",
-        ".0..0.............................0.",
-        ".0..0.............................0.",
-        ".0..0.............................0.",
-        ".0000.............................0.",
-        "....0.............................0.",
-        "   .0.............................0.",
-        "   .0.............................0.",
-        "   .0000000000000000000000000000000.",
-        "   .................................",
-    };
-    icons.add( batteryIcon( battery_charge ) );
-//#ifdef NO_BATTERY_GAUGE
-//    icons.add( batteryIcon( battery_frame ) );
-//#else
-    icons.add( batteryIcon( battery0 ) );
-    icons.add( batteryIcon( battery1 ) );
-    icons.add( batteryIcon( battery2 ) );
-    icons.add( batteryIcon( battery3 ) );
-    icons.add( batteryIcon( battery4 ) );
-    icons.add( batteryIcon( battery5 ) );
-    icons.add( batteryIcon( battery6 ) );
-    icons.add( batteryIcon( battery7 ) );
-    icons.add( batteryIcon( battery8 ) );
-//#endif
-    icons.add( batteryIcon( battery_frame ) );
+    icons.add( pbBatteryPicture( PIC_BATTERY PIC_BATTERY_FLASH, batteryWidth, batteryHeight ) );
+    icons.add( pbBatteryPicture( PIC_BATTERY PIC_BATTERY_LOW, batteryWidth, batteryHeight ) );
+    icons.add( pbBatteryPicture( PIC_BATTERY PIC_BATTERY_BAR1, batteryWidth, batteryHeight ) );
+    icons.add( pbBatteryPicture( PIC_BATTERY PIC_BATTERY_BAR2, batteryWidth, batteryHeight ) );
+    icons.add( pbBatteryPicture( PIC_BATTERY PIC_BATTERY_BAR3, batteryWidth, batteryHeight ) );
+    icons.add( pbBatteryPicture( PIC_BATTERY PIC_BATTERY_BAR4, batteryWidth, batteryHeight ) );
+    icons.add( pbBatteryPicture( PIC_BATTERY PIC_BATTERY_FLASH_RIGHT, batteryWidth, batteryHeight ) );
+    icons.add( pbBatteryPicture( PIC_BATTERY, batteryWidth, batteryHeight ) );
     _docview->setBatteryIcons( icons );
     _wm->setBatteryIcons(icons);
     setAccelerators( _wm->getAccTables().get("main") );
@@ -424,13 +158,17 @@ void V3DocViewWin::layoutWorkStarted()
 }
 
 /// The engine reports the progress of a layout. One that started without the icon and takes
-/// long gets it, once. No gauge: redrawn during the layout it made the e-ink screen blink.
+/// long gets it. No gauge; the icon turns its page (pbBusyStep), by an update of its own area.
 void V3DocViewWin::layoutProgress()
 {
     if ( _layoutStart == 0 )
         return;
     layoutWorkStarted();
-    if ( _layoutIcon || layoutClockMs() - _layoutStart < LAYOUT_ICON_LATE_MS )
+    if ( _layoutIcon ) {
+        pbBusyStep();
+        return;
+    }
+    if ( layoutClockMs() - _layoutStart < LAYOUT_ICON_LATE_MS )
         return;
     _layoutIcon = true;
     _wm->showWaitIcon( PROGRESS_ICON_FILE );
@@ -900,6 +638,47 @@ bool V3DocViewWin::saveHistory( lString32 filename, bool exportBookmarks )
         _historySavedFile.clear();
     }
     reportSaveResult(saved, true);
+    return saved;
+}
+
+bool V3DocViewWin::historyPlaced( const std::vector<std::pair<std::string, std::string> > & files, bool copy )
+{
+    if ( files.empty() || _historyFileName.empty() )
+        return true;
+    // what was read here goes to the file first; then the file is changed as a whole: the records
+    // of the books that are not open belong to it, not to this copy of the program (saveHistory)
+    _docview->savePosition();
+    saveHistory( lString32::empty_str, false );
+    LVStreamRef stream = LVOpenFileStream( _historyFileName.c_str(), LVOM_READ );
+    CRFileHist file;
+    const bool read = !stream.isNull() && stream->GetSize() > 0 && file.loadFromStream( stream );
+    stream.Clear();
+    int changed = 0;
+    for ( size_t i = 0; i < files.size(); i++ ) {
+        const lString32 from = Utf8ToUnicode( lString8( files[i].first.c_str() ) );
+        const lString32 to = Utf8ToUnicode( lString8( files[i].second.c_str() ) );
+        _docview->getHistory()->placed( from, to, copy );
+        if ( read )
+            changed += file.placed( from, to, copy );
+    }
+    if ( !read )
+        return saveHistory( lString32::empty_str, false );
+    if ( changed == 0 )
+        return true;
+    file.limit( 32 );
+    LVStreamRef serialized = LVCreateMemoryStream( NULL, 0, false, LVOM_WRITE );
+    lString8 content;
+    const bool known = file.saveToStream( serialized.get() ) && streamContent( serialized, content );
+    const bool saved = known && LVWriteFileAtomic( _historyFileName, serialized );
+    CRLog::info( "history: %d books %s by the file manager, the history file is %s", changed,
+                 copy ? "copied" : "moved", saved ? "written" : "NOT written" );
+    if ( saved ) {
+        _historySaved = content;
+        _historySavedFile = _historyFileName;
+    } else {
+        _historySaved.clear();
+        _historySavedFile.clear();
+    }
     return saved;
 }
 

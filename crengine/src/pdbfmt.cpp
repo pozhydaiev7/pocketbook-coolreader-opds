@@ -560,6 +560,8 @@ private:
         for (int flag = 0x8000; flag; flag >>= 1) {
             if (!(_mobiExtraDataFlags & flag))
                 continue;
+            if (buf.length() < 2)
+                return;
             lInt32 n = buf[buf.length()-1];
             if (flag == 1) {
                 n &= 3;
@@ -570,7 +572,7 @@ private:
                 if (n>0) {
                     //CRLog::trace("block %d: removing %d bytes of multibyte character", index, n);
 
-                    for (int i=n; i>0; i--) {
+                    for (int i=n; i>0 && buf.length()>0; i--) {
                         n = buf[buf.length() - 1];
                         if (!(n & 0x80))
                             break;
@@ -583,7 +585,7 @@ private:
             } else {
                 if (!(n & 0x80)) {
                     lUInt32 n2 = buf[buf.length()-2];
-                    n = (n & 0x7F) | ((n2 & 0x7F) << 16);
+                    n = (n & 0x7F) | ((n2 & 0x7F) << 7); // seven bits a byte
                 } else {
                     n = n & 0x7F;
                 }
@@ -611,6 +613,52 @@ private:
 //                }
 //            }
         }
+    }
+
+    static lUInt32 bigEndian( const lUInt8 * p ) {
+        return ((lUInt32)p[0] << 24) | ((lUInt32)p[1] << 16) | ((lUInt32)p[2] << 8) | p[3];
+    }
+
+    /// A MOBI of version 8 (KF8): the text is followed by other parts, the style sheets and the SVG
+    /// drawings of the book; the record FDST tells where each begins and ends. They were shown as the last
+    /// pages of the book. The text ends now where its part does, and a drawing that only holds a picture
+    /// (the cover made by Calibre) gives that picture under the number of its part (mobi_flow_N).
+    void readFlows( LVStreamRef stream, LVPDBContainer * container, lUInt32 fdst, lUInt32 firstImage ) {
+        LVArray<lUInt8> table;
+        const int maxFlows = 1000;
+        if ( fdst >= (lUInt32)_records.length() || _records[fdst].size < 20
+                || _records[fdst].size > 12 + maxFlows * 8 || !readRecordNoUnpack( fdst, &table )
+                || memcmp( table.get(), "FDST", 4 ) != 0 )
+            return;
+        const lUInt32 from = bigEndian( table.get() + 4 );
+        const int count = (int)bigEndian( table.get() + 8 );
+        if ( from < 12 || count < 1 || count > maxFlows || from > (lUInt32)table.length()
+                || (lUInt32)count * 8 > (lUInt32)table.length() - from )
+            return;
+        for ( int k = 1; k < count && container; k++ ) {
+            const lUInt32 start = bigEndian( table.get() + from + k * 8 ), end = bigEndian( table.get() + from + k * 8 + 4 );
+            if ( start >= end || end > _textSize || end - start > 0x10000 )
+                continue;
+            lvsize_t bytesRead = 0;
+            LVArray<lUInt8> part;
+            part.addSpace( end - start );
+            if ( Seek( start, LVSEEK_SET, NULL ) != LVERR_OK || Read( part.get(), end - start, &bytesRead ) != LVERR_OK
+                    || bytesRead != end - start )
+                continue;
+            const lString8 text( (const char *)part.get(), part.length() );
+            const int at = text.pos( "kindle:embed:" );
+            if ( text.pos( "<svg" ) < 0 || at < 0 )
+                continue;
+            const int n = mobiPictureNumber( Utf8ToUnicode( text.substr( at + 13, 6 ) ) );
+            const lUInt32 record = firstImage + n - 1;
+            if ( n > 0 && record < (lUInt32)_records.length() )
+                container->addItem( new LVPDBRegionContainerItem( stream, this, lString32(MOBI_FLOW_NAME_PREFIX) + fmt::decimal(k),
+                                                                  _records[record].offset, _records[record].size ) );
+        }
+        Seek( 0, LVSEEK_SET, NULL );
+        const lUInt32 textEnd = bigEndian( table.get() + from + 4 ); // (count is 1 or more)
+        if ( textEnd > 0 && textEnd < _textSize )
+            _textSize = textEnd;
     }
 
     bool readRecordNoUnpack(int index, LVArray<lUInt8> * dstbuf) {
@@ -747,6 +795,7 @@ public:
     bool open( LVStreamRef stream, LVPDBContainer * container, bool validateContent, doc_format_t & contentFormat ) {
         contentFormat = doc_format_none;
         _format = UNKNOWN;
+        lUInt32 fdstRecord = 0, firstImageRecord = 0; // a MOBI of version 8, see readFlows()
         stream->SetPos(0);
         lUInt32 fsize = stream->GetSize();
         PDBHdr hdr = { 0 };
@@ -837,9 +886,22 @@ public:
             if ( _compression==1 )
                 _compression = 0;
             _textSize = preamble.textLength;
-            _recordCount = preamble.firstNonBookIndex - 1;
+            // (a file of the old kind has a short header, without this field: the count of the text records then)
+            if ( preamble.hederLength >= 0x54 - 0x10 && preamble.firstNonBookIndex > 1
+                    && preamble.firstNonBookIndex <= (lUInt32)_records.length() )
+                _recordCount = preamble.firstNonBookIndex - 1;
+            else
+                _recordCount = preamble.recordCount;
             lUInt32 coverOffset = (lUInt32)-1;
             lUInt32 thumbOffset = 0;
+            if (preamble.fileVersion == 8 && preamble.hederLength >= 0xC8 && _records[0].size >= 0xC4) {
+                lUInt8 number[4] = {0, 0, 0, 0};
+                stream->SetPos(_records[0].offset + 0xC0);
+                if (stream->Read(number, 4, NULL) == LVERR_OK) {
+                    fdstRecord = bigEndian(number);
+                    firstImageRecord = preamble.firstImageIndex;
+                }
+            }
             if (preamble.mobiFlags & 0x40) {
                 // EXTH present
                 stream->SetPos(_records[0].offset + 16 + preamble.hederLength);
@@ -857,16 +919,20 @@ public:
                         cnv.rev(&recCount);
                     }
                     LVArray<lUInt8> buf2;
+                    // the numbers are those of the file: nothing is read past the end of its first record
+                    const lvpos_t exthEnd = _records[0].offset + _records[0].size;
                     for (lUInt32 i=0; i<recCount; i++) {
                         lUInt32 recType = 0;
                         lUInt32 recLen = 0;
-                        stream->Read(&recType);
-                        stream->Read(&recLen);
+                        if (stream->GetPos() + 8 > exthEnd || !stream->Read(&recType) || !stream->Read(&recLen))
+                            break;
                         if ( cnv.lsf() ) {
                             cnv.rev(&recType);
                             cnv.rev(&recLen);
                         }
                         buf2.reset();
+                        if (recLen < 8 || recLen - 8 > exthEnd - stream->GetPos())
+                            break;
                         if (recLen > 8) {
                             lvpos_t nextPos = stream->GetPos() + recLen - 8;
                             //================================
@@ -884,9 +950,10 @@ public:
                                     lString8 author((const char *)buf2.get(), recLen - 8);
                                     CRLog::trace("MOBI author: %s", author.c_str());
                                     m_doc_props->setString(DOC_PROP_AUTHORS, Utf8ToUnicode(author));
-                                } else if (recType == 105) {
+                                } else if (recType == 503) {
+                                    // (105, the subject of the book, was taken for its title)
                                     lString8 s((const char *)buf2.get(), recLen - 8);
-                                    CRLog::trace("MOBI subject: %s", s.c_str());
+                                    CRLog::trace("MOBI title: %s", s.c_str());
                                     m_doc_props->setString(DOC_PROP_TITLE, Utf8ToUnicode(s));
                                 }
                             }
@@ -896,6 +963,19 @@ public:
                     }
                 }
             }
+            // no title among the records: the full name of the book, in the encoding of its text
+            if (m_doc_props->getStringDef(DOC_PROP_TITLE, "").empty() && preamble.fullNameLength > 0
+                    && preamble.fullNameLength < 1024 && _records[0].size > preamble.fullNameLength
+                    && preamble.fullNameOffset <= _records[0].size - preamble.fullNameLength) {
+                LVArray<lUInt8> name;
+                name.addSpace(preamble.fullNameLength);
+                stream->SetPos(_records[0].offset + preamble.fullNameOffset);
+                if (stream->Read(name.get(), preamble.fullNameLength, NULL) == LVERR_OK) {
+                    lString8 s((const char *)name.get(), preamble.fullNameLength);
+                    m_doc_props->setString(DOC_PROP_TITLE, preamble.encoding == 65001 ? Utf8ToUnicode(s)
+                                           : ByteToUnicode(s, GetCharsetByte2UnicodeTable(U"windows-1252")));
+                }
+            }
             if (container) {
                 for ( int index=preamble.firstImageIndex; index<_records.length(); index++ ) {
                     stream->SetPos(_records[index].offset);
@@ -903,7 +983,7 @@ public:
                     stream->Read(buf, 16, NULL);
                     //CRLog::debug("Image record %d [%02x %02x %02x %02x %02x]", index, buf[0], buf[1], buf[2], buf[3], buf[4]);
                     const char * fmt = NULL;
-                    if (buf[0]==0xff && buf[1]==0xd8 && buf[2]==0xFF && buf[3]==0xe0)
+                    if (buf[0]==0xff && buf[1]==0xd8 && buf[2]==0xFF) // JFIF, and the Exif of a camera
                         fmt = "jpeg";
                     if (buf[0]==0x89 && buf[1]=='P' && buf[2]=='N' && buf[3]=='G')
                         fmt = "png";
@@ -1040,6 +1120,11 @@ public:
         SetName(_stream->GetName());
         m_mode = LVOM_READ;
 
+        if (fdstRecord > 0)
+            readFlows(stream, container, fdstRecord, firstImageRecord);
+        // the title and the end of the text are read otherwise than before: not from an old cache file
+        if (_format == MOBI)
+            _crc ^= 0x0503;
 
         return true;
     }
@@ -1120,6 +1205,11 @@ public:
         if ( nBytesRead )
             *nBytesRead = bytesRead;
         lUInt8 * dst = (lUInt8 *)buf;
+        // the end of the text may be inside of a record (readFlows)
+        if ( _pos >= _textSize )
+            return LVERR_OK;
+        if ( count > _textSize - _pos )
+            count = _textSize - _pos;
         while ( count > 0 ) {
             if ( ! seek(_pos) ) {
                 if ( _pos>=_textSize )
@@ -1258,7 +1348,16 @@ bool ImportPDBDocument( LVStreamRef & stream, ldomDocument * doc, LVDocViewCallb
         delete pdb;
         return false;
     }
+    // what the file tells of itself stays: set() clears the properties before it copies, and the title and
+    // the author read by open() were lost here
+    static const char * const own[] = { DOC_PROP_TITLE, DOC_PROP_AUTHORS, DOC_PROP_COVER_FILE };
+    lString32 ownValues[3];
+    for ( int i = 0; i < 3; i++ )
+        ownValues[i] = pdb->getDocProps()->getStringDef( own[i], "" );
     pdb->getDocProps()->set(doc->getProps());
+    for ( int i = 0; i < 3; i++ )
+        if ( !ownValues[i].empty() )
+            pdb->getDocProps()->setString( own[i], ownValues[i] );
     stream = LVStreamRef(pdb);
     container->setStream(stream);
     doc->setContainer(LVContainerRef(container));
@@ -1272,6 +1371,8 @@ bool ImportPDBDocument( LVStreamRef & stream, ldomDocument * doc, LVDocViewCallb
     }
 #endif
     doc->getProps()->set(pdb->getDocProps());
+    const lString32 fileTitle = pdb->getFormat() == PDBFile::MOBI ? pdb->getDocProps()->getStringDef(DOC_PROP_TITLE, "")
+                                                                  : lString32::empty_str;
 
     switch ( contentFormat ) {
     case doc_format_html:
@@ -1290,6 +1391,9 @@ bool ImportPDBDocument( LVStreamRef & stream, ldomDocument * doc, LVDocViewCallb
                 if (!parser.Parse()) {
                     return false;
                 }
+                // the parts of a book have titles of their own, the last one was taken for the title of the book
+                if (!fileTitle.empty())
+                    doc->getProps()->setString(DOC_PROP_TITLE, fileTitle);
             }
         }
         break;
