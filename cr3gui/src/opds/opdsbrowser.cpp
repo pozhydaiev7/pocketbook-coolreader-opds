@@ -754,18 +754,13 @@ void OpdsBrowser::showList(CRGUIWindowManager * wm)
     lvRect rc = wm->getScreen()->getRect();
     lString32 caption = u16(feed.title.empty() ? std::string("OPDS") : feed.title);
     OpdsMenu * menu = new OpdsMenu(wm, caption, rc, true);
-    _rows = menu->setupRows(true);
+    menu->setupRows(true);
 
-    int total = (int)feed.entries.size();
-    if (total > entriesOnScreen(0) || !feed.nextHref.empty())
-        _rows = menu->rowsFor(_rows + 1);
-    while (screen > 0 && firstEntryOfScreen(screen) >= total)
-        screen--;
-    int first = firstEntryOfScreen(screen);
-    int count = entriesOnScreen(screen);
-    int last = first + count; // exclusive
-    if (last > total)
-        last = total;
+    // Beside the entries: the row of the catalog menu, on the first screen the search too. The catalog gives its list
+    // in parts: while it has one more part, one more screen is counted.
+    const OpdsCut cut = menu->cut((int)feed.entries.size(), screen, 1, hasSearchRow() ? 1 : 0, 0, !feed.nextHref.empty());
+    screen = cut.screen;
+    _rows = cut.rows;
 
     // the arrow at the caption and the first row: one catalog level up, from the start page
     // back to the book
@@ -781,16 +776,7 @@ void OpdsBrowser::showList(CRGUIWindowManager * wm)
     if (screen == 0 && hasSearchRow())
         menu->add(OPDS_CMD_SEARCH, lString32(_("Search...")));
 
-    // The screens are turned with the arrows of the title. The catalog gives its list in parts:
-    // while it has one more part, one more screen is counted.
-    int screens = 1;
-    while (firstEntryOfScreen(screens) < total)
-        screens++;
-    if (!feed.nextHref.empty())
-        screens++;
-    menu->setScreens(screen, screens);
-
-    for (int i = first; i < last; i++) {
+    for (int i = cut.first; i < cut.last; i++) {
         const opds::Entry & e = feed.entries[i];
         if (e.isBook()) {
             lString32 sub = u16(e.authorsText());

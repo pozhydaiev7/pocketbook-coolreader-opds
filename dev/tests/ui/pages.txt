@@ -66,3 +66,4 @@ quit
 #after ! grep -q "exit 139" ui.log
 #after same 01open 03back
 #after ! same 01open 02forward
+#light 07whole 08width

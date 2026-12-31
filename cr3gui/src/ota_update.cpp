@@ -531,24 +531,14 @@ void PbOta::showList(CRGUIWindowManager * wm)
     menu->setPanel(false);
     menu->setupRows(true);
     int total = (int)_list.size();
-    int rows = menu->rowsFor(total);
-    // a long list is turned with the arrows of the title
-    int perScreen = rows;
-    if (perScreen < 1)
-        perScreen = 1;
-    int screens = total > 0 ? (total + perScreen - 1) / perScreen : 1;
-    if (_listScreen >= screens)
-        _listScreen = screens - 1;
-    if (_listScreen < 0)
-        _listScreen = 0;
+    const OpdsCut cut = menu->cut(total, _listScreen);
+    _listScreen = cut.screen;
     menu->setPageCommands(PB_OTA_CMD_PREV, PB_OTA_CMD_NEXT);
-    menu->setScreens(_listScreen, screens);
     menu->setCloseCommand(PB_OTA_CMD_MENU);
 
     menu->add(PB_OTA_CMD_MENU, lString32(MARK_PREV) + tr("Program update"));
     ota::Version installed = installedVersion();
-    int first = _listScreen * perScreen;
-    for (int i = first; i < total && i < first + perScreen; i++) {
+    for (int i = cut.first; i < cut.last; i++) {
         OpdsItem * item = new OpdsItem(menu, PB_OTA_CMD_VERSION + i, u16(_list[i].version), releaseInfo(_list[i]));
         item->mark = ota::compareVersions(_list[i].parsed, installed) == 0;
         menu->addItem(item);
@@ -623,7 +613,7 @@ void PbOta::showCard(CRGUIWindowManager * wm)
     menu->setPlainRows();
     // the screens of the notes are leafed as the pages of a book: tap zones and swipes
     menu->setBookTurns(true);
-    int rows = menu->setupRows(true);
+    menu->setupRows(true);
     int width = menu->rowTextWidth();
     LVFontRef body = menu->bodyFont;
     LVFontRef head = menu->titleFont;
@@ -674,20 +664,9 @@ void PbOta::showCard(CRGUIWindowManager * wm)
     int total = (int)packed.size();
     // the first screen has two rows of its own: the button that installs and the line about the
     // version; the card of the installed version has the line only
-    rows = menu->rowsFor(total, _cardInfoOnly ? 1 : 2);
-    int firstRows = rows - (_cardInfoOnly ? 1 : 2);
-    if (firstRows < 1)
-        firstRows = 1;
-    int otherRows = rows;
-    if (otherRows < 1)
-        otherRows = 1;
-    int screens = total <= firstRows ? 1 : 1 + (total - firstRows + otherRows - 1) / otherRows;
-    if (_cardScreen >= screens)
-        _cardScreen = screens - 1;
-    if (_cardScreen < 0)
-        _cardScreen = 0;
+    const OpdsCut cut = menu->cut(total, _cardScreen, 0, _cardInfoOnly ? 1 : 2);
+    _cardScreen = cut.screen;
     menu->setPageCommands(PB_OTA_CMD_PREV, PB_OTA_CMD_NEXT);
-    menu->setScreens(_cardScreen, screens);
     menu->setCloseCommand(PB_OTA_CMD_BACK);
 
     lString32 back;
@@ -720,9 +699,7 @@ void PbOta::showCard(CRGUIWindowManager * wm)
         menu->addItem(about);
     }
 
-    int first = _cardScreen == 0 ? 0 : firstRows + (_cardScreen - 1) * otherRows;
-    int count = _cardScreen == 0 ? firstRows : otherRows;
-    for (int i = first; i < total && i < first + count; i++) {
+    for (int i = cut.first; i < cut.last; i++) {
         OpdsItem * item = new OpdsItem(menu, PB_OTA_CMD_LAST, lString32::empty_str, lString32::empty_str,
                                        OpdsItem::TEXT);
         for (int k = 0; k < 2; k++) {

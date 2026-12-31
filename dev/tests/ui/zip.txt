@@ -63,3 +63,4 @@ quit
 #after test -s "ext2/a one.fb2.zip"
 #after grep -q "renamed book.fb2.zip" after/system/state/cr3/.cr3hist
 #after grep -q "b epub.zip" after/system/state/cr3/.cr3hist
+#light 4epub

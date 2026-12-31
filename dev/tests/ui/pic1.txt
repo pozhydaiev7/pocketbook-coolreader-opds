@@ -17,3 +17,4 @@ wait 900
 shot 06cite
 quit
 #after ! grep -q "exit 139" ui.log
+#light 02plus 03turn

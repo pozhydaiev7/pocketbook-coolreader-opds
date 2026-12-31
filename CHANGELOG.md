@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.0.9.3-opds-alpha5 — 2026-12-31
+
+What the owner saw after alpha4, and what its review had put off. Checked in the emulator by day and at night, on the eight
+skins, over every row of the settings; not on a reader yet.
+
+- **The page beside the window of the settings is pale** (the owner: as it is under the touch menu). `CRPocketBookScreen::draw`
+  calls `DimArea` of the firmware for what lies beside the window, on the canvas of the firmware only: the frame of the program
+  keeps the page. A change inside the window is copied and sent by its columns alone, a black and white update would take the
+  grays beside it. Without anti-aliasing the page stays black, as under the touch menu.
+- **A cross in the file manager** (the owner): back to the book from any folder. By keys the long press of Back does it, which
+  went one level up as the short one.
+- **The photographs and drawings of a PDF are not negatives at night** (the owner: the photo of the author on a cover;
+  `pb_photos.h`). `render` notes where the pictures of the page lie (`PbPageDoc::pictures`), the window inverts them back. A
+  picture of more than a half of the page may be a scan: it is looked at, paper is light, of one tone and has print on it. A
+  page of a DjVu is one such picture. On a colour screen the photographs keep their colours. Not covered: a photograph printed on
+  a scanned page, a frame turned by a small angle.
+- **A book with a white background in its styles stayed white at night**, black text of the styles was black on black
+  (`setPageColors`, `inkOnPage`, `groundOnPage`, `lvrend.cpp`). On a dark page a light ground is not drawn, a dark text or border
+  is inverted. Found by the new check of the emulator in the EPUB files of gutenberg.org; as old as the night mode.
+- **Put off from the review of alpha4**, nothing of it is seen on the screen:
+  - what window lies over the page is found by `CRGUIWindowManager::update` from the windows it draws, in place of a counter
+    driven by openings and closings;
+  - `OpdsMenu::cut` cuts a list into screens: nine lists counted their rows, screens and the row of the screen each for itself,
+    and one that forgot the bar had its last rows pressed together. `rowsFor` is private now, `activate` takes the row to open on;
+  - `CRMenu::keysOnly` (no touch screen) and `CRMenu::hasCursor` (the keys mark what they stand on) are two questions;
+  - `PbPanelCursor` (`pb_panelcursor.h`): the keys over the buttons of the search, the frame and a picture were written three times.
+- The emulator: at night every picture must be dark but those named by `#light`; the taps that did nothing are counted.
+- The Ukrainian manual names *Меню та налаштування* as the program does.
+
 ## 0.0.9.3-opds-alpha4 — 2026-12-31
 
 Issue 4 of the repository, and what the owner saw on the way. Checked in the emulator (all scripts by day and at night, the

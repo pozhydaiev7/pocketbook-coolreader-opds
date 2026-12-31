@@ -36,10 +36,12 @@ one() {
     fi
     [ -f "$script" ] || script=$D/$script.txt
     [ "$script" = $W/$n.txt ] || cp "$script" $W/$n.txt
+    [ "${n%-n}" != "$n" ] && export UI_NIGHT=1
     export PREPARE="$(declare -f library); library" LIMIT=${LIMIT:-100} UI_BOOK=${book:+/mnt/ext1/Books/$book}
     SETTINGS="app.skin.file=${SKIN:-pb740fw5}\n$extra" bash $D/run.sh $W/$n.txt > $W/$n.out 2>&1
     L=~/PBDEV/bench/ui/last-$n/ui.log
     echo "$n: $(grep -c '^ *[0-9]* *ok' $L) ok, $(grep '^exit' $L)"; grep "FAIL" $L
+    grep "NOTHING after" $L | sed "s/^/$n: /" >> $W/nothing
     # a run that ended well leaves its pictures and logs; the storages (270 MB a run) stay after a failure only
     grep -q "^exit 0" $L && ! grep -q "FAIL" $L && ( cd ~/PBDEV/bench/ui/last-$n/ && rm -rf ext1 ext2 after )
     true
@@ -65,11 +67,13 @@ files)
     for s in place remove manager review1; do echo "$s|$s||${F}cr3.pocketbook.files.all=1\n|SD=1"; done
     echo "search|search||${F}|CRLOG=INFO"
     echo "search2|search2||${F}|CRLOG=INFO FWLIB=1"
+    echo "fmcross|fmcross|lab.fb2|${F}|SD=1"
     echo "zip|zip||${F}cr3.pocketbook.files.scan=0\ncr3.pocketbook.files.sort=0\n|SD=1";;
 formats)
     echo "f-fb2|book|lab.fb2||"; echo "f-epub|topbook|pg1342.epub||"; echo "f-mobi|nocontents|alice.mobi||"; echo "f-kf8|book|alice-kf8.mobi||"
     echo "f-html|book|alice.html||"; echo "f-pdfbook|book|diag-elements.pdf||"; echo "f-djvubook|book|diag-elements.djvu||"
     echo "f-djvu|scanpages|diag-scan-photo.djvu||"; echo "f-scan|scanpages|diag-scan-bw.djvu||"
+    P='cr3.pocketbook.pages.newfile=0\ncr3.pocketbook.pages.text=0\n'; for b in mc.pdf diag-elements.pdf diag-elements.djvu diag-scan-photo.djvu diag-scan-bw.djvu; do echo "np-$b|nightpdf|$b|$P|"; done
     echo 'f-pdf|pages|mc.pdf|cr3.pocketbook.pages.newfile=0\n|'; echo 'pdf1|pdf1|mc.pdf|cr3.pocketbook.pages.newfile=0\n|';;
 screens)
     C="cr3.pocketbook.opds.default=0\ncr3.pocketbook.opds.catalog.0.url=http://127.0.0.1:$PORT/opds\n"
@@ -96,6 +100,7 @@ pass() { xargs -d '\n' -P $1 -I{} bash -c 'one "$1"' _ {} < $2 | tee $3; }
 # the names of the runs ($2) that did not end well by their output ($1): no line with "exit 0", or lines "FAIL" under theirs
 bad() { awk 'NR == FNR { split($0, a, "|"); all[a[1]]; next } /: .*exit |: no book/ { n = $1; sub(/:$/, "", n); if (/exit 0|no book/) delete all[n] }
     /FAIL/ { all[n] } END { for (n in all) print n }' $2 $1 | sort; }
+: > $W/nothing
 pass ${AT_ONCE:-16} $W/runs $W/result
 # (what failed is repeated; a run that passes only then is named too: it hides a fault of the script or of the program)
 bad $W/result $W/runs > $W/again; : > $W/result2; : > $W/runs2
@@ -105,4 +110,6 @@ if [ -s $W/again ]; then
 fi
 bad $W/result2 $W/runs2 > $W/failed
 echo "$(wc -l < $W/runs) runs, $(wc -l < $W/again) failed the first time ($(paste -sd' ' $W/again)), $(wc -l < $W/failed) twice$([ -s $W/failed ] && echo ": $(paste -sd' ' $W/failed)")"
+# (a list to look at after a change of the look, not a failure: "tap beside the window" is such a tap too)
+[ -s $W/nothing ] && echo "taps that did nothing: $(wc -l < $W/nothing), $W/nothing"
 [ ! -s $W/failed ]

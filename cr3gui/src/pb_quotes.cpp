@@ -216,18 +216,11 @@ void PbQuotes::show(CRGUIWindowManager * wm)
         }
         total = ((int)lines.size() + 1) / 2;
     }
-    const int rows = menu->rowsFor(total, actions);
-    _perScreen = rows - actions > 1 ? rows - actions : 1;
-    const int screens = total > 0 ? (total + _perScreen - 1) / _perScreen : 1;
-    int & screen = _screen[_level];
-    if (screen >= screens)
-        screen = screens - 1;
-    if (screen < 0)
-        screen = 0;
-    menu->setScreens(screen, screens);
-    const int first = screen * _perScreen;
-    for (int i = first; i < total && i < first + _perScreen; i++) {
-        const int command = PB_QUOTES_CMD_ROW + (i - first);
+    const OpdsCut cut = menu->cut(total, _screen[_level], actions);
+    _screen[_level] = cut.screen;
+    _perScreen = cut.perScreen;
+    for (int i = cut.first; i < cut.last; i++) {
+        const int command = PB_QUOTES_CMD_ROW + (i - cut.first);
         if (_level == BOOKS) {
             const PbQuoteBook & book = _books[i];
             lString32 under = book.authors;

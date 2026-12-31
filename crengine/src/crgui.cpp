@@ -376,6 +376,14 @@ void CRGUIWindowManager::update( bool fullScreenUpdate, bool forceFlushScreen )
         if ( !rc.isEmpty() && ( coverBox.isEmpty() || rc.isRectInside( coverBox ) ) )
             coverBox = rc;
     }
+    lvRect panels;
+    for ( int i=0; i<drawList.length(); i++ )
+        if ( drawList[i]->isPanel() )
+            panels.extend( drawList[i]->getRect() );
+    if ( panels != _panelBox ) {
+        _panelBox = panels;
+        panelShown( panels );
+    }
     bool below = false;
     while ( !drawList.empty()  ) {
         CRGUIWindow * w = drawList.pop();
@@ -1624,7 +1632,7 @@ int CRMenu::getPageCount()
     return (_items.length() + _pageItems - 1) / _pageItems;
 }
 
-bool CRMenu::s_cursorFollowsPage = true;
+bool CRMenu::s_keysOnly = true;
 
 bool CRMenu::setCurPage( int nPage )
 {
@@ -2064,7 +2072,7 @@ void CRMenu::drawClient()
     // screen only the value that is set has the mark of the skin, in a list of values. The keys go from row to row:
     // a reader without a touch screen has a black bar beside the row they stand on, easier to see than that mark.
     const int marked = markedRow();
-    const bool keys = s_cursorFollowsPage && marked < 0;
+    const bool keys = hasCursor() && marked < 0;
     LVFontRef numberFont( fontMan->GetFont( MENU_NUMBER_FONT_SIZE, 600, true, css_ff_sans_serif, cs8("Arial")) );
     for ( int index=0; index<_pageItems; index++ ) {
         int i = _topItem + index;
@@ -2181,14 +2189,6 @@ void CRGUIWindowManager::drawBattery( LVDrawBuf & buf, const lvRect & rc )
                        percent, charge,
                        icons,
                        NULL );
-}
-
-/// closes menu and its submenus
-void CRMenu::closing()
-{
-    if ( _panelTold )
-        _wm->panelShown( false );
-    _panelTold = false;
 }
 
 void CRMenu::setPanel( bool fit )
@@ -2411,10 +2411,6 @@ void CRMenu::activated()
 		_selectedItem = getDefaultSelectionIndex();
     _pageUpdate = true;
     setDirty();
-    if ( _panel && !_panelTold ) {
-        _panelTold = true;
-        _wm->panelShown( true );
-    }
 }
 
 void CRMenu::doCloseMenu(int command, bool highlight, int param)
@@ -2437,7 +2433,7 @@ int CRMenu::getLastOnPage()
 
 void CRMenu::cursorToPage()
 {
-    if ( !s_cursorFollowsPage || _selectedItem < 0 || _items.length() < 1 )
+    if ( !hasCursor() || _selectedItem < 0 || _items.length() < 1 )
         return;
     const int last = getLastOnPage();
     if ( _selectedItem >= _topItem && _selectedItem < last )
@@ -2489,7 +2485,7 @@ bool CRMenu::onCommand( int command, int params )
     }
     switch (command) {
 	case MCMD_CANCEL:
-		if ( s_cursorFollowsPage && leavesToPage() ) {
+		if ( keysOnly() && leavesToPage() ) {
 			// the long press of Back, by keys alone: to the page at once
 			_wm->askToLeave();
 			return true;
@@ -3244,7 +3240,7 @@ void CRToolBar::draw(CRToolBarSkinRef tbskin, LVDrawBuf &buf, const lvRect &rect
             }
             buttonSkin->drawButton( buf, rc2, flags );
             // the keys choose the buttons: a frame shows the one OK presses, whatever pictures the skin has
-            if ( CRMenu::keysOnly() && isActive() && ( flags & CRButtonSkin::SELECTED ) ) {
+            if ( CRMenu::hasCursor() && isActive() && ( flags & CRButtonSkin::SELECTED ) ) {
                 const int t = rc2.height()/24 + 1;
                 buf.FillRect( rc2.left, rc2.top, rc2.right, rc2.top + t, 0x000000 );
                 buf.FillRect( rc2.left, rc2.bottom - t, rc2.right, rc2.bottom, 0x000000 );

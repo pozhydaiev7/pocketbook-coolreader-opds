@@ -21,3 +21,4 @@ shot 3back
 quit
 #after differ 'frame0[234].pgm'
 #after grep -q "update bw" ui.log
+#light 1book

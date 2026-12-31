@@ -1,0 +1,28 @@
+# the cross of the file manager: from a folder inside a folder back to the page of the book; the marks are forgotten, the
+# manager opens in the same folder the next time; the page behind the settings is pale, and black again after them
+wait 4500
+tap 1300 900
+wait 1500
+shot 01page
+tap 702 900
+wait 900
+tap 222 50
+wait 2500
+shot 02manager
+tap @close
+wait 2000
+shot 03closed
+tap 702 900
+wait 900
+tap 1310 50
+wait 1500
+shot 04pale
+tap @close
+wait 2000
+shot 05page
+quit
+#after same 01page 03closed
+#after same 01page 05page
+#after ! same 01page 04pale
+#after paler 04pale 01page
+#after ! grep -q "exit 139" ui.log

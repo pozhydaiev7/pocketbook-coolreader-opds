@@ -145,7 +145,7 @@ void PbFontPick::show(CRGUIWindowManager * wm)
     // Rows of two lines, as high as the rows of the other lists of the program. With rows of
     // one line and a sample two fifths of the screen high the list looked squashed (a tester).
     menu->setPanel(false);  // a screen of the settings
-    int rows = menu->setupRows(true);
+    const int rows = menu->setupRows(true);
     _menu = menu;
     // The rows of the screen: the values, the sample. No row "Back to settings": the arrow at
     // the caption and the Back key leave the list, a row doing the same under that arrow was
@@ -163,28 +163,24 @@ void PbFontPick::show(CRGUIWindowManager * wm)
     }
     if (panelRows > rows - 2)
         panelRows = rows - 2;
-    rows = menu->rowsFor((int)_values.size(), panelRows);
-    if (panelRows > rows - 2)
-        panelRows = rows - 2;
-    int perScreen = rows - panelRows;
-    // another number of values on a screen: the screen with the value of the sample again
-    if (perScreen != _perScreen) {
-        _perScreen = perScreen;
-        _screen = -1;
+    const int count = (int)_values.size();
+    OpdsCut cut = menu->cut(count, _screen, panelRows, 0, _tried);
+    if (cut.perScreen < 2) {
+        // the bar has taken a row: two values stay beside the sample
+        panelRows = cut.rows - 2;
+        cut = menu->cut(count, _screen, panelRows, 0, _tried);
     }
-    int count = (int)_values.size();
-    int screens = (count + perScreen - 1) / perScreen;
-    if (_screen < 0)
-        _screen = _tried / perScreen;
-    if (_screen >= screens)
-        _screen = screens - 1;
+    // another number of values on a screen: the screen with the value of the sample again
+    if (cut.perScreen != _perScreen) {
+        _perScreen = cut.perScreen;
+        cut = menu->cut(count, -1, panelRows, 0, _tried);
+    }
+    _screen = cut.screen;
     menu->setCloseCommand(PB_FONTPICK_CMD_CLOSE);
     menu->setPageCommands(PB_FONTPICK_CMD_PREV, PB_FONTPICK_CMD_NEXT);
-    menu->setScreens(_screen, screens);
 
     int size = menu->titleFont->getSize();
-    for (int n = 0; n < perScreen; n++) {
-        int i = _screen * perScreen + n;
+    for (int i = cut.first; i < cut.first + cut.perScreen; i++) {
         if (i >= count) {
             // the last screen is filled up, so that the sample keeps its place
             menu->addItem(new OpdsItem(menu, PB_FONTPICK_CMD_MENU, lString32::empty_str, lString32::empty_str, OpdsItem::TEXT));

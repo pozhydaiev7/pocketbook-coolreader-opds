@@ -15,6 +15,7 @@
 
 #include <crgui.h>
 #include <vector>
+#include "pb_panelcursor.h"
 
 class PbImageWindow : public CRGUIWindowBase
 {
@@ -41,7 +42,7 @@ private:
     void moveBy(float dx, float dy);
     bool redraw();
     bool press(int button);
-    int _key;           // the button the keys stand on
+    PbPanelCursor _cursor;
 
     std::vector<unsigned char> _pixels;     // the picture decoded: gray or R, G, B
     int _w, _h, _comps;

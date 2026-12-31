@@ -12,6 +12,7 @@
 
 #include <string>
 #include <vector>
+#include "pb_photos.h"
 
 /// The frame: which part of a page goes to the buffer.
 struct PbPageView {
@@ -102,11 +103,16 @@ public:
     /// Opens the file; NULL and the reason in error when it cannot be opened.
     static PbPageDoc * open(const char * path, std::string * error = NULL);
 
-    PbPageDoc() : readMs(0), boxMs(0), levelMs(0), _detailZoom(0), _detailLow(0), _colorMode(false) { }
+    PbPageDoc() : readMs(0), boxMs(0), pagePixels(0), levelMs(0), _detailZoom(0), _detailLow(0), _colorMode(false) { }
     virtual ~PbPageDoc() { }
     /// For the log of the caller, who clears them: the time of reading and decoding pages, and of
     /// finding content boxes without the page read for them. Only added to here.
     double readMs, boxMs;
+    /// Where the pictures of the page lie in the buffer render() has filled last, also beyond its edges (PDF: every picture
+    /// that is not a mask; DjVu: the page, one picture of its own), and the area of the whole page in pixels of the buffer.
+    /// No pictures for a frame turned by a small angle.
+    std::vector<PbPixelRect> pictures;
+    double pagePixels;
     virtual PbPageDocKind kind() const = 0;
     virtual int pageCount() = 0;
     /// The size of a page; kept once asked.

@@ -34,3 +34,4 @@ quit
 #after ! same 05moved 06button
 #after ! same 06button 07turned
 #after same 01page 08page
+#light 04larger 05moved 06button 07turned

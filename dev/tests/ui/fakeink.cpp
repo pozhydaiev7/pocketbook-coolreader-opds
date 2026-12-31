@@ -45,8 +45,10 @@ static long long now()
     return t.tv_sec * 1000LL + t.tv_nsec / 1000000 + skew;
 }
 static long long started;
+static int answers;     // what the program has done: lines of the log that are not of the script
 static void say(const char * f, ...)
 {
+    if (f[0] != '>' && f[0] != ' ' && strncmp(f, "shot", 4) != 0) answers++;
     va_list a;
     va_start(a, f);
     fprintf(out, "%6lld ", now() - started);
@@ -269,6 +271,15 @@ static void command(const std::string & line)
     const std::string w = word;
     sscanf(rest, "%d %d %d %d", &a, &b, &c, &d);
     if (w[0] != '.') {
+        // a tap by its place that the program has not answered with anything: the row or the button is not there any more?
+        // (A tap by a name must find it. Some taps are meant to do nothing: a warning.)
+        static std::string tapped;
+        static int before;
+        if (!tapped.empty() && w != "wait" && w != "pause") {
+            if (answers == before) say("NOTHING after %s", tapped.c_str());
+            tapped.clear();
+        }
+        if (w == "tap" && rest[strspn(rest, "-0123456789 ")] == 0) { tapped = line; before = answers; }
         say("> %s", line.c_str());
         fired.clear();      // (a timer used once by many commands is not one that comes again and again)
     }

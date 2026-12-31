@@ -112,23 +112,12 @@ void PbTocList::show(CRGUIWindowManager * wm)
     // a row of the list itself: the search, or the way back from it (the row "Back to the
     // book" is not one: the arrow of the title does it, OpdsMenu::add leaves it out)
     const bool findRow = found || (int)_entries.size() > PB_TOC_FIND_FROM;
-    int rows = menu->rowsFor((int)_rows.size(), findRow ? 1 : 0);
-    if (findRow && rows > 1)
-        rows--;
+    const int total = (int)_rows.size();
+    const OpdsCut cut = menu->cut(total, _screen, findRow ? 1 : 0, 0, _screen < 0 ? PbTocTree::rowOf(_rows, _current) : 0);
+    _screen = cut.screen;
+    _perScreen = cut.perScreen;
     menu->setCloseCommand(PB_TOC_LIST_CMD_CLOSE);
     menu->setPageCommands(PB_TOC_LIST_CMD_PREV, PB_TOC_LIST_CMD_NEXT);
-
-    // a long list is turned with the arrows of the title
-    int total = (int)_rows.size();
-    _perScreen = rows;
-    if (_perScreen < 1)
-        _perScreen = 1;
-    int screens = total > 0 ? (total + _perScreen - 1) / _perScreen : 1;
-    if (_screen < 0)
-        _screen = PbTocTree::rowOf(_rows, _current) / _perScreen;
-    if (_screen >= screens)
-        _screen = screens - 1;
-    menu->setScreens(_screen, screens);
 
     menu->add(PB_TOC_LIST_CMD_CLOSE, lString32(MARK_PREV) + lString32(_("Back to the book")));
     if (found)
@@ -138,8 +127,7 @@ void PbTocList::show(CRGUIWindowManager * wm)
         menu->add(PB_TOC_LIST_CMD_FIND, lString32(_("Find a chapter")) + U"\x2026");
     int levelIndent = menu->subFont->getHeight();
     const bool branched = !found && _tree.branched();
-    int first = _screen * _perScreen;
-    for (int r = first; r < total && r < first + _perScreen; r++) {
+    for (int r = cut.first; r < cut.last; r++) {
         const int i = _rows[r];
         const Entry & e = _entries[i];
         // a chapter found: under its name the part of the book it stands in (the entry of the

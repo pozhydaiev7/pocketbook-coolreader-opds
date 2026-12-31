@@ -33,3 +33,4 @@ shot 08taken
 quit
 #after ! grep -q "exit 139" ui.log
 #after find after/Books -name "*.fb2" | grep -q "Книга каталога"
+#light 08taken

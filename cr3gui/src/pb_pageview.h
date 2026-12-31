@@ -32,6 +32,7 @@
 #include <string>
 #include <vector>
 #include "pb_pagedoc.h"
+#include "pb_panelcursor.h"
 
 // Command ids of the picture mode: after the lists of the font (67000..67999).
 enum PbPageWindowCommands {
@@ -185,6 +186,7 @@ private:
         // colour screen (pb_color.h), where the canvas is 32 bits.
         int comps;
         std::vector<unsigned char> pixels;
+        std::vector<PbPixelRect> photos;    // the parts the night mode leaves as they are (pb_photos.h)
         Shot() : page(-1), frame(-1), stamp(0), ready(false), angle(0), comps(1) { }
     };
     /// The own frame of the reader for the odd or for the even pages.
@@ -301,9 +303,8 @@ private:
     int _findPanel;         // the height of the panel under the page part, 0 without a search
     bool _findPressed;      // the finger went down on the panel
     bool searching() const { return !_find.empty(); }
-    // Without a touch screen: the button of the panel (of the search, of the frame) the keys stand on, and the key
-    // table a panel has while it is on the screen.
-    int _key;
+    // The buttons of the two panels the keys stand on, and the key table a panel has while it is on the screen.
+    PbPanelCursor _findCursor, _adjCursor;
     void panelKeys();
     void searchPress(int button);
     bool adjustPress(int button);

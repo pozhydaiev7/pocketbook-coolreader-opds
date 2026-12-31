@@ -266,23 +266,13 @@ void PbStatsView::showBooks(CRGUIWindowManager * wm)
     OpdsMenu * menu = new OpdsMenu(wm, tr("All books"), rc, false);
     menu->setupRows(true);
     int total = (int)_bookIndexes.size();
-    int rows = menu->rowsFor(total);
-    // a long list is turned with the arrows of the title
-    int perScreen = rows;
-    if (perScreen < 1)
-        perScreen = 1;
-    int screens = total > 0 ? (total + perScreen - 1) / perScreen : 1;
-    if (_booksScreen >= screens)
-        _booksScreen = screens - 1;
-    if (_booksScreen < 0)
-        _booksScreen = 0;
+    const OpdsCut cut = menu->cut(total, _booksScreen);
+    _booksScreen = cut.screen;
     menu->setPageCommands(PB_STATS_CMD_PREV, PB_STATS_CMD_NEXT);
-    menu->setScreens(_booksScreen, screens);
     menu->setCloseCommand(PB_STATS_CMD_MENU);
 
     menu->add(PB_STATS_CMD_MENU, lString32(MARK_PREV) + tr("Reading statistics"));
-    int first = _booksScreen * perScreen;
-    for (int i = first; i < total && i < first + perScreen; i++) {
+    for (int i = cut.first; i < cut.last; i++) {
         const PbStatsBook & b = _log.books[_bookIndexes[i]];
         lString32 sub;
         if (!b.author.empty())
@@ -311,23 +301,15 @@ void PbStatsView::showReport(CRGUIWindowManager * wm)
             packed.push_back(std::make_pair(i, -1));
     }
     int total = (int)packed.size();
-    int perScreen = menu->rowsFor(total);
-    if (perScreen < 1)
-        perScreen = 1;
-    int screens = total > 0 ? (total + perScreen - 1) / perScreen : 1;
-    if (_screen >= screens)
-        _screen = screens - 1;
-    if (_screen < 0)
-        _screen = 0;
+    const OpdsCut cut = menu->cut(total, _screen);
+    _screen = cut.screen;
     menu->setPageCommands(PB_STATS_CMD_PREV, PB_STATS_CMD_NEXT);
-    menu->setScreens(_screen, screens);
     menu->setCloseCommand(PB_STATS_CMD_BACK);
 
     menu->add(PB_STATS_CMD_BACK, lString32(MARK_PREV) +
               (_reportBack == PB_STATS_CMD_BOOKS ? tr("All books") : tr("Reading statistics")));
     int indent = menu->subFont->getHeight();
-    int first = _screen * perScreen;
-    for (int i = first; i < total && i < first + perScreen; i++) {
+    for (int i = cut.first; i < cut.last; i++) {
         OpdsItem * item = new OpdsItem(menu, PB_STATS_CMD_LAST, lString32::empty_str, lString32::empty_str,
                                        OpdsItem::TEXT);
         for (int k = 0; k < 2; k++) {

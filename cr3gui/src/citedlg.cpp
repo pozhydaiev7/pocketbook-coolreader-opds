@@ -689,7 +689,7 @@ public:
         {
 #if defined(CR_POCKETBOOK) && defined(POCKETBOOK_PRO)
             // the keys stand on the cross: OK presses it (it saved the citation)
-            if (CRMenu::keysOnly() && toolbar != NULL
+            if (CRMenu::hasCursor() && toolbar != NULL
                     && toolbar->roleOf(toolbar->getCurrentButtonIndex()) == CITE_ROLE_CANCEL) {
                 close();
                 break;

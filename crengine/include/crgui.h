@@ -504,6 +504,7 @@ class CRGUIWindowManager : public CRGUIStringTranslator
         time_t _lastProgressUpdate;
         int _lastProgressPercent;
         bool _leaving;  // leaveToPage() is at work: nothing is drawn
+        lvRect _panelBox;   // what the windows over the page took at the last update(), empty: there was none
         CRSkinRef _skin;
         CRGUIAcceleratorTableList _accTables;
         CRGUIAcceleratorTableList _skinAccTables;
@@ -660,6 +661,8 @@ class CRGUIWindowManager : public CRGUIStringTranslator
         /// Closes the windows that belong to the settings and the menus one after another, each as the arrow of its title
         /// does it: what was changed is kept. The windows on the way are not drawn.
         void leaveToPage();
+        /// It is at work: a window that goes up by one level with its arrow closes at once.
+        bool leaving() const { return _leaving; }
         /// The same from inside a window, which is deleted by it: when the event at work is done.
         void askToLeave();
         /// The cross of leaveToPage(), in the title.
@@ -671,8 +674,9 @@ class CRGUIWindowManager : public CRGUIStringTranslator
         virtual int listSwipe( int dx, int dy ) { CR_UNUSED2(dx, dy); return 0; }
         /// The rectangle of a window shown over the page (CRMenu::setPanel); the whole screen on a small one.
         virtual lvRect getPanelRect() { return _screen->getRect(); }
-        /// Such a window has come to the screen or has left it.
-        virtual void panelShown( bool shown ) { CR_UNUSED(shown); }
+        /// Such a window has come to the screen, or one of another size in its place, or none is left (empty). Told by
+        /// update(), which sees what is on the screen, before the windows are drawn.
+        virtual void panelShown( const lvRect & box ) { CR_UNUSED(box); }
         /// called before the windows are drawn (the sign of a long work is taken off the canvas)
         virtual void beforeDrawing() { }
         /// called after a window has been drawn on the canvas
@@ -1258,7 +1262,6 @@ class CRMenu : public CRGUIWindowBase, public CRMenuItem {
         bool _pageUpdate;
         bool _panel;            // a window over the page, see setPanel()
         bool _panelFit;
-        bool _panelTold;        // CRGUIWindowManager::panelShown knows of it
         bool _toPage;           // setPanel() was called, also where the screen is too small for a window
         bool _besideDown;       // a finger went down beside the window
         lvPoint _beside;
@@ -1274,7 +1277,7 @@ class CRMenu : public CRGUIWindowBase, public CRMenuItem {
         lvRect getMenuRect();
         /// The row drawn with the mark of the skin, -1: none. The value that is set, in a list of values, wherever a
         /// finger was put. (A reader without a touch screen has a bar beside the row its keys stand on instead.)
-        virtual int markedRow() { return s_cursorFollowsPage ? -1 : getSelectedItemIndex(); }
+        virtual int markedRow() { return hasCursor() ? -1 : getSelectedItemIndex(); }
         /// a window over the page with few rows is as high as they need
         virtual void fitPanel();
         /// the row the keys stand on goes with the screen turned
@@ -1290,15 +1293,19 @@ class CRMenu : public CRGUIWindowBase, public CRMenuItem {
         virtual bool onItemSelect(int command, int params = 0 );
         int getLastOnPage();
         void doCloseMenu(int command, bool highlight = false, int param = 0);
-        // true (devices with keys): the cursor moves to the same row of the page a menu is turned to.
-        // false (touch screens): in a list of the values of a setting the selected row stays where
-        // it is, so that the mark of the current value is seen on its own page only.
-        static bool s_cursorFollowsPage;
-        bool cursorFollowsPage() { return s_cursorFollowsPage || getSelectedItemIndex() < 0; }
+        // The cursor moves to the same row of the page a menu is turned to. Without a cursor, in a list of the values
+        // of a setting, the selected row stays where it is, so that the mark of the current value is seen on its own
+        // page only.
+        bool cursorFollowsPage() { return hasCursor() || getSelectedItemIndex() < 0; }
+        static bool s_keysOnly;
     public:
-        static void setCursorFollowsPage( bool follows ) { s_cursorFollowsPage = follows; }
-        /// A reader without a touch screen: the keys choose, and what they stand on is shown.
-        static bool keysOnly() { return s_cursorFollowsPage; }
+        /// A reader without a touch screen: its texts speak of keys, and what a finger does elsewhere has a key.
+        static bool keysOnly() { return s_keysOnly; }
+        static void setKeysOnly( bool keysOnly ) { s_keysOnly = keysOnly; }
+        /// The keys go from row to row and from button to button, and what they stand on is marked. Another question
+        /// than keysOnly(), though the answer is the same today: a reader with a touch screen and a joystick would have
+        /// a cursor too, and only this line would change.
+        static bool hasCursor() { return s_keysOnly; }
         /// The menu and its submenus are a window over the page (CRGUIWindowManager::getPanelRect), not the
         /// whole screen. The page takes no touches until the menu is closed. fit: a menu of few rows is as
         /// high as they need. Before the rows are counted (OpdsMenu::setupRows).
@@ -1312,7 +1319,7 @@ class CRMenu : public CRGUIWindowBase, public CRMenuItem {
         virtual int getSelectedItemIndex();
         virtual int getDefaultSelectionIndex() {
 #ifdef CR_POCKETBOOK
-            if ( ( getProps().isNull() || s_cursorFollowsPage ) && getItems().length() > 0 )
+            if ( ( getProps().isNull() || hasCursor() ) && getItems().length() > 0 )
                 return 0;
 #endif
             return -1;
@@ -1326,28 +1333,28 @@ class CRMenu : public CRGUIWindowBase, public CRMenuItem {
                int pageItems=8 ) :
             CRGUIWindowBase( wm ), CRMenuItem( parentMenu, id, label, image, defFont ), _props(props),
                 _propName(Utf8ToUnicode(lString8(propName))), _valueFont(valueFont), _topItem(0),
-                _pageItems(pageItems), _cmdToHighlight(-1), _selectedItem(-1), _pageUpdate(true), _panel(false), _panelFit(false), _panelTold(false), _toPage(false), _besideDown(false), _unfitItems(0), _swipeStarted(false)
+                _pageItems(pageItems), _cmdToHighlight(-1), _selectedItem(-1), _pageUpdate(true), _panel(false), _panelFit(false), _toPage(false), _besideDown(false), _unfitItems(0), _swipeStarted(false)
                     { _fullscreen = false; _helpHeight=0; }
         CRMenu( CRGUIWindowManager * wm, CRMenu * parentMenu, int id, const char * label,
                LVImageSourceRef image, LVFontRef defFont, LVFontRef valueFont, CRPropRef props=CRPropRef(),
                const char * propName=NULL, int pageItems=8 ) :
             CRGUIWindowBase( wm ), CRMenuItem( parentMenu, id, label, image, defFont ), _props(props),
                 _propName(Utf8ToUnicode(lString8(propName))), _valueFont(valueFont), _topItem(0),
-                _pageItems(pageItems), _cmdToHighlight(-1), _selectedItem(-1), _pageUpdate(true), _panel(false), _panelFit(false), _panelTold(false), _toPage(false), _besideDown(false), _unfitItems(0), _swipeStarted(false)
+                _pageItems(pageItems), _cmdToHighlight(-1), _selectedItem(-1), _pageUpdate(true), _panel(false), _panelFit(false), _toPage(false), _besideDown(false), _unfitItems(0), _swipeStarted(false)
                     { _fullscreen = false; _helpHeight=0; }
         CRMenu( CRGUIWindowManager * wm, CRMenu * parentMenu, int id, const char * label,
                const char *imageId, LVFontRef defFont, LVFontRef valueFont, CRPropRef props=CRPropRef(),
                const char * propName=NULL, int pageItems=8 ) :
             CRGUIWindowBase( wm ), CRMenuItem( parentMenu, id, label, imageId, defFont ), _props(props),
                 _propName(Utf8ToUnicode(lString8(propName))), _valueFont(valueFont), _topItem(0),
-                _pageItems(pageItems), _cmdToHighlight(-1), _selectedItem(-1), _pageUpdate(true), _panel(false), _panelFit(false), _panelTold(false), _toPage(false), _besideDown(false), _unfitItems(0), _swipeStarted(false)
+                _pageItems(pageItems), _cmdToHighlight(-1), _selectedItem(-1), _pageUpdate(true), _panel(false), _panelFit(false), _toPage(false), _besideDown(false), _unfitItems(0), _swipeStarted(false)
                     { _fullscreen = false; _helpHeight=0; }
         CRMenu( CRGUIWindowManager * wm, CRMenu * parentMenu, int id, lString32 label,
                const char *imageId, LVFontRef defFont, LVFontRef valueFont, CRPropRef props=CRPropRef(),
                const char * propName=NULL, int pageItems=8 ) :
             CRGUIWindowBase( wm ), CRMenuItem( parentMenu, id, label, imageId, defFont ), _props(props),
                 _propName(Utf8ToUnicode(lString8(propName))), _valueFont(valueFont), _topItem(0),
-                _pageItems(pageItems), _cmdToHighlight(-1), _selectedItem(-1), _pageUpdate(true), _panel(false), _panelFit(false), _panelTold(false), _toPage(false), _besideDown(false), _unfitItems(0), _swipeStarted(false)
+                _pageItems(pageItems), _cmdToHighlight(-1), _selectedItem(-1), _pageUpdate(true), _panel(false), _panelFit(false), _toPage(false), _besideDown(false), _unfitItems(0), _swipeStarted(false)
                     { _fullscreen = false; _helpHeight=0; }
         virtual bool isSubmenu() const { return true; }
         virtual bool isMainMenu() const { return ( _menu==NULL ); }
@@ -1406,7 +1413,6 @@ class CRMenu : public CRGUIWindowBase, public CRMenuItem {
         virtual bool darkAtNight() { return true; }
         virtual void drawWhole() { _pageUpdate = true; }
         virtual bool isOwnedByParent() const { return _menu != NULL; }
-        virtual void closing();
         virtual void reactivated() { _pageUpdate = true; }
         virtual bool isScrollEnabled(bool downScroll)
         {

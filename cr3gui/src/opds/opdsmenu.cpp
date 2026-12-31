@@ -127,7 +127,7 @@ OpdsMenu::~OpdsMenu()
 
 int OpdsMenu::rowKept() const
 {
-    return keysOnly() && _keepRow && !_label.empty() && listKept.caption == _label && listKept.close == _closeCommand ? listKept.row : -1;
+    return hasCursor() && _keepRow && !_label.empty() && listKept.caption == _label && listKept.close == _closeCommand ? listKept.row : -1;
 }
 
 OpdsItem * OpdsMenu::rowItem(int index) const
@@ -162,7 +162,7 @@ int OpdsMenu::getDefaultSelectionIndex()
     if (_items.length() < 1)
         return -1;
     const int top = getTopItem(), last = getLastOnPage();
-    if (!keysOnly())
+    if (!hasCursor())
         return top;
     int row = _firstRow >= 0 ? top + _firstRow : rowKept();
     if (row < top)
@@ -262,8 +262,13 @@ void OpdsMenu::fitCaption()
 
 int OpdsMenu::setupRows(bool twoLines)
 {
-    _leastRows = 4;
-    _rowHeight = titleFont->getHeight() + titleFont->getHeight() / 3 * 2 + (twoLines ? subFont->getHeight() : 0);
+    return setupRowsOfHeight(titleFont->getHeight() + titleFont->getHeight() / 3 * 2 + (twoLines ? subFont->getHeight() : 0), 4);
+}
+
+int OpdsMenu::setupRowsOfHeight(int rowHeight, int least)
+{
+    _leastRows = least;
+    _rowHeight = rowHeight;
     _barKept = false;
     reconfigure(0);
     fitCaption();
@@ -293,21 +298,31 @@ int OpdsMenu::rowsFor(int total, int others)
     return _rows;
 }
 
+OpdsCut OpdsMenu::cut(int total, int screen, int beside, int ahead, int shown, bool more)
+{
+    OpdsCut c;
+    c.rows = rowsFor(more ? _rows + 1 : total, beside + ahead);
+    c.perScreen = c.rows - beside > 1 ? c.rows - beside : 1;
+    const int head = c.rows - beside - ahead > 1 ? c.rows - beside - ahead : 1;
+    c.screens = total <= head ? 1 : 1 + (total - head + c.perScreen - 1) / c.perScreen;
+    if (screen < 0)
+        screen = shown < head ? 0 : 1 + (shown - head) / c.perScreen;
+    c.screen = screen < c.screens ? screen : c.screens - 1;
+    c.first = c.screen == 0 ? 0 : head + (c.screen - 1) * c.perScreen;
+    c.last = c.first + (c.screen == 0 ? head : c.perScreen);
+    if (c.last > total)
+        c.last = total;
+    if (more)
+        c.screens++;
+    setScreens(c.screen, c.screens);
+    return c;
+}
+
 int OpdsMenu::scrollPages()
 {
     const int pages = _paged && _screens > 0 ? _screens : CRFullScreenMenu::scrollPages();
-    // (rowsFor: the screens are not made yet)
+    // (the rows are counted beside the bar, the screens are not made yet)
     return _barKept && pages < 2 ? 2 : pages;
-}
-
-int OpdsMenu::setupRowsOfHeight(int rowHeight)
-{
-    _leastRows = 2;
-    _rowHeight = rowHeight;
-    _barKept = false;
-    reconfigure(0);
-    fitCaption();
-    return countRows();
 }
 
 void OpdsMenu::reconfigure(int flags)
@@ -409,7 +424,7 @@ bool OpdsMenu::onCommand(int command, int params)
     const bool turned = command == MCMD_NEXT_PAGE || command == MCMD_PREV_PAGE || command == MCMD_SCROLL_FORWARD
                         || command == MCMD_SCROLL_BACK;
     const bool done = CRFullScreenMenu::onCommand(command, params);
-    if (turned && keysOnly()) {
+    if (turned && hasCursor()) {
         // (the list is still here: none of these closes it now)
         const OpdsItem * item = rowItem(_selectedItem);
         const int row = item != NULL && item->isText() ? rowBeside(1) : -1;
@@ -679,13 +694,15 @@ void OpdsItem::drawLine(LVDrawBuf & buf, const InfoLine & line, const lvRect & r
     line.font->DrawTextString(&buf, x, top, t.c_str(), t.length(), U'?', NULL, false, 0);
 }
 
-void activate(CRGUIWindowManager * wm, OpdsMenu * menu, int page)
+void activate(CRGUIWindowManager * wm, OpdsMenu * menu, int row)
 {
     const int rows = menu->rowsFor(menu->getItems().length());
-    if (page < 0 && rows > 0 && menu->rowKept() >= rows)
-        page = menu->rowKept() / rows;
+    if (row >= 0 && rows > 0)
+        menu->setFirstRow(row % rows);
+    else
+        row = menu->rowKept();
     menu->reconfigure(0);
-    menu->setCurPage(page > 0 ? page : 0);
+    menu->setCurPage(row > 0 && rows > 0 ? row / rows : 0);
     wm->activateWindow(menu);
     wm->update(true);
     CRLog::info("Touch list shown, %d items, top window is the list: %d",

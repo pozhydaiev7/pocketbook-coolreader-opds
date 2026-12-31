@@ -2296,6 +2296,7 @@ void LVDocView::drawPageHeader(LVDrawBuf * drawbuf, const lvRect & headerRc,
 
 void LVDocView::drawPageTo(LVDrawBuf * drawbuf, LVRendPageInfo & page,
 		lvRect * pageRect, int pageCount, int basePage) {
+	setPageColors( m_backgroundColor, m_textColor );
 	int start = page.start;
 	int height = page.height;
 	//CRLog::trace("drawPageTo(%d,%d)", start, height);
@@ -2759,6 +2760,7 @@ void LVDocView::Draw(LVDrawBuf & drawbuf, int position, int page, bool rotate, b
 		drawbuf.Resize(m_dx, m_dy);
 	drawbuf.SetBackgroundColor(m_backgroundColor);
 	drawbuf.SetTextColor(m_textColor);
+	setPageColors( m_backgroundColor, m_textColor );
 	//CRLog::trace("Draw() : calling clear()", m_dx, m_dy);
 
 	if (!m_is_rendered)

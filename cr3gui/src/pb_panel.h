@@ -25,18 +25,6 @@ inline void pbPanelFrame(LVDrawBuf * canvas, const lvRect & rc)
         canvas->FillRect(rc.left, rc.top + rc.height() / 4, rc.left + 1, rc.bottom - rc.height() / 4, 0x000000);
 }
 
-/// A reader without a touch screen: the frame of the button the keys stand on, drawn after what is in it.
-inline void pbPanelKey(LVDrawBuf * canvas, const lvRect & rc)
-{
-    if (!CRMenu::keysOnly())
-        return;
-    const int t = rc.height() / 20 + 1;
-    canvas->FillRect(rc.left, rc.top, rc.right, rc.top + t, 0x000000);
-    canvas->FillRect(rc.left, rc.bottom - t, rc.right, rc.bottom, 0x000000);
-    canvas->FillRect(rc.left, rc.top, rc.left + t, rc.bottom, 0x000000);
-    canvas->FillRect(rc.right - t, rc.top, rc.right, rc.bottom, 0x000000);
-}
-
 /// A label in the middle of a button.
 inline void pbPanelLabel(LVDrawBuf * canvas, const lvRect & rc, LVFontRef font, const lString32 & text)
 {

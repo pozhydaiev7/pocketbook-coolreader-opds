@@ -388,7 +388,7 @@ PbPageWindow::PbPageWindow(CRGUIWindowManager * wm, PbPageDoc * doc, const lStri
       _touchStarted(false), _head(NULL), _tocRead(false), _bookAngle(-1),
       _wordsPage(-1), _wordsFrame(-1), _wordsStamp(0), _word(-1),
       _findStamp(0), _foundTurn(0), _findSawText(false), _findHidden(false), _findLooked(0), _findStarted(0), _findShown(0), _findPanel(0),
-      _findPressed(false), _key(0), _listMore(false)
+      _findPressed(false), _listMore(false)
 {
     _angle[0] = _angle[1] = 0;
     _adjBothAngle[0] = _adjBothAngle[1] = 0;
@@ -735,8 +735,10 @@ void PbPageWindow::drawShot(Shot & shot, int page, int frame)
     shot.pixels.resize((size_t)W * H * shot.comps);
     if (shot.comps == 3) {
         _doc->renderColor(page, frames[frame], &shot.pixels[0], W, H, W * 3);
+        pbPhotosOf(&shot.pixels[0], W, H, W * 3, 3, _doc->pictures, _doc->pagePixels, shot.photos);
     } else {
         _doc->render(page, frames[frame], &shot.pixels[0], W, H, W);
+        pbPhotosOf(&shot.pixels[0], W, H, W, 1, _doc->pictures, _doc->pagePixels, shot.photos);
         toCanvasDepth(&shot.pixels[0], shot.pixels.size(), _wm->getScreen()->getCanvas()->GetBitsPerPixel());
     }
     shot.page = page;
@@ -827,6 +829,8 @@ void PbPageWindow::drawRibbon(Shot & shot, int page, int row)
     shot.angle = 0;
     // a gray page beside one with colour (a colour screen): drawn in gray, then spread to three bytes
     std::vector<unsigned char> grayRows;
+    std::vector<PbPixelRect> photos;
+    shot.photos.clear();
     int y = 0, first = row;
     for (int p = page; y < H && p < count; p++) {
         PbPageStrip strip;
@@ -865,6 +869,12 @@ void PbPageWindow::drawRibbon(Shot & shot, int page, int row)
             }
         } else {
             _doc->renderStrip(p, strip, from, from + rows, &shot.pixels[(size_t)y * W], W, W);
+        }
+        if (rows > 0) {
+            pbPhotosOf(&shot.pixels[(size_t)y * W * shot.comps], W, rows, W * shot.comps, shot.comps, _doc->pictures,
+                       _doc->pagePixels, photos);
+            for (size_t i = 0; i < photos.size(); i++)
+                shot.photos.push_back(PbPixelRect(photos[i].x0, y + photos[i].y0, photos[i].x1, y + photos[i].y1));
         }
         y += rows;
         // the gap: white, with a thin gray line in its middle that tells two pages apart
@@ -1029,6 +1039,7 @@ void PbPageWindow::draw()
         _shown.comps = 1;
         _shown.pixels.resize((size_t)W * H);
         _doc->render(_adjPage, view, &_shown.pixels[0], W, H, W);
+        pbPhotosOf(&_shown.pixels[0], W, H, W, 1, _doc->pictures, _doc->pagePixels, _shown.photos);
         toCanvasDepth(&_shown.pixels[0], _shown.pixels.size(), _wm->getScreen()->getCanvas()->GetBitsPerPixel());
         _shown.ready = false;
         how = "frame being set";
@@ -1036,6 +1047,7 @@ void PbPageWindow::draw()
         if (_ahead.ready && _ahead.page == _page && _ahead.frame == _frame && _ahead.stamp == _stamp) {
             // prepared while the frame before was read: the two buffers change places
             _shown.pixels.swap(_ahead.pixels);
+            _shown.photos.swap(_ahead.photos);
             std::swap(_shown.comps, _ahead.comps);
             _shown.page = _page;
             _shown.frame = _frame;
@@ -1080,6 +1092,16 @@ void PbPageWindow::draw()
                     const lUInt32 level = (from[0] * 77u + from[1] * 150u + from[2] * 29u) >> 8;
                     to[x] = level * 0x010101;
                 }
+                // (a photograph is not shown as a negative: it keeps its colours)
+                for (size_t i = 0; i < _shown.photos.size(); i++) {
+                    const PbPixelRect & rc = _shown.photos[i];
+                    if (y < rc.y0 || y >= rc.y1)
+                        continue;
+                    const int end = std::min(rc.x1, x1), begin = std::max(rc.x0, x0);
+                    const lUInt8 * px = &_shown.pixels[((size_t)y * W + begin) * 3];
+                    for (int x = begin; x < end; x++, px += 3)
+                        to[x] = ((lUInt32)px[0] << 16) | ((lUInt32)px[1] << 8) | px[2];
+                }
             } else {
                 for (int x = x0; x < x1; x++, from += 3)
                     to[x] = ((lUInt32)from[0] << 16) | ((lUInt32)from[1] << 8) | from[2];
@@ -1103,6 +1125,13 @@ void PbPageWindow::draw()
         LVGrayDrawBuf image(W, H, bpp == 32 ? 8 : bpp, &_shown.pixels[0]);
         image.DrawTo(canvas, _pageRc.left, _pageRc.top, 0, NULL);
     }
+    // Night mode: the window is inverted whole below. A photograph is inverted here first, and comes out of it as it is;
+    // what is drawn over it from now on is not.
+    if (pbNightMode())
+        for (size_t i = 0; i < _shown.photos.size(); i++) {
+            const PbPixelRect & rc = _shown.photos[i];
+            canvas->InvertRect(_pageRc.left + rc.x0, _pageRc.top + rc.y0, _pageRc.left + rc.x1, _pageRc.top + rc.y1);
+        }
     // the places the search has found on this screen; the frame kept holds the page alone
     if (!_adjust)
         drawLine(canvas);
@@ -1236,13 +1265,10 @@ bool PbPageWindow::adjustHeadTouch(int x, int y)
 {
     std::vector<lvRect> rects;
     adjustHead(rects);
-    for (int i = 0; i < (int)rects.size(); i++) {
-        if (!rects[i].isPointInside(lvPoint(x, y)))
-            continue;
-        adjustHeadPress(i);
-        return true;
-    }
-    return false;
+    const int button = pbButtonAt(rects, x, y);
+    if (button >= 0)
+        adjustHeadPress(button);
+    return button >= 0;
 }
 
 void PbPageWindow::adjustHeadPress(int i)
@@ -1266,30 +1292,30 @@ void PbPageWindow::adjustHeadPress(int i)
 /// The keys over the panel of the frame: Left and Right go through its buttons, Up and Down through its rows, OK presses.
 bool PbPageWindow::adjustKey(int command)
 {
-    const int head = _adjSplit ? (int)HEAD_SPLIT_COUNT : (int)HEAD_ALL_COUNT, count = head + ADJ_COUNT;
+    const int head = _adjSplit ? (int)HEAD_SPLIT_COUNT : (int)HEAD_ALL_COUNT, count = head + ADJ_COUNT, at = _adjCursor.at();
     switch (command) {
     case PB_CMD_RIGHT:
     case DCMD_PAGEDOWN:
-        _key = (_key + 1) % count;
+        _adjCursor.move(PB_CMD_RIGHT, count);
         break;
     case PB_CMD_LEFT:
     case DCMD_PAGEUP:
-        _key = (_key + count - 1) % count;
+        _adjCursor.move(PB_CMD_LEFT, count);
         break;
     case MCMD_SCROLL_FORWARD:
-        _key = _key < head ? head + _key * 4 / head : _key + 4 < count ? _key + 4 : (_key - head) % 4 * head / 4;
+        _adjCursor.set(at < head ? head + at * 4 / head : at + 4 < count ? at + 4 : (at - head) % 4 * head / 4);
         break;
     case MCMD_SCROLL_BACK:
-        _key = _key < head ? count - 4 + _key * 4 / head : _key - head >= 4 ? _key - 4 : (_key - head) * head / 4;
+        _adjCursor.set(at < head ? count - 4 + at * 4 / head : at - head >= 4 ? at - 4 : (at - head) * head / 4);
         break;
     case MCMD_OK:
-        if (_key < head) {
+        if (at < head) {
             const bool split = _adjSplit;
-            adjustHeadPress(_key);
+            adjustHeadPress(at);
             if (split != _adjSplit)
-                _key = _adjSplit ? ((_adjPage & 1) != 0 ? (int)HEAD_EVEN : (int)HEAD_ODD) : (int)HEAD_SPLIT;
+                _adjCursor.set(_adjSplit ? ((_adjPage & 1) != 0 ? (int)HEAD_EVEN : (int)HEAD_ODD) : (int)HEAD_SPLIT);
         } else
-            adjustPress(_key - head);
+            adjustPress(at - head);
         break;
     default:
         return false;
@@ -1355,8 +1381,8 @@ void PbPageWindow::drawAdjustPanel(LVDrawBuf * canvas)
         font->DrawTextString(canvas, rc.left + (rc.width() - tw) / 2, rc.top + (rc.height() - font->getHeight()) / 2,
                              text.c_str(), text.length(), '?', NULL, false);
     }
-    const int above = (int)head.size();
-    pbPanelKey(canvas, _key < above ? head[_key] : rects[_key - above < ADJ_COUNT ? _key - above : (int)ADJ_DONE]);
+    head.insert(head.end(), rects.begin(), rects.end());
+    _adjCursor.draw(canvas, head);
 }
 
 void PbPageWindow::adjustBegin()
@@ -1391,7 +1417,7 @@ void PbPageWindow::adjustBegin()
     _adjAngle = _adjBothAngle[par];
     _adjust = true;
     // (the row above has two buttons, or three)
-    _key = (_adjSplit ? (int)HEAD_SPLIT_COUNT : (int)HEAD_ALL_COUNT) + ADJ_ZOOM_IN;
+    _adjCursor.set((_adjSplit ? (int)HEAD_SPLIT_COUNT : (int)HEAD_ALL_COUNT) + ADJ_ZOOM_IN);
     panelKeys();
     ClearTimer(pausePassed);
     setDirty();
@@ -1582,7 +1608,7 @@ bool PbPageWindow::onCommand(int command, int params)
 {
     CRLog::info("pages: command %d, %d; page %d frame %d", command, params, _page + 1, _frame);
     if (_adjust) {
-        if (CRMenu::keysOnly() && adjustKey(command))
+        if (CRMenu::hasCursor() && adjustKey(command))
             return true;
         // the keys of the page turn and Back leave the frame as it was
         if (command == MCMD_CANCEL || command == MCMD_QUIT || command == PB_CMD_MAIN_MENU || command == PB_QUICK_MENU)
@@ -1594,18 +1620,12 @@ bool PbPageWindow::onCommand(int command, int params)
         searchEnd();
         return true;
     }
-    if (searching() && CRMenu::keysOnly()) {
-        // (the table "panel" of the keys: Left and Right choose a button, OK presses it)
-        if (command == PB_CMD_LEFT || command == PB_CMD_RIGHT) {
-            _key = (_key + (command == PB_CMD_RIGHT ? 1 : FIND_COUNT - 1)) % FIND_COUNT;
-            setDirty();
-            return true;
-        }
-        if (command == MCMD_OK) {
-            searchPress(_key);
-            setDirty();
-            return true;
-        }
+    if (searching() && (_findCursor.move(command, FIND_COUNT) || PbPanelCursor::presses(command))) {
+        // (the table "panel" of the keys)
+        if (PbPanelCursor::presses(command))
+            searchPress(_findCursor.at());
+        setDirty();
+        return true;
     }
     if (searching()) {
         // The keys Up and Down go to the place found before and after, whichever of these
@@ -2767,7 +2787,7 @@ void PbPageWindow::searchStart(const lString32 & typed)
         CRLog::info("search over the pages: the first place on the page %d of %d, %d pages read in %.0f ms", page + 1,
                     count, _findLooked, nowMs() - _findStarted);
     if (!was)
-        _key = FIND_NEXT;
+        _findCursor.set(FIND_NEXT);
     panelKeys();
     // a place on the screen shown: the screen stays
     if (!here)
@@ -2851,10 +2871,7 @@ void PbPageWindow::showFoundList()
     if (_listMore)
         menu->addItem(new OpdsItem(menu, PB_SEARCHLIST_CMD_CLOSE, tr("The first 500 places are shown"),
                                    lString32::empty_str));
-    const int rows = menu->rowsFor(menu->getItems().length());
-    if (first >= 0 && rows > 0)
-        menu->setFirstRow(first % rows);
-    activate(_wm, menu, first > 0 && rows > 0 ? first / rows : 0);
+    activate(_wm, menu, first);
 }
 
 void PbPageWindow::foundListChosen(int index)
@@ -2977,7 +2994,7 @@ void PbPageWindow::drawSearchPanel(LVDrawBuf * canvas)
     LVFontRef font = pageWindowFont(_findPanel * 2 / 5);
     pbPanelList(canvas, rects[FIND_LIST], font, tr("List"));
     pbPanelField(canvas, rects[FIND_LABEL], font, _findTyped);
-    pbPanelKey(canvas, rects[_key < FIND_COUNT ? _key : (int)FIND_NEXT]);
+    _findCursor.draw(canvas, rects);
 }
 
 bool PbPageWindow::searchTouch(int x, int y, CRGUITouchEventType evType)
@@ -2998,11 +3015,9 @@ bool PbPageWindow::searchTouch(int x, int y, CRGUITouchEventType evType)
     _findPressed = false;
     std::vector<lvRect> rects;
     searchButtons(rects);
-    for (int i = 0; i < FIND_COUNT; i++)
-        if (rects[i].isPointInside(pt)) {
-            searchPress(i);
-            break;
-        }
+    const int button = pbButtonAt(rects, x, y);
+    if (button >= 0)
+        searchPress(button);
     return redrawAfterTouch();
 }
 
@@ -3019,12 +3034,8 @@ void PbPageWindow::searchPress(int button)
 
 void PbPageWindow::panelKeys()
 {
-    if (!CRMenu::keysOnly())
-        return;
-    CRGUIAcceleratorTableRef acc;
-    if (_adjust || searching())
-        acc = _wm->getAccTables().get("panel");
-    setAccelerators(acc.isNull() ? main_win->getAccelerators() : acc);
+    if (CRMenu::hasCursor())
+        setAccelerators(_adjust || searching() ? PbPanelCursor::keysOf(_wm, main_win->getAccelerators()) : main_win->getAccelerators());
 }
 
 // ------------------------------------------------------------------------------------ bookmarks
@@ -3093,7 +3104,7 @@ public:
     /// The row marked when the list opens: the bookmark of the page shown, or the empty place.
     /// It was set with setCurItem and then lost: CRMenu::activated marked the first row.
     void setInitial(int at) { _initial = at; }
-    virtual int getDefaultSelectionIndex() { return _initial >= 0 && _initial < _items.length() ? _initial : keysOnly() && _items.length() > 0 ? 0 : -1; }
+    virtual int getDefaultSelectionIndex() { return _initial >= 0 && _initial < _items.length() ? _initial : hasCursor() && _items.length() > 0 ? 0 : -1; }
     virtual void activated()
     {
         CRFullScreenMenu::activated();

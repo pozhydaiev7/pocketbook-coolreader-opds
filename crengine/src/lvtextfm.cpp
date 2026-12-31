@@ -5077,6 +5077,8 @@ void LFormattedText::Draw( LVDrawBuf * buf, int x, int y, ldomMarkedRangeList * 
                 else
                 {
                     lUInt32 bgcl = srcline->bgcolor;
+                    if ( !groundOnPage( bgcl ) )
+                        bgcl = 0xFFFFFFFF;
                     if ( lastWordColor!=bgcl || lastWordStart==-1 ) {
                         if ( lastWordStart!=-1 )
                             if ( ((lastWordColor>>24) & 0xFF) < 128 )
@@ -5242,11 +5244,13 @@ void LFormattedText::Draw( LVDrawBuf * buf, int x, int y, ldomMarkedRangeList * 
                     lUInt32 oldBgColor = buf->GetBackgroundColor();
                     lUInt32 cl = srcline->color;
                     lUInt32 bgcl = srcline->bgcolor;
+                    if ( bgcl!=0xFFFFFFFF && !groundOnPage( bgcl ) )
+                        bgcl = 0xFFFFFFFF;
                     if ( cl!=0xFFFFFFFF ) {
                         if ( cl==0xDDFFFFFF ) // color: transparent
                             continue; // Don't draw this word
                         else
-                            buf->SetTextColor( cl );
+                            buf->SetTextColor( inkOnPage( cl ) );
                     }
                     if ( bgcl!=0xFFFFFFFF )
                         buf->SetBackgroundColor( bgcl );

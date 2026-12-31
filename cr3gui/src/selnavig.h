@@ -17,6 +17,7 @@
 #if CR_POCKETBOOK==1
 #include <vector>
 #include "pb_searchlist.h"
+#include "pb_panelcursor.h"
 #endif
 
 class CRSelNavigationDialog : public BackgroundFitWindow
@@ -37,7 +38,7 @@ protected:
     int _placesPages, _placesWidth;
     lvPoint _touchStart;
     bool _touchStarted;
-    int _key;       // the button the keys stand on
+    PbPanelCursor _cursor;
     void press( int button );
     void panelRects( lvRect & panel, std::vector<lvRect> & buttons );
     void showList();

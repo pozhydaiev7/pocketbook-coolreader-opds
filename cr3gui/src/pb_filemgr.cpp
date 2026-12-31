@@ -396,6 +396,7 @@ public:
     {
         fmCard = this;
     }
+    virtual bool leavesToPage() { return true; }
     virtual ~FmCard()
     {
         if (fmCard == this)
@@ -446,6 +447,8 @@ public:
         setCloseCommand(PB_FM_CMD_UP);
         fmMenu = this;
     }
+    /// The title has the cross: back to the book from any folder (the owner). By keys, the long press of Back.
+    virtual bool leavesToPage() { return true; }
     virtual ~FmMenu()
     {
         if (fmMenu == this)
@@ -521,8 +524,8 @@ public:
                 PbFileManager::instance().showContextMenu(index);
             return true;
         }
-        // a long tap on the arrow of the title: back to the book from any depth
-        if (command == DCMD_BUTTON_PRESSED_LONG && params == BTN_CLOSE) {
+        // the cross of the title, a long tap on its arrow: back to the book from any depth
+        if (params == BTN_CLOSE && (command == DCMD_BUTTON_PRESSED_LONG || (command == DCMD_BUTTON_PRESSED && _wm->leaving()))) {
             closeMenu(PB_FM_CMD_CLOSE);
             return true;
         }
@@ -2516,37 +2519,30 @@ void PbFileManager::showList(CRGUIWindowManager * wm, bool whole)
     }
     menu->setupRowsOfHeight(rowHeight);
     const int total = (int)_entries.size();
-    _rows = menu->rowsFor(total);
     // the screen of the row asked for (one level up: the folder come from)
-    if (!_focus.empty()) {
-        for (int i = 0; i < total; i++)
-            if (_entries[i].path == _focus) {
-                _screen = i / _rows;
-                menu->setFirstRow(i % _rows);
-                break;
-            }
-        _focus.clear();
-    }
-    int screens = total > 0 ? (total + _rows - 1) / _rows : 1;
-    if (_screen >= screens)
-        _screen = screens - 1;
-    if (_screen < 0)
-        _screen = 0;
-    menu->setScreens(_screen, screens);
+    int focus = -1;
+    for (int i = 0; !_focus.empty() && focus < 0 && i < total; i++)
+        if (_entries[i].path == _focus)
+            focus = i;
+    _focus.clear();
+    const OpdsCut cut = menu->cut(total, focus < 0 ? std::max(_screen, 0) : -1, 0, 0, focus);
+    _screen = cut.screen;
+    _rows = cut.perScreen;
+    if (focus >= 0)
+        menu->setFirstRow(focus - cut.first);
     if (_place == PLACE_FAVORITES && _fromSettings)
         menu->setCloseCommand(PB_FM_CMD_CLOSE);
-    const int first = _screen * _rows;
     // the pictures of the covers of the other screens are let go: a picture is up to 300 KB, and
     // a folder of a thousand books turned through kept them all
     for (std::map<int, LVColorDrawBuf *>::iterator it = fmThumbs.begin(); it != fmThumbs.end();) {
-        if (it->first < first || it->first >= first + _rows) {
+        if (it->first < cut.first || it->first >= cut.last) {
             delete it->second;
             fmThumbs.erase(it++);
         } else {
             ++it;
         }
     }
-    for (int i = first; i < first + _rows && i < total; i++)
+    for (int i = cut.first; i < cut.last; i++)
     {
         FmItem * item = new FmItem(menu, PB_FM_CMD_ENTRY + i, i, u32(_entries[i].name));
         menu->rows.push_back(item);

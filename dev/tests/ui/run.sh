@@ -9,7 +9,7 @@
 # firmware, "-" closes it) | answer N (the button of a question) | type TEXT (the keyboard) | expect TEXT (the open
 # window of the firmware has it; without one: the window of the program has a row or a button of this NAME) | wait MS (of the clock of
 # the program, which jumps over the time with nothing to do: fakeink.cpp) | shot NAME | quit.
-# "#after COMMAND": checked when the program has ended. X and Y are pixels of the screen: UI_SIZE, 1404x1872.
+# "#after COMMAND": checked when the program has ended. "#light NAME...": pictures that are light at night too (a cover, a photograph). X and Y are pixels of the screen: UI_SIZE, 1404x1872.
 HERE=$(cd "$(dirname "$0")" && pwd); R=$(cd "$HERE/../../.." && pwd); P=~/PBDEV
 NAME=$(basename "$1" .txt); U=$P/bench/ui; S=$P/SDK_481/arm-obreey-linux-gnueabi/sysroot
 APP=${APP:-$P/sources/cr3-line-master/pbpro5/cr3gui/cr3-pb.app}
@@ -90,6 +90,15 @@ rows = [y for y in range(60, 1871) if max(d[y * 1404 + x + k] for x in range(0, 
 print(rows); sys.exit(not rows)
 PY
 }
+# paler A B: the top of the page (above a window over it) has fewer dark pixels in A than in B, at night fewer light ones
+paler() { python3 -I - "$1" "$2" <<'PY'
+import sys
+a, b = [open('shots/%s.pgm' % n, 'rb').read()[-1404 * 1872:][:1404 * 180] for n in sys.argv[1:3]]
+if sum(b) / len(b) < 110: a, b = [bytes(255 - v for v in d) for d in (a, b)]
+a, b = [sum(v < 60 for v in d) for d in (a, b)]
+print(a, b); sys.exit(not (b > 500 and a * 10 < b * 7))
+PY
+}
 # differ: no two of the pictures named (a pattern) are alike
 differ() { [ "$(md5sum shots/$1 | cut -c1-32 | sort -u | wc -l)" = "$(ls shots/$1 | wc -l)" ]; }
 same() { python3 -I - "$1" "$2" <<'PY'
@@ -98,6 +107,8 @@ a, b = [open('shots/%s.pgm' % n, 'rb').read() for n in sys.argv[1:3]]
 w = int(a.split()[1]); sys.exit(a[-(len(a) - 40 - w * 40):] != b[-(len(b) - 40 - w * 40):] or len(a) != len(b))
 PY
 }
+# UI_NIGHT=1: a run in the night mode; "#light NAME..." in the script: its pictures that are light all the same
+[ -n "$UI_NIGHT" ] && ( cd "$O"; L=$(dark $(grep '^#light ' script | cut -c8-)) || echo "FAIL: light at night: $L" ) >> "$O/ui.log"
 ( cd "$O"; grep '^#after ' script | cut -c8- | while read -r line; do if eval "$line" > /dev/null 2>&1; then echo "ok: $line"; else echo "FAIL: $line"; fi; done ) >> "$O/ui.log"
 # the program must be the one of the sources (suite.sh looks once for all its runs: it takes seconds)
 if [ -z "$UI_SUITE" ]; then

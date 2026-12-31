@@ -92,3 +92,4 @@ quit
 #after same 09card 11card
 #after grep -q "127.0.0.1:8766/opds" after/system/config/cr3/cr3.ini
 #after python3 -I $HERE/keys.py none 13opened
+#light 13opened

@@ -163,6 +163,13 @@ void setNodeStyle( ldomNode * node, css_style_ref_t parent_style, LVFontRef pare
 void copystyle( css_style_ref_t sourcestyle, css_style_ref_t deststyle );
 
 /// draws formatted document to drawing buffer
+/// The colours the page is drawn with now. On a dark page with light text (the night mode of a reader) the colours a book
+/// has in its styles were a white page with black text, or black text on black.
+void setPageColors( lUInt32 background, lUInt32 text );
+/// The colour of a text or of a border of the styles, as the page takes it: a dark one is light on a dark page.
+lUInt32 inkOnPage( lUInt32 color );
+/// False for a ground of the styles that is not drawn: a light one on a dark page.
+bool groundOnPage( lUInt32 color );
 void DrawDocument( LVDrawBuf & drawbuf, ldomNode * node, int x0, int y0, int dx, int dy, int doc_x, int doc_y,
                    int page_height, ldomMarkedRangeList * marks, ldomMarkedRangeList * bookmarks = NULL,
                    bool draw_content=true, bool draw_background=true, bool skip_initial_borders=false );

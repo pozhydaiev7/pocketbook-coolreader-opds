@@ -948,9 +948,26 @@ class PbPdfDoc : public PbPageDoc {
             putShared(image, result, reduce, (signed char)tint, inColour);
         return result;
     }
+    /// Where a picture lies in the buffer, for the photographs in the night mode (pb_photos.h): what the rectangles that clip
+    /// it leave of it. Not a picture of one bit (print), nor a faint one over the page (a watermark).
+    static void notePicture(ImageDevice * self, fz_image * image, fz_matrix ctm, float alpha) {
+        if (!self->upright || self->tiles > 0 || image->bpc < 2 || alpha * self->groupAlpha < 0.6f)
+            return;
+        fz_rect box = fz_transform_rect(fz_unit_rect, ctm);
+        for (int i = 0; i < self->depth && i < ImageDevice::MAX_CLIPS; i++)
+            if (self->isRect[i])
+                box = fz_intersect_rect(box, self->rects[i]);
+        if (fz_is_empty_rect(box))
+            return;
+        box = fz_transform_rect(box, self->toBuffer);
+        if (box.x1 > 0 && box.y1 > 0 && box.x0 < self->width && box.y0 < self->height)
+            self->owner->pictures.push_back(PbPixelRect((int)floorf(box.x0 + 0.5f), (int)floorf(box.y0 + 0.5f),
+                                                        (int)floorf(box.x1 + 0.5f), (int)floorf(box.y1 + 0.5f)));
+    }
     static void fillImage(fz_context * ctx, fz_device * dev, fz_image * image, fz_matrix ctm, float alpha,
                           fz_color_params params) {
         ImageDevice * self = (ImageDevice *)dev;
+        notePicture(self, image, ctm, alpha);
         // the width of the picture on the screen, in pixels
         fz_image * decoded = self->owner->decodedOf(image, sqrtf(ctm.a * ctm.a + ctm.b * ctm.b) * self->boost);
         // A clip that is a rectangle on the page is one in the buffer only when the frame is not
@@ -1185,6 +1202,9 @@ public:
     /// comps: the bytes a pixel of the buffer, 1 gray or 3 R, G, B
     bool renderComps(int page, const PbPageView & view, unsigned char * dst, int width, int height, int stride,
                      int comps) {
+        PbPageSize whole;
+        pictures.clear();
+        pagePixels = pageSize(page, whole) ? (double)whole.width * whole.height * view.zoom * view.zoom : 0;
         if (!loadList(page)) {
             for (int y = 0; y < height; y++)
                 memset(dst + (size_t)y * stride, 255, (size_t)width * comps);
@@ -1674,6 +1694,7 @@ public:
     bool renderComps(int page, const PbPageView & view, unsigned char * dst, int width, int height, int stride,
                      int comps) {
         PbPageSize size;
+        pictures.clear();
         if (!pageSize(page, size) || !loadPage(page)) {
             for (int y = 0; y < height; y++)
                 memset(dst + (size_t)y * stride, 255, (size_t)width * comps);
@@ -1695,6 +1716,15 @@ public:
         case 2: x = size.width - view.cx; y = size.height - view.cy; break;
         case 3: x = view.cy; y = size.width - view.cx; break;
         default: break;
+        }
+        pagePixels = (double)size.width * size.height * view.zoom * view.zoom;
+        if (fabsf(rest) < 0.05f) {
+            // the page turned by quarters, its corner in the buffer
+            const bool side = (quarters & 1) != 0;
+            const float left = width * 0.5f - x * view.zoom, top = height * 0.5f - y * view.zoom;
+            pictures.push_back(PbPixelRect((int)floorf(left + 0.5f), (int)floorf(top + 0.5f),
+                                           (int)floorf(left + (side ? size.height : size.width) * view.zoom + 0.5f),
+                                           (int)floorf(top + (side ? size.width : size.height) * view.zoom + 0.5f)));
         }
         const float a = rest * PB_PI / 180.0f;
         const float ca = cosf(a), sa = sinf(a);

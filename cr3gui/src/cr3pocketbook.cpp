@@ -1153,8 +1153,10 @@ private:
     int _directScanline;
     int _directOrientation;
     int _shiftState;             // shiftCanvasUp(): 0 not checked yet, 1 direct, -1 firmware calls
-    bool _wholeNext, _fullNext;  // askWhole()
-    bool _fullAsked;             // the update being made is the full one of askWhole(), whatever the counter says
+    lvRect _over;                // the window over the page, see setOver()
+    bool _besideChanged;         // the update being made has changes beside that window
+    bool _wholeNext, _fullNext;  // setOver()
+    bool _fullAsked;             // the update being made is the full one of setOver(), whatever the counter says
     // the frame of the program was cleared when it left the screen: see blankFrame()
     bool _frameBlank;
     // A colour screen (m_bpp 32, pb_color.h)
@@ -1177,6 +1179,7 @@ protected:
     virtual void update( const lvRect & rc2, bool full );
 public:
     virtual void draw(int x, int y, int w, int h);
+    void copyOut(int x, int y, int w, int h);
     virtual ~CRPocketBookScreen()
     {
         instance = NULL;
@@ -1196,6 +1199,7 @@ public:
         _shiftState = 0;
         _frameBlank = false;
         _frameSent = false;
+        _besideChanged = false;
         _wholeNext = false;
         _fullNext = false;
         _fullAsked = false;
@@ -1260,15 +1264,20 @@ public:
         _frameBlank = false;
     }
     bool frameSent() const { return _frameSent; }
-    /// The next flush sends all of the frame, not the rows that differ from the one before: what was drawn
-    /// past the program (the touch menu) is still on the screen beside a window over the page. full: with
-    /// the update that takes the traces away.
-    void askWhole(bool full)
+    /// A window over the page takes this rectangle, empty: there is none any more. The next flush sends all of the frame,
+    /// not the rows that differ from the one before: what was drawn past the program (the touch menu) is still on the
+    /// screen beside the window, and the page becomes pale there (draw). When the window goes, with the update that takes
+    /// the traces away.
+    void setOver(const lvRect & box)
     {
-        // (a window that comes in the place of one just closed: the next state of the same list. All of the screen is sent
-        // anyway, and the full update asked for by the closing flashed at every step: at every font tried)
+        _over = box;
+        if (!box.isEmpty()) {
+            // (columns the canvas of the firmware takes: multiples of 4)
+            _over.left &= ~3;
+            _over.right = (_over.right + 3) & ~3;
+        }
         _wholeNext = true;
-        _fullNext = full;
+        _fullNext = box.isEmpty();
     }
     virtual bool setSize( int dx, int dy )
     {
@@ -1553,13 +1562,10 @@ public:
         return lvRect(rc.left + dx, rc.top + dy, rc.right - dx, rc.bottom - dy);
     }
 
-    virtual void panelShown( bool shown )
+    virtual void panelShown( const lvRect & box )
     {
-        // (the tap zones are such a window over that of the settings: the page is left to the last one)
-        static int count = 0;
-        count += shown ? 1 : count > 0 ? -1 : 0;
-        if (CRPocketBookScreen::instance != NULL && count == (shown ? 1 : 0))
-            CRPocketBookScreen::instance->askWhole(!shown);
+        if (CRPocketBookScreen::instance != NULL)
+            CRPocketBookScreen::instance->setOver(box);
     }
 
     /// The sign of a long work (pb_busy.h) in place of the picture of the skin.
@@ -2277,7 +2283,24 @@ void CRPocketBookScreen::checkDirect(icanvas * cv, int x, int y, int w, int h)
     }
 }
 
+/// An area of the frame into the canvas of the firmware. The page beside a window over it is pale there, as under the
+/// touch menu and by the same call of the firmware (the owner); the frame of the program keeps the page as it is.
 void CRPocketBookScreen::draw(int x, int y, int w, int h)
+{
+    copyOut(x, y, w, h);
+    if (_over.isEmpty() || !fontAntiAliasingActivated())
+        return;
+    const int W = _front->GetWidth(), H = _front->GetHeight();
+    const lvRect beside[4] = { lvRect(0, 0, W, _over.top), lvRect(0, _over.top, _over.left, _over.bottom),
+                               lvRect(_over.right, _over.top, W, _over.bottom), lvRect(0, _over.bottom, W, H) };
+    for (int i = 0; i < 4; i++) {
+        lvRect rc = beside[i];
+        if (rc.intersect(lvRect(x, y, x + w, y + h)) && !rc.isEmpty())
+            DimArea(rc.left, rc.top, rc.width(), rc.height(), pbNightMode() ? 0x00000000 : 0x00FFFFFF);
+    }
+}
+
+void CRPocketBookScreen::copyOut(int x, int y, int w, int h)
 {
     icanvas * cv = NULL;
     if (!directUsable(cv) || _directState < 0 || x < 0 || y < 0 || w <= 0 || h <= 0 ||
@@ -2681,7 +2704,9 @@ void CRPocketBookScreen::flush( bool full )
         CRLog::trace("CRGUIScreenBase::flush() - update rectangle is empty");
         return;
     }
+    _besideChanged = false;
     if ( !_front.isNull() && !_updateRect.isEmpty() && !full ) {
+        const int besideLeft = pbCanvasBytes(m_bpp, _over.left), besideRight = pbCanvasBytes(m_bpp, _over.right);
         // calculate really changed area
         lvRect rc;
         lvRect lineRect(_updateRect);
@@ -2734,6 +2759,9 @@ void CRPocketBookScreen::flush( bool full )
                     lineRect.top = y;
                     lineRect.bottom = y+1;
                     rc.extend( lineRect );
+                    if (!_over.isEmpty() && !_besideChanged)
+                        _besideChanged = memcmp(line1, line2, besideLeft) != 0
+                            || (besideRight < sz && memcmp(line1 + besideRight, line2 + besideRight, sz - besideRight) != 0);
                     // copy line to front buffer
                     memcpy( line2, line1, sz );
                 }
@@ -2918,20 +2946,24 @@ void CRPocketBookScreen::update( const lvRect & rc2, bool full )
         }
         resetFullUpdateCounter();
     } else {
-        draw(0, rc.top, _front->GetWidth(), rc.height());
+        // A change inside a window over the page: its columns alone. The pale page beside it stays as it is, a black and
+        // white update would take its grays.
+        const bool inside = !_over.isEmpty() && !_besideChanged && !wholeFrame && rc.top >= _over.top && rc.bottom <= _over.bottom;
+        const int x = inside ? _over.left : 0, w = inside ? _over.width() : _front->GetWidth();
+        draw(x, rc.top, w, rc.height());
         adjusted = colour && adjustColour(true);
         perfT1 = pbPerfNow();
         if (colour && inkview_PartialUpdateHQ != NULL) {
-            pbFwPartialUpdateHQ(0, rc.top, _front->GetWidth(), rc.height());
+            pbFwPartialUpdateHQ(x, rc.top, w, rc.height());
             pbPerf.mode = "PartialUpdateHQ";
         } else if (!isDocWnd && rc.height() < 300) {
             // The rows draw() has just put on the canvas. (The firmware takes a width and a height:
             // given the right and the bottom edge here, it updated all the screen below the area.)
             if (_update_gray && !forcePartialBwUpdates) {
-                pbFwPartialUpdate(0, rc.top, _front->GetWidth(), rc.height());
+                pbFwPartialUpdate(x, rc.top, w, rc.height());
                 pbPerf.mode = "PartialUpdate";
             } else {
-                pbFwPartialUpdateBW(0, rc.top, _front->GetWidth(), rc.height());
+                pbFwPartialUpdateBW(x, rc.top, w, rc.height());
                 pbPerf.mode = "PartialUpdateBW";
             }
             CRLog::trace("%s: rows %d..%d", pbPerf.mode, rc.top, rc.bottom);
@@ -8985,8 +9017,7 @@ int InitDoc(const char *exename, char *fileName)
         CRLog::debug("settings at %s", UnicodeToUtf8(ini).c_str() );
         CRLog::trace("creating window manager...");
         CRPocketBookWindowManager * wm = new CRPocketBookWindowManager(ScreenWidth(), ScreenHeight(), bpp);
-        // touch screen: the mark of the current value does not move with the pages of a list
-        CRMenu::setCursorFollowsPage(QueryTouchpanel() == 0);
+        CRMenu::setKeysOnly(QueryTouchpanel() == 0);
         // the library of the emulator (dev/tests/ui) asks where a row of the screen stands; that of a reader has no such
         // function, and nothing is done
         void (*cr3EmulatorNames)(bool (*)(const char *, int *, int *, char *, int)) = NULL;

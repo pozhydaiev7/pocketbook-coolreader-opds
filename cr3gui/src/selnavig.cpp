@@ -78,7 +78,7 @@ void CRSelNavigationDialog::draw()
             break;
         }
     }
-    pbPanelKey( canvas, buttons[_key] );
+    _cursor.draw( canvas, buttons );
     // (the window has no height of its own, see the constructor: the panel is inverted here)
     if ( pbNightMode() )
         canvas->InvertRect( panel.left, panel.top, panel.right, panel.bottom );
@@ -148,10 +148,7 @@ void CRSelNavigationDialog::showList()
     if ( _placesMore )
         menu->addItem( new OpdsItem( menu, PB_SEARCHLIST_CMD_CLOSE,
                                      tr("The first 500 places are shown"), lString32::empty_str ) );
-    const int rows = menu->rowsFor( menu->getItems().length() );
-    if ( first >= 0 && rows > 0 )
-        menu->setFirstRow( first % rows );
-    activate( _wm, menu, first > 0 && rows > 0 ? first / rows : 0 );
+    activate( _wm, menu, first );
 }
 
 bool CRSelNavigationDialog::onTouch( int x, int y, CRGUITouchEventType evType )
@@ -170,11 +167,9 @@ bool CRSelNavigationDialog::onTouch( int x, int y, CRGUITouchEventType evType )
     const int dx = x - _touchStart.x, dy = y - _touchStart.y;
     const bool tap = (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy) < _wm->getScreen()->getWidth() / 40;
     if ( tap && panel.isPointInside( lvPoint(x, y) ) ) {
-        for ( int i = 0; i < FIND_COUNT; i++ )
-            if ( buttons[i].isPointInside( lvPoint(x, y) ) ) {
-                press( i );
-                break;
-            }
+        const int button = pbButtonAt( buttons, x, y );
+        if ( button >= 0 )
+            press( button );
         return true;
     }
     // On the page: a tap on its right half or a swipe to the left goes to the next place, the
@@ -239,7 +234,7 @@ CRSelNavigationDialog::CRSelNavigationDialog(  CRGUIWindowManager * wm, CRViewDi
     _placesPages = 0;
     _placesWidth = 0;
     _touchStarted = false;
-    _key = FIND_NEXT;
+    _cursor.set( FIND_NEXT );
 #else
     _rect.top = _rect.bottom; // null height
 #endif
@@ -272,16 +267,13 @@ bool CRSelNavigationDialog::onCommand( int command, int params )
         setDirty();
         return true;
     }
-    if ( CRMenu::keysOnly() ) {
-        if ( command == PB_CMD_LEFT || command == PB_CMD_RIGHT ) {
-            _key = ( _key + ( command == PB_CMD_RIGHT ? 1 : FIND_COUNT - 1 ) ) % FIND_COUNT;
-            setDirty();
-            return true;
-        }
-        if ( command == MCMD_OK ) {
-            press( _key );
-            return true;
-        }
+    if ( _cursor.move( command, FIND_COUNT ) ) {
+        setDirty();
+        return true;
+    }
+    if ( PbPanelCursor::presses( command ) ) {
+        press( _cursor.at() );
+        return true;
     }
     if ( command == DCMD_PAGEDOWN )
         command = MCMD_SCROLL_FORWARD;

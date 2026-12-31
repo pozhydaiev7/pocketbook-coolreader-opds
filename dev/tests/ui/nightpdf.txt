@@ -1,0 +1,20 @@
+# the pictures of a PDF or a DjVu at night: the pages one after another; a photograph and a drawing are not negatives, print is
+wait 4500
+shot 01
+tap 1300 900
+wait 2500
+shot 02
+tap 1300 900
+wait 2500
+shot 03
+tap 1300 900
+wait 2500
+shot 04
+tap 1300 900
+wait 2500
+shot 05
+tap 1300 900
+wait 2500
+shot 06
+quit
+#after ! grep -q "exit 139" ui.log

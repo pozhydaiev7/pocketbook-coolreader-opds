@@ -76,3 +76,4 @@ quit
 #after ! same 03same 04swiped
 #after ! same 01open 02forward
 #after ! same 07contents 08chapter
+#light 01open

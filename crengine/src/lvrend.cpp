@@ -2404,6 +2404,28 @@ LVFontRef getFont(ldomNode * node, css_style_rec_t * style, int documentId)
     return fnt;
 }
 
+static bool pageIsDark = false;
+
+static inline int levelOf( lUInt32 color )
+{
+    return (int)( ( ( ( color >> 16 ) & 0xFF ) * 77 + ( ( color >> 8 ) & 0xFF ) * 150 + ( color & 0xFF ) * 29 ) >> 8 );
+}
+
+void setPageColors( lUInt32 background, lUInt32 text )
+{
+    pageIsDark = levelOf( background ) < 128 && levelOf( text ) > levelOf( background );
+}
+
+lUInt32 inkOnPage( lUInt32 color )
+{
+    return pageIsDark && levelOf( color ) < 128 ? color ^ 0xFFFFFF : color;
+}
+
+bool groundOnPage( lUInt32 color )
+{
+    return !pageIsDark || levelOf( color ) < 128;
+}
+
 inline lUInt32 getBackgroundColor(const css_style_ref_t style)
 {
         return style->background_color.type == css_val_color ? style->background_color.value : 0xFFFFFFFF;
@@ -8560,7 +8582,7 @@ void DrawBorder(ldomNode *enode,LVDrawBuf & drawbuf,int x0,int y0,int doc_x,int 
         int tbw=topBorderwidth,rbw=rightBorderwidth,bbw=bottomBorderwidth,lbw=leftBorderwidth;
         if (hastopBorder) {
             int dot=1,interval=0;//default style
-            lUInt32 topBordercolor = style->border_color[0].value;
+            lUInt32 topBordercolor = inkOnPage( style->border_color[0].value );
             topBorderwidth=tbw;
             rightBorderwidth=rbw;
             // bottomBorderwidth=bbw; // (not used)
@@ -8665,7 +8687,7 @@ void DrawBorder(ldomNode *enode,LVDrawBuf & drawbuf,int x0,int y0,int doc_x,int 
         //right
         if (hasrightBorder) {
             int dot=1,interval=0;//default style
-            lUInt32 rightBordercolor = style->border_color[1].value;
+            lUInt32 rightBordercolor = inkOnPage( style->border_color[1].value );
             topBorderwidth=tbw;
             rightBorderwidth=rbw;
             bottomBorderwidth=bbw;
@@ -8772,7 +8794,7 @@ void DrawBorder(ldomNode *enode,LVDrawBuf & drawbuf,int x0,int y0,int doc_x,int 
         //bottom
         if (hasbottomBorder) {
             int dot=1,interval=0;//default style
-            lUInt32 bottomBordercolor = style->border_color[2].value;
+            lUInt32 bottomBordercolor = inkOnPage( style->border_color[2].value );
             // topBorderwidth=tbw; // (not used)
             rightBorderwidth=rbw;
             bottomBorderwidth=bbw;
@@ -8868,7 +8890,7 @@ void DrawBorder(ldomNode *enode,LVDrawBuf & drawbuf,int x0,int y0,int doc_x,int 
         //left
         if (hasleftBorder) {
             int dot=1,interval=0;//default style
-            lUInt32 leftBordercolor = style->border_color[3].value;
+            lUInt32 leftBordercolor = inkOnPage( style->border_color[3].value );
             topBorderwidth=tbw;
             // rightBorderwidth=rbw; // (not used)
             bottomBorderwidth=bbw;
@@ -9258,7 +9280,7 @@ void DrawDocument( LVDrawBuf & drawbuf, ldomNode * enode, int x0, int y0, int dx
         // the TR bgcolor to its TDs that must have it, as it should be done (the
         // border spacing between cells does not have the bg color of the TR: only
         // cells have it).
-        if ( bg.type==css_val_color && !isTableRowLike && !isHidden ) {
+        if ( bg.type==css_val_color && !isTableRowLike && !isHidden && groundOnPage( bg.value ) ) {
             // Even if we don't draw/fill background, we may need to
             // drawbuf.SetBackgroundColor() for the text to be correctly
             // drawn over this background color

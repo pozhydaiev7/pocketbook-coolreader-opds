@@ -199,6 +199,10 @@ pictures of the screen; the head of `run.sh` lists its commands and checks.
     bash dev/tests/ui/suite.sh both skins                  # the windows on every skin, upright and turned (skins.py)
     bash dev/tests/ui/suite.sh day crawl                   # every row of the groups of the settings (crawl.py)
 
+A run in the night mode fails when one of its pictures is light; a cover or a photograph is named in the script: `#light NAME`.
+The last line of the set counts the taps by coordinates that the program has not answered at all: after a change of the look
+they show what a script does not hit any more (the taps on a gray arrow are meant to do nothing).
+
 The clock of the program is virtual there: it jumps over the time in which nothing is to be done, unless a thread of the
 program lives. The set takes a minute by day, a minute at night, the skins half a minute.
 

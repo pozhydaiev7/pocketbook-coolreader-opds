@@ -128,6 +128,17 @@ private:
     Kind _kind;
 };
 
+// A list of rows cut into screens, see OpdsMenu::cut.
+struct OpdsCut
+{
+    int rows;       // the rows of a screen, those beside the list too
+    int screens;    // how many screens there are
+    int screen;     // the one shown, from 0
+    int perScreen;  // the rows of the list on a screen; the first one may have fewer
+    int first;      // the rows of the list on the screen shown: from this one ...
+    int last;       // ... to the one before this
+};
+
 // Full-screen touch list in the touch-TOC style, with its own fonts and row count.
 class OpdsMenu : public CRFullScreenMenu
 {
@@ -157,6 +168,10 @@ class OpdsMenu : public CRFullScreenMenu
     // the next row to choose on the screen, on the side of step (1, -1), round the ends; -1: only text here
     int rowBeside(int step);
     int countRows();
+    // The rows of a screen for a list of total rows, others of them on every screen beside the list: as setupRows gave
+    // them when all of it fits, else fewer, with the bar that turns the screens under them.
+    int rowsFor(int total, int others = 0);
+    friend void activate(CRGUIWindowManager * wm, OpdsMenu * menu, int row);
 protected:
     virtual int scrollPages();
     // (the rows of these lists are counted by countRows: with fewer of them the last ones, the sample of a font, went
@@ -224,12 +239,17 @@ public:
     // Number of rows that fit on the screen with two text lines per row.
     int setupRows(bool twoLines);
     // Number of rows of the given height that fit on the screen (rows drawn by a list of its own:
-    // the covers of the file manager).
-    int setupRowsOfHeight(int rowHeight);
-    // The rows of a screen for a list of total rows, others of them on every screen beside the list: as
-    // setupRows gave them when all of it fits, else fewer, with the bar that turns the screens under them.
-    // Before the list is cut into screens. A list that leaves this to its menu gets it from activate().
-    int rowsFor(int total, int others = 0);
+    // the covers of the file manager), not fewer than least.
+    int setupRowsOfHeight(int rowHeight, int least = 2);
+    // Cuts a list of total rows into screens, for a list whose owner adds the rows of one screen only: after setupRows,
+    // before the rows are added. Counts the rows beside the bar that turns the screens, when there is more than one,
+    // and tells the menu the number of the screen (setScreens). The only way to these numbers: a list that divided by
+    // the rows of setupRows had its last ones pressed together by the bar. (A list given to the menu whole needs none
+    // of this: activate() counts for it.)
+    // screen: the one to show, put within the list; -1: the one with the row `shown` of the list.
+    // beside: rows of every screen that are not of the list; ahead: more of them on the first screen.
+    // more: the list goes on after what is known of it (a catalog gives it in parts): one more screen is counted.
+    OpdsCut cut(int total, int screen, int beside = 0, int ahead = 0, int shown = 0, bool more = false);
     virtual void reconfigure(int flags);
     virtual bool onCommand(int command, int params = 0);
 
@@ -242,8 +262,9 @@ public:
 };
 
 // Shows the menu as the top window.
-/// page: the screen of the list shown first, from 0; -1: the first one, or that of the row kept (OpdsMenu::keepRow).
-void activate(CRGUIWindowManager * wm, OpdsMenu * menu, int page = -1);
+/// row: the list opens on the screen of this row, the keys stand on it; -1: on the row kept (OpdsMenu::keepRow), or on
+/// the first one.
+void activate(CRGUIWindowManager * wm, OpdsMenu * menu, int row = -1);
 
 } // namespace opdsui
 
