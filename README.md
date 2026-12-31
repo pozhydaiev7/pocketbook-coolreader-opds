@@ -14,7 +14,7 @@ What this version has over the CoolReader it comes from:
 - **New engine,** CREngine 3.2.59: book layout closer to the original, faster page turns and opening. DOCX, ODT and FB3 books are added.
 - **PDF and DjVu:** as in the original, or as an ordinary book in your own font, with the dictionary and search (when the file has text). Pages are enlarged from the reading menu.
 - **Night mode for everything:** the menus, the settings and all the other windows are dark together with the page.
-- **File manager** with two panels, covers, favourites and recent books; it copies and moves books together with their reading place.
+- **File manager** with two panels, covers, favourites and recent books; it copies and moves books together with their reading place, and a cross goes back to the book from any folder.
 - **Network folders:** FTP, WebDAV and shared folders of Windows.
 - **Books sent over Wi-Fi** from a phone or a computer through a browser, without a cable.
 - **OPDS catalogs:** find, download and read books right on the reader, from your own Calibre library too.

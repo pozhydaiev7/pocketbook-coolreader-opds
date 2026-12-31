@@ -1,9 +1,13 @@
 # Changelog
 
-## 0.0.9.3-opds-alpha5 — 2026-12-31
+## 0.0.9.3-opds — 2026-12-31
 
-What the owner saw after alpha4, and what its review had put off. Checked in the emulator by day and at night, on the eight
-skins, over every row of the settings; not on a reader yet.
+The release: the program of `0.0.9.3-opds-alpha5` with the version of the release. Test builds: `alpha1` to `alpha4`
+(published, their sections are below) and `alpha5`. Issues 1 to 4 of the repository are in it, but for the sync with the stock
+reader (declined).
+
+What `alpha5` has over `alpha4`: what the owner saw, and what the review had put off. Checked in the emulator by day and at
+night, on the eight skins, over every row of the settings; installed on InkPad 4.
 
 - **The page beside the window of the settings is pale** (the owner: as it is under the touch menu). `CRPocketBookScreen::draw`
   calls `DimArea` of the firmware for what lies beside the window, on the canvas of the firmware only: the frame of the program
