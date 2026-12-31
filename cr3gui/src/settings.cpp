@@ -2051,6 +2051,8 @@ CRSettingsMenu::CRSettingsMenu( CRGUIWindowManager * wm, CRPropRef newProps, int
                            on_off_option);
     createSettingsMenuItem(statusMenu, mm_ShowPageNumber, _("Show page number"),
                            "cr3_option_status_page_number", valueFont, PROP_SHOW_PAGE_NUMBER, on_off_option);
+    createSettingsMenuItem(statusMenu, mm_ShowPublisherPages, _("Page numbers of the paper book (EPUB)"),
+                           "cr3_option_status_page_number", valueFont, PROP_SHOW_PUBLISHER_PAGES, on_off_option);
     createSettingsMenuItem(statusMenu, mm_showChapterMarks, _("Show chapter marks"),
                            "cr3_option_status_chapter_marks", valueFont, PROP_STATUS_CHAPTER_MARKS,
                            on_off_option);

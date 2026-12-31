@@ -1,0 +1,43 @@
+# the pictures of the manuals: the links, the user manual, the recent books (the rows of the manager are the compact ones)
+wait 4000
+tap 1300 900
+wait 700
+tap 1300 900
+wait 900
+tap 200 200
+wait 1500
+shot links
+tap 428 40
+pause 700
+long 702 900
+pause 900
+tap 500 1050
+pause 2500
+tap 1300 900
+pause 700
+tap 1300 900
+pause 700
+tap 1300 900
+pause 900
+shot manual
+tap 40 40
+pause 900
+tap 702 900
+pause 700
+tap 222 50
+pause 1200
+shot files
+tap 600 162
+pause 2500
+tap 702 900
+pause 700
+tap 222 50
+pause 1200
+tap 600 289
+pause 2500
+long 702 900
+pause 900
+tap 500 450
+pause 900
+shot recent
+quit

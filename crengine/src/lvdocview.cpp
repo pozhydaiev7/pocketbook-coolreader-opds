@@ -1692,7 +1692,7 @@ void LVDocView::drawBatteryState(LVDrawBuf * drawbuf, const lvRect & batteryRc) 
 	if ( pictures>3 ) {
 		icons.add(m_batteryIcons[drawPercent ? pictures-2 : 0]);
 		if ( drawPercent ) {
-            m_batteryFont = fontMan->GetFont(m_batteryIcons[0]->GetHeight() * 62 / 100, 700, false,
+            m_batteryFont = fontMan->GetFont(m_batteryIcons[0]->GetHeight() * 82 / 100, 700, false,
                     DEFAULT_FONT_FAMILY, m_statusFontFace);
             icons.add(m_batteryIcons[m_batteryIcons.length()-1]);
 		} else {
@@ -2154,17 +2154,6 @@ void LVDocView::drawPageHeader(LVDrawBuf * drawbuf, const lvRect & headerRc,
 			if ( !batteryPercentNormalFont ) {
 				lvRect brc = info;
 				brc.right -= 2;
-				//brc.top += 1;
-				//brc.bottom -= 2;
-				switch (m_pageHeaderPos) {
-				default:
-				case PAGE_HEADER_POS_TOP:
-					brc.bottom -= markh;
-					break;
-				case PAGE_HEADER_POS_BOTTOM:
-					brc.top = gpos + thinw + 1;
-					break;
-				}
 				int batteryIconWidth = 28;
 				int batteryIconHeight = 15;
 				if (m_batteryIcons.length() > 0) {
@@ -2172,14 +2161,13 @@ void LVDocView::drawPageHeader(LVDrawBuf * drawbuf, const lvRect & headerRc,
 					batteryIconHeight = m_batteryIcons[0]->GetHeight();
 				}
 				brc.left = brc.right - batteryIconWidth - 2;
-				if (brc.height() < batteryIconHeight) {
-					int h_inc = batteryIconHeight - brc.height();
-					if (PAGE_HEADER_POS_TOP == m_pageHeaderPos) {
-						brc.bottom += h_inc;
-					} else if (PAGE_HEADER_POS_BOTTOM == m_pageHeaderPos) {
-						brc.top -= h_inc;
-					}
-				}
+				// in the middle between the edge of the screen and the line: the same room above and below
+				// (it stood on the line, with the room above it)
+				const int middle = m_pageHeaderPos == PAGE_HEADER_POS_BOTTOM
+						? (gpos + thinw + info.bottom + HEADER_MARGIN) / 2
+						: (info.top - HEADER_MARGIN + gpos) / 2;
+				brc.top = middle - batteryIconHeight / 2;
+				brc.bottom = brc.top + batteryIconHeight;
 				drawBatteryState(drawbuf, brc);
 				info.right = brc.left - info.height() / 2;
 			}
@@ -2195,11 +2183,11 @@ void LVDocView::drawPageHeader(LVDrawBuf * drawbuf, const lvRect & headerRc,
 				pageinfo = getPageHeaderPages(pageIndex, pageCount, true);
 			} else {
 				if (phi & PGHDR_PAGE_NUMBER)
-					pageinfo += fmt::decimal(pageIndex + 1);
+					pageinfo += pageNumberText(pageIndex);
 				if (phi & PGHDR_PAGE_COUNT) {
 					if (!pageinfo.empty())
 						pageinfo += " / ";
-					pageinfo += fmt::decimal(pageCount);
+					pageinfo += pageCountText(pageCount);
 				}
 			}
 			if (phi & PGHDR_PERCENT) {
@@ -7194,6 +7182,7 @@ void LVDocView::propsUpdateDefaults(CRPropRef props) {
     props->setBoolDef(PROP_SHOW_BATTERY_PERCENT, false);
     props->setBoolDef(PROP_SHOW_PAGE_COUNT, true);
     props->setBoolDef(PROP_SHOW_PAGE_NUMBER, true);
+    props->setBoolDef(PROP_SHOW_PUBLISHER_PAGES, false);
     props->setBoolDef(PROP_SHOW_POS_PERCENT, false);
     props->setBoolDef(PROP_STATUS_CHAPTER_MARKS, true);
 
@@ -7481,7 +7470,8 @@ CRPropRef LVDocView::propsApply(CRPropRef props) {
                    || name	== PROP_SHOW_TITLE || name == PROP_SHOW_BATTERY
                    || name == PROP_STATUS_CHAPTER_MARKS || name == PROP_SHOW_POS_PERCENT
                    || name == PROP_SHOW_PAGE_COUNT || name == PROP_SHOW_PAGE_NUMBER
-                   || name == PROP_SHOW_CHAPTER_PAGES_REMAIN || name == PROP_SHOW_BATTERY_PERCENT) {
+                   || name == PROP_SHOW_CHAPTER_PAGES_REMAIN || name == PROP_SHOW_BATTERY_PERCENT
+                   || name == PROP_SHOW_PUBLISHER_PAGES) {
             m_props->setString(name.c_str(), value);
             // the battery percent and the pages to the end of the chapter are not in the mode below
             clearImageCache();

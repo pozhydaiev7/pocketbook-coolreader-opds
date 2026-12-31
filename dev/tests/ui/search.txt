@@ -1,0 +1,45 @@
+# the search of the manager: in a folder, in the whole storage, nothing found, the folder of a book, a book opened
+wait 2500
+shot 01root
+tap 600 444
+wait 1200
+expect Найти книгу
+type номер 7
+wait 2500
+shot 02whole
+long 600 174
+wait 600
+expect Показать в папке
+menu -
+wait 600
+# the other panel and back: the list is kept
+tap 1375 900
+wait 1200
+tap 1375 900
+wait 1200
+shot 02again
+long 600 174
+wait 600
+menu Показать в папке
+wait 1500
+shot 03folder
+# the button of the strip: this folder only
+tap 1375 1705
+wait 1200
+type KEEPER
+wait 2000
+shot 04none
+tap 600 174
+wait 2000
+shot 05all
+# nothing is found: a tap on that row leaves the list on the screen
+tap 600 174
+wait 1500
+shot 06same
+quit
+#after ! grep -q "exit 139" ui.log
+#after same 05all 06same
+#after same 02whole 02again
+#after test "$(grep -c "a search in" after/cr3log.log)" = 3
+#after grep -q "a search in the whole storage: 3 found" after/cr3log.log
+#after grep -q "Разное: 0 found" after/cr3log.log

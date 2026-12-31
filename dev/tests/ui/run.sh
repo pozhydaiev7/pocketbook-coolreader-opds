@@ -5,12 +5,13 @@
 #   run.sh <script> [folder with files for /mnt/ext1]     pictures and the log: ~/PBDEV/bench/ui/last-<script name>
 # A script, one command a line: tap X Y | long X Y | swipe X Y X2 Y2 | key N | menu TEXT (a row of a menu of the
 # firmware, "-" closes it) | answer N (the button of a question) | type TEXT (the keyboard) | expect TEXT (a window of
-# the firmware shows it) | wait MS | shot NAME | quit.
+# the firmware shows it) | wait MS | pause MS (the same, also with UI_FAST=1, which ends a wait when the program is idle) | shot NAME | quit.
 # "#after COMMAND": checked when the program has ended. X and Y are pixels of the screen: UI_SIZE, 1404x1872.
 HERE=$(cd "$(dirname "$0")" && pwd); R=$(cd "$HERE/../../.." && pwd); P=~/PBDEV
 NAME=$(basename "$1" .txt); U=$P/bench/ui; S=$P/SDK_481/arm-obreey-linux-gnueabi/sysroot
 APP=${APP:-$P/sources/cr3-line-master/pbpro5/cr3gui/cr3-pb.app}
-# every run has a folder of its own, "last-<script name>" points to the newest one; nothing is deleted
+# every run has a folder of its own, "last-<script name>" points to the newest one; the one before it is deleted
+OLD=$(readlink "$U/last-$NAME"); case "$OLD" in "$U/$NAME"-[0-9]*-[0-9]*) rm -rf "$OLD";; esac
 O=$U/$NAME-$(date +%m%d-%H%M%S); mkdir -p "$O/ext1" "$O/shots" "$O/ext2" "$O/after"; ln -sfn "$O" "$U/last-$NAME"
 mkdir -p "$U"
 # (one run at a time looks at the library: several are started together by suite.sh)
@@ -50,6 +51,8 @@ unshare -m bash -c "
     # the storages are FAT32, two disks, as in the reader; what is on them after the run is copied out
     cp -r /mnt/ext1/. '$O/after/'
     [ -n '$SD' ] && cp -r /mnt/ext2/. '$O/ext2/'"
+# (400 MB each: some hundreds of runs took 120 GB of the disk, and the memory of WSL for their cache)
+rm -f "$O/ext1.img" "$O/ext2.img"
 # what must be true after the run: the lines "#after COMMAND" of the script, run in the folder of the run
 # (after/ is /mnt/ext1, ext2/ the card, shots/ the pictures)
 # night: every picture of a run in the night mode is dark, but for the frames of a picture in a book

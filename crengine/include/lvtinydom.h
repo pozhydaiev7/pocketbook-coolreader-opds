@@ -2300,12 +2300,14 @@ class LVPageMap
 private:
     ldomDocument *  _doc;
     bool            _page_info_valid;
+    int             _in_order;      // the entries go through the text from its beginning to its end; -1: not looked at
     lString32       _source;
     LVPtrVector<LVPageMapItem> _children;
     void addPage( LVPageMapItem * item ) {
         item->_doc = _doc;
         item->_index = _children.length();
         _children.add(item);
+        _in_order = -1;
     }
 public:
     /// serialize to byte array (pointer will be incremented by number of bytes written)
@@ -2323,7 +2325,7 @@ public:
         addPage( item );
         return item;
     }
-    void clear() { _children.clear(); }
+    void clear() { _children.clear(); _in_order = -1; }
     bool hasValidPageInfo() { return _page_info_valid; }
     void invalidatePageInfo() { _page_info_valid = false; }
     // Page source (info about the book paper version the page labels reference)
@@ -2331,8 +2333,10 @@ public:
     lString32 getSource() const { return _source; }
     // root node constructor
     LVPageMap( ldomDocument * doc )
-        : _doc(doc), _page_info_valid(false) { }
+        : _doc(doc), _page_info_valid(false), _in_order(-1) { }
     ~LVPageMap() { clear(); }
+    /// true if every entry stands after the one before it in the text (looked at once)
+    bool isInOrder();
 };
 
 

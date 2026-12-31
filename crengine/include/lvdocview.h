@@ -849,6 +849,21 @@ public:
     LVPageMap * getPageMap();
     /// update PageMap items page infos
     void updatePageMapInfo( LVPageMap * pagemap );
+    // The pages of the paper book, from the page list of an EPUB (LVPageMap). A label is any text: "12", "xii".
+    /// the book has a page list
+    bool hasPublisherPages();
+    /// the page numbers shown are those of the paper book (PROP_SHOW_PUBLISHER_PAGES, and the book has them)
+    bool publisherPagesShown();
+    /// the label of the first paper page that begins on a screen page (from 0), else of the one its text belongs to;
+    /// empty: before the first one
+    lString32 getPublisherPage( int pageIndex );
+    /// the label of the last paper page
+    lString32 getPublisherPageLast();
+    /// the screen page (from 0) a paper page begins on: the label itself, else the nearest lower number; -1: none
+    int findPublisherPage( const lString32 & label );
+    /// the number of a page (from 0) and the number of the pages, as the status line and the menu show them
+    lString32 pageNumberText( int pageIndex );
+    lString32 pageCountText( int pageCount );
 
     /// set view mode (pages/scroll) - DVM_SCROLL/DVM_PAGES
     void setViewMode( LVDocViewMode view_mode, int visiblePageCount=-1 );

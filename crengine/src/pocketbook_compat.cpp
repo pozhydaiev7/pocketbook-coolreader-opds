@@ -51,6 +51,144 @@ LVArray<int> & LVDocView::getSectionBoundsPages() {
     return m_section_bounds_page;
 }
 
+// ---- the pages of the paper book
+
+bool LVDocView::hasPublisherPages() {
+    return m_doc != NULL && m_doc->getPageMap()->getChildCount() > 0;
+}
+
+bool LVDocView::publisherPagesShown() {
+    return m_props->getBoolDef(PROP_SHOW_PUBLISHER_PAGES, false) && hasPublisherPages();
+}
+
+bool LVPageMap::isInOrder() {
+    if (_in_order < 0) {
+        _in_order = 1;
+        ldomXPointerEx before;
+        for (int i = 0; i < _children.length() && _in_order == 1; i++) {
+            const ldomXPointer place = _children[i]->getXPointer();
+            if (place.isNull())
+                continue;
+            const ldomXPointerEx here(place);
+            if (!before.isNull() && before.compare(here) > 0)
+                _in_order = 0;
+            before = here;
+        }
+    }
+    return _in_order == 1;
+}
+
+// Found by the places in the text, not by getPageMap(): that one asks the height of every entry in the
+// document, which lays out again a paragraph for each of some hundreds of pages. This takes ten comparisons.
+lString32 LVDocView::getPublisherPage(int pageIndex) {
+    if (!hasPublisherPages())
+        return lString32::empty_str;
+    LVRef<ldomXRange> range = getPageDocumentRange(pageIndex);
+    if (range.isNull() || range->getStart().isNull())
+        return lString32::empty_str;
+    const ldomXPointerEx start = range->getStart(), end = range->getEnd();
+    LVPageMap * map = m_doc->getPageMap();
+    if (!map->isInOrder()) {
+        // a list written in another order: every entry is looked at
+        int last = -1, first = -1;
+        ldomXPointerEx lastAt, firstAt;
+        for (int i = 0; i < map->getChildCount(); i++) {
+            const ldomXPointer place = map->getChild(i)->getXPointer();
+            if (place.isNull())
+                continue;
+            const ldomXPointerEx here(place);
+            if (here.compare(start) <= 0) {
+                if (last < 0 || here.compare(lastAt) >= 0) {
+                    last = i;
+                    lastAt = here;
+                }
+            } else if (!end.isNull() && here.compare(end) <= 0 && (first < 0 || here.compare(firstAt) < 0)) {
+                first = i;
+                firstAt = here;
+            }
+        }
+        const int at = first >= 0 ? first : last;
+        return at < 0 ? lString32::empty_str : map->getChild(at)->getLabel();
+    }
+    int found = -1;
+    for (int from = 0, to = map->getChildCount() - 1; from <= to;) {
+        const int middle = (from + to) / 2;
+        // an entry whose place is not in the text: the one before it stands for it
+        int at = middle;
+        ldomXPointer place;
+        for (; at >= from; at--) {
+            place = map->getChild(at)->getXPointer();
+            if (!place.isNull())
+                break;
+        }
+        if (at < from) {
+            from = middle + 1;
+            continue;
+        }
+        if (ldomXPointerEx(place).compare(start) <= 0) {
+            found = at;
+            from = middle + 1;
+        } else {
+            to = at - 1;
+        }
+    }
+    // A paper page that begins on this screen names it: the page typed by the reader is shown then. (By the first
+    // line alone "go to 40" ended on "39": the page 40 began in the middle of the screen.)
+    if (found + 1 < map->getChildCount() && !end.isNull()) {
+        const ldomXPointer next = map->getChild(found + 1)->getXPointer();
+        if (!next.isNull() && ldomXPointerEx(next).compare(start) > 0 && ldomXPointerEx(next).compare(end) <= 0)
+            found++;
+    }
+    return found < 0 ? lString32::empty_str : map->getChild(found)->getLabel();
+}
+
+lString32 LVDocView::getPublisherPageLast() {
+    if (!hasPublisherPages())
+        return lString32::empty_str;
+    LVPageMap * map = m_doc->getPageMap();
+    return map->getChild(map->getChildCount() - 1)->getLabel();
+}
+
+int LVDocView::findPublisherPage(const lString32 & label) {
+    if (!hasPublisherPages())
+        return -1;
+    lString32 wanted = label;
+    wanted.trim();
+    wanted.lowercase();
+    int number = 0, best = -1, bestNumber = 0;
+    const bool isNumber = wanted.atoi(number);
+    LVPageMap * map = m_doc->getPageMap();
+    for (int i = 0; i < map->getChildCount(); i++) {
+        lString32 text = map->getChild(i)->getLabel();
+        text.lowercase();
+        int n = 0;
+        const bool same = text == wanted;
+        if (!same && !(isNumber && text.atoi(n) && n <= number && (best < 0 || n > bestNumber)))
+            continue;
+        if (map->getChild(i)->getXPointer().isNull())
+            continue;
+        best = i;
+        bestNumber = n;
+        if (same)
+            break;
+    }
+    return best < 0 ? -1 : getBookmarkPage(map->getChild(best)->getXPointer());
+}
+
+lString32 LVDocView::pageNumberText(int pageIndex) {
+    if (!publisherPagesShown())
+        return lString32::itoa(pageIndex + 1);
+    // two pages on the screen: the line stands over the right one, the menu asks for the left one
+    if (getVisiblePageCount() == 2 && (pageIndex & 1))
+        pageIndex--;
+    const lString32 label = getPublisherPage(pageIndex);
+    return label.empty() ? lString32("-") : label;
+}
+
+lString32 LVDocView::pageCountText(int pageCount) {
+    return publisherPagesShown() ? getPublisherPageLast() : lString32::itoa(pageCount);
+}
+
 lString32 LVDocView::getPageHeaderPages(int pageIndex, int pageCount, bool pagesTilChapterEnd) {
 
     LVArray<int> dummy;
@@ -58,7 +196,7 @@ lString32 LVDocView::getPageHeaderPages(int pageIndex, int pageCount, bool pages
     // Get page info
     lString32 pageinfo;
     if (pageCount > 0) {
-        pageinfo += fmt::decimal(pageIndex + 1);
+        pageinfo += pageNumberText(pageIndex);
         if ( !pageinfo.empty() )
             pageinfo += " / ";
 
@@ -86,7 +224,7 @@ lString32 LVDocView::getPageHeaderPages(int pageIndex, int pageCount, bool pages
             }
         }
 
-        pageinfo += fmt::decimal(pageCount);
+        pageinfo += pageCountText(pageCount);
     }
 
     return pageinfo;

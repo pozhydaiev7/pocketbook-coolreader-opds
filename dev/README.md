@@ -194,6 +194,8 @@ pictures of the screen; the head of `run.sh` lists its commands and checks.
     build_package.sh master check                          # the program that is run
     bash dev/tests/ui/run.sh dev/tests/ui/manager.txt      # one script (as root in WSL)
     bash dev/tests/ui/suite.sh both                        # all scripts and formats, by day and at night
+    bash dev/tests/ui/manual.sh FOLDER                     # the windows for the user manuals, in Russian and Ukrainian;
+                                                           # then python -I dev/tests/ui/manual.py put FOLDER
     bash dev/tests/ui/suite.sh day crawl                   # every row of the groups of the settings (crawl.py)
 
 - Results: `~/PBDEV/bench/ui/last-<script>`: `ui.log`, `program.log`, `shots/`, `after/` (the storage after

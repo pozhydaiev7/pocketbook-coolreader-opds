@@ -1,0 +1,55 @@
+# the pictures of the manuals: the settings
+wait 4000
+tap 1300 900
+wait 700
+tap 702 900
+wait 900
+tap 1310 50
+wait 1200
+shot settings
+tap 500 150
+wait 900
+shot font
+tap 500 300
+wait 1500
+shot fontsize
+tap 40 40
+wait 1200
+tap 40 40
+wait 1100
+tap 500 300
+wait 900
+shot format
+tap 40 40
+wait 1100
+tap 500 450
+wait 900
+shot styles
+tap 40 40
+wait 1100
+tap 500 600
+wait 900
+shot page_settings
+tap 500 450
+wait 900
+shot margins
+tap 40 40
+wait 900
+tap 40 40
+wait 1100
+tap 500 750
+wait 900
+shot display
+tap 40 40
+wait 1100
+tap 500 900
+wait 900
+shot control
+tap 500 300
+wait 900
+shot tapzones
+tap 40 40
+wait 900
+tap 40 40
+wait 1100
+quit

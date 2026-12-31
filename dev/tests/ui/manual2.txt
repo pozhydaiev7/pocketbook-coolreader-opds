@@ -1,0 +1,70 @@
+# the pictures of the manuals: the page, the reading menu, contents, bookmarks, quotes, the main menu
+wait 4000
+tap 1300 900
+wait 700
+tap 1300 900
+wait 900
+shot page
+tap 702 900
+wait 900
+shot menu
+tap 358 50
+wait 1200
+shot contents
+tap 40 40
+wait 900
+tap 702 900
+wait 700
+long 494 50
+wait 1200
+tap 1300 900
+wait 700
+tap 1300 900
+wait 700
+tap 1300 900
+wait 700
+tap 702 900
+wait 700
+long 494 50
+wait 1200
+tap 702 900
+wait 700
+tap 494 50
+wait 1200
+shot bookmarks
+tap 40 40
+wait 900
+long 702 900
+wait 1200
+shot mainmenu
+tap 500 600
+wait 1200
+tap 200 150
+wait 1500
+tap 600 300
+wait 900
+tap 900 500
+wait 900
+shot cite
+tap 1330 1820
+wait 1500
+long 702 900
+wait 1200
+tap 500 600
+wait 1200
+shot cites
+tap 40 40
+wait 900
+long 702 900
+wait 1200
+tap 500 1200
+wait 1200
+shot keys
+tap 40 40
+wait 900
+long 702 900
+wait 1200
+tap 500 300
+wait 1500
+shot info
+quit

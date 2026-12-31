@@ -183,12 +183,15 @@ class CiteWindow : public BackgroundFitWindow
     //   a drag from a word to a word    selects the text between them, the two words included;
     //                                   the selection follows the finger, redrawn at most every
     //                                   TOUCH_REDRAW_MS
-    //   a tap on a word                 moves a bound of the selection to it: a word before the
-    //                                   selection becomes its first word, a word inside or after
-    //                                   it becomes its last word
-    //   a long tap on a word            selects that word alone (the window manager drops the
-    //                                   rest of a touch after its long tap)
-    // The buttons of the toolbar work as before, on the selection made either way.
+    //   a tap on a word                 the first one selects that word alone in place of the
+    //                                   paragraph the window opens with, the second one selects
+    //                                   the text from that word to this one, whichever of them is
+    //                                   the first in the book; later ones move the nearer bound
+    //                                   of the selection to the word (CiteSelection::moveBoundTo)
+    //   a long tap on a word            selects that word alone, as the first tap does (the window
+    //                                   manager drops the rest of a touch after its long tap)
+    // The buttons of the toolbar work as before, on the selection made either way: a selection
+    // changed by them is not begun anew by a tap.
     enum { TOUCH_REDRAW_MS = 400 };
     bool _touchSelecting;       // a touch that started on the page is going on
     bool _touchDragged;         // it has moved far enough to be a drag
@@ -200,6 +203,32 @@ class CiteWindow : public BackgroundFitWindow
     ldomXPointerEx _touchLastStart;     // the word the selection was last drawn up to
     ldomXPointerEx _touchLastEnd;
     long long _touchLastRedrawMs;
+    ldomXPointerEx _openedStart;        // the paragraph a new citation begins with; NULL: a saved one
+    ldomXPointerEx _openedEnd;
+    ldomXPointerEx _firstStart;         // the word of the first tap, waiting for the second one
+    ldomXPointerEx _firstEnd;
+
+    // A tap on a word, see above. The selection itself tells which tap it is.
+    void tapWord( const ldomXPointerEx & wordStart, const ldomXPointerEx & wordEnd )
+    {
+        if (selector_.isRange(_openedStart, _openedEnd)) {
+            selectWordAlone(wordStart, wordEnd);
+        } else if (selector_.isRange(_firstStart, _firstEnd)) {
+            selector_.selectWords(_firstStart, _firstEnd, wordStart, wordEnd);
+            _firstStart = _firstEnd = ldomXPointerEx();
+        } else {
+            selector_.moveBoundTo(wordStart, wordEnd);
+        }
+        _openedStart = _openedEnd = ldomXPointerEx();
+    }
+
+    void selectWordAlone( const ldomXPointerEx & wordStart, const ldomXPointerEx & wordEnd )
+    {
+        selector_.selectWords(wordStart, wordEnd, wordStart, wordEnd);
+        _firstStart = wordStart;
+        _firstEnd = wordEnd;
+        _openedStart = _openedEnd = ldomXPointerEx();
+    }
 
     static long long touchNowMs()
     {
@@ -273,7 +302,7 @@ class CiteWindow : public BackgroundFitWindow
             ldomXPointerEx wordStart, wordEnd;
             if (!selector_.wordAt(toPagePoint(pt), wordStart, wordEnd))
                 return false;
-            selector_.selectWords(wordStart, wordEnd, wordStart, wordEnd);
+            selectWordAlone(wordStart, wordEnd);
             setDirty();
             return true;
         }
@@ -296,7 +325,7 @@ class CiteWindow : public BackgroundFitWindow
             ldomXPointerEx wordStart, wordEnd;
             if (!selector_.wordAt(toPagePoint(pt), wordStart, wordEnd))
                 return false;
-            selector_.moveBoundTo(wordStart, wordEnd);
+            tapWord(wordStart, wordEnd);
             setDirty();
             return true;
         }
@@ -560,6 +589,12 @@ public:
       _noClose= true;
       _touchSelecting = _touchDragged = _touchAnchorValid = _touchLastValid = false;
       _touchLastRedrawMs = 0;
+      if ( _edited == NULL ) {
+          ldomXRange opened;
+          selector_.getRange( opened );
+          _openedStart = opened.getStart();
+          _openedEnd = opened.getEnd();
+      }
 #endif
 #ifdef POCKETBOOK_PRO
       _action = CITE_ROLE_MOVE;

@@ -1622,12 +1622,35 @@ void searchHandler(char *s)
         executeCommand(GCMD_PASS_TO_PARENT, 0);
 }
 
+// A page typed by the reader: of the screens, or of the paper book when its numbers are shown.
+static bool pbPaperPagesShown()
+{
+#ifdef CR3_PAGEDOC
+    if (PbPageWindow::instance != NULL)
+        return false;
+#endif
+    return main_win->getDocView()->publisherPagesShown();
+}
+
+static void pageTyped(int page)
+{
+    if (pbPaperPagesShown()) {
+        LVDocView * view = main_win->getDocView();
+        const int found = view->findPublisherPage(lString32::itoa(page));
+        CRLog::info("page %d of the paper book is on the screen page %d, which shows \"%s\"", page, found + 1,
+                    found < 0 ? "" : UnicodeToUtf8(view->getPublisherPage(found)).c_str());
+        // before the first number of the list: the beginning of the book
+        page = found < 0 ? 1 : found + 1;
+    }
+    pageSelector(page);
+}
+
 void goToPageKeyboardHandler(char *s)
 {
     if (s  && *s) {
         int page = 0;
         lString32(s).atoi(page);
-        pageSelector(page);
+        pageTyped(page);
     }
     else {
         executeCommand(GCMD_PASS_TO_PARENT, 0);
@@ -3047,6 +3070,13 @@ public:
                 if( x >= tapX-20 && x <= tapX+tapW+20 ) {
                     CRLog::trace("CRPocketBookQuickMenuWindow::onTouch(): progress text");
                     lString32 pageTmp = lString32::itoa(TM_lastDragPage);
+                    if (pbPaperPagesShown()) {
+                        // (the keyboard has digits only: a page "xii" is not put into it)
+                        int number = 0;
+                        pageTmp = main_win->getDocView()->getPublisherPage(TM_lastDragPage - 1);
+                        if (!pageTmp.atoi(number))
+                            pageTmp.clear();
+                    }
                     strcpy( key_buffer, UnicodeToUtf8(pageTmp).c_str() );
                     SelfCloseNoUpdate();
                     CRLog::trace("CRPocketBookQuickMenuWindow::onTouch(): OpenKeyboard(..., KBD_NUMERIC)");
@@ -3618,7 +3648,7 @@ public:
         : CRPocketBookInkViewWindow( wm )   {}
     virtual void showWindow()
     {
-        OpenPageSelector(pageSelector);
+        OpenPageSelector(pageTyped);
     }
 };
 

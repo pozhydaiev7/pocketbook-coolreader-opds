@@ -63,6 +63,7 @@ enum MainMenuItems_t {
     mm_ShowPosPercent,
     mm_ShowPageCount,
     mm_ShowPageNumber,
+    mm_ShowPublisherPages,
     mm_BookmarkIcons,
     mm_SpaceCondensing,
     mm_SpaceExpanding,

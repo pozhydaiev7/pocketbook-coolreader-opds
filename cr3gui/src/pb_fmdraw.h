@@ -51,17 +51,24 @@ inline void fmDrawMarkOnCover(LVDrawBuf & buf, const lvRect & box)
     fmDrawMark(buf, box, true, 0x000000, 0xFFFFFF);
 }
 
-/// The strip of the other panel: its number and the way to it. folderTop: where the button of a new
-/// folder begins, 0: there is none.
-inline void fmDrawStrip(LVDrawBuf & buf, const lvRect & rc, int folderTop, LVFontRef font, const lString32 & number, bool right)
+/// The strip of the other panel: its number and the way to it. folderTop, searchTop: where the buttons of a new
+/// folder and of the search begin, 0: there is none; the search stands above the folder.
+inline void fmDrawStrip(LVDrawBuf & buf, const lvRect & rc, int folderTop, LVFontRef font, const lString32 & number, bool right,
+                        int searchTop = 0)
 {
     const lUInt32 black = 0x000000, white = 0xFFFFFF;
     buf.FillRect(rc.left, rc.top, rc.right, rc.bottom, white);
     buf.FillRect(rc.left, rc.top, rc.left + 1, rc.bottom, black);
     buf.SetTextColor(black);
-    const int size = rc.width() * 62 / 100, middle = (rc.top + (folderTop > 0 ? folderTop : rc.bottom)) / 2;
+    const int size = rc.width() * 62 / 100, top = searchTop > 0 ? searchTop : folderTop;
+    const int middle = (rc.top + (top > 0 ? top : rc.bottom)) / 2;
     fmDrawText(buf, lvRect(rc.left + 1, middle - size * 3 / 2, rc.right, middle - size / 4), font, number);
     picDraw(buf, lvRect(rc.left + 1, middle, rc.right, middle + size), right ? PIC_NEXT : PIC_PREV, size, black, white);
+    if (searchTop > 0) {
+        buf.FillRect(rc.left + rc.width() / 5, searchTop, rc.right - rc.width() / 5, searchTop + 1, black);
+        picDraw(buf, lvRect(rc.left + 1, searchTop, rc.right, folderTop > 0 ? folderTop : rc.bottom), PIC_SEARCH, size,
+                black, white);
+    }
     if (folderTop <= 0)
         return;
     buf.FillRect(rc.left + rc.width() / 5, folderTop, rc.right - rc.width() / 5, folderTop + 1, black);

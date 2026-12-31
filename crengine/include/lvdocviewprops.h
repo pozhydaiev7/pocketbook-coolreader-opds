@@ -75,6 +75,8 @@
 #define PROP_SHOW_PAGE_COUNT         "window.status.pos.page.count"
 #define PROP_SHOW_PAGE_NUMBER        "window.status.pos.page.number"
 #define PROP_SHOW_BATTERY_PERCENT    "window.status.battery.percent"
+// the page numbers of the paper book in place of those of the screens, for a book that has a list of them
+#define PROP_SHOW_PUBLISHER_PAGES    "window.status.pos.page.publisher"
 #define PROP_LANDSCAPE_PAGES         "window.landscape.pages"
 #define PROP_AUTOSAVE_BOOKMARKS      "crengine.autosave.bookmarks"
 

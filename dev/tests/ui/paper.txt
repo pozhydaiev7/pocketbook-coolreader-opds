@@ -1,0 +1,23 @@
+# the page numbers of the paper book: the status line, the menu, a page typed, the settings
+wait 4000
+tap 1300 900
+wait 700
+tap 1300 900
+wait 700
+shot 1page
+tap 702 900
+wait 900
+shot 2menu
+tap 702 1620
+wait 1200
+type 40
+wait 1800
+shot 3forty
+tap 702 900
+wait 900
+shot 4menu
+quit
+#after ! grep -q "exit 139" ui.log
+#after grep -q "page 40 of the paper book is on the screen page [1-9][0-9]*, which shows .40.$" after/cr3log.log
+#after ! same 1page 3forty
+#after ! same 2menu 4menu

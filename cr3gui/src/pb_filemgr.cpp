@@ -17,6 +17,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <time.h>
 #include <unistd.h>
 #include <sys/stat.h>
@@ -34,6 +35,8 @@
 #include "pb_netsrc.h"
 #include "pb_netside.h"
 #include "pb_fmdraw.h"
+#include "pb_fmsearch.h"
+#include "pb_fwlibrary.h"
 #include "pb_wifitransfer.h"
 #include "pb_debug.h"
 #ifdef CR3_PAGEDOC
@@ -51,6 +54,9 @@ using namespace opdsui;
 #define PB_FM_SD         "/mnt/ext2"
 /// the most rows a folder shows (an index of a command has room for 3999)
 #define PB_FM_MAX_ENTRIES 3999
+/// the most rows a search shows, with two rows of its own before them, and how deep it goes
+#define PB_FM_MAX_FOUND 1000
+#define PB_FM_SEARCH_DEPTH 20
 /// the room a download leaves free on the reader: its databases and settings are written there
 #define PB_FM_RESERVE (200LL * 1024 * 1024)
 /// the books of a folder read at once to sort it by the titles and the authors; a folder with more
@@ -428,11 +434,12 @@ public:
     int panel;          // the number of the panel shown
     bool twoLines;      // a book has two lines, not four
     bool folderButton;  // the strip has the button of a new folder
+    bool searchButton;  // and the one of the search
     int marked;
 
     FmMenu(CRGUIWindowManager * wm, const lString32 & caption, lvRect & rc)
         : OpdsMenu(wm, caption, rc, true), thumbs(NULL), coverHeight(0), coverWidth(0), stripWidth(0),
-          barHeight(0), panel(0), twoLines(false), folderButton(false), marked(0), _barDirty(false), _down(AREA_NONE), _downRow(0)
+          barHeight(0), panel(0), twoLines(false), folderButton(false), searchButton(false), marked(0), _barDirty(false), _down(AREA_NONE), _downRow(0)
     {
         smallFont = fontMan->GetFont(pbScaledSize(19), 400, false, css_ff_sans_serif, lString8("Liberation Sans"));
         setPageCommands(PB_FM_CMD_PREV, PB_FM_CMD_NEXT);
@@ -522,7 +529,7 @@ public:
         return OpdsMenu::onCommand(command, params);
     }
 private:
-    enum Area { AREA_NONE, AREA_PANEL, AREA_FOLDER, AREA_BUTTON, AREA_MARK };
+    enum Area { AREA_NONE, AREA_PANEL, AREA_FOLDER, AREA_SEARCH, AREA_BUTTON, AREA_MARK };
     enum { BUTTONS = 5 };
     bool _barDirty;
     Area _down;         // what the finger was put on
@@ -543,12 +550,21 @@ private:
         rc.top = folderButton ? rc.bottom - stripWidth * 3 / 2 : rc.bottom;
         return rc;
     }
+    lvRect searchRect()
+    {
+        lvRect rc = folderRect();
+        rc.bottom = rc.top;
+        rc.top = searchButton ? rc.bottom - stripWidth * 3 / 2 : rc.bottom;
+        return rc;
+    }
     Area areaOf(int x, int y, int & row)
     {
         const lvPoint pt(x, y);
         row = 0;
         if (stripWidth > 0 && folderButton && folderRect().isPointInside(pt))
             return AREA_FOLDER;
+        if (stripWidth > 0 && searchButton && searchRect().isPointInside(pt))
+            return AREA_SEARCH;
         if (stripWidth > 0 && stripRect().isPointInside(pt))
             return AREA_PANEL;
         if (barHeight > 0)
@@ -567,7 +583,8 @@ private:
 void FmMenu::drawStrip(LVDrawBuf & buf)
 {
     LVDrawStateSaver saver(buf);
-    fmDrawStrip(buf, stripRect(), folderButton ? folderRect().top : 0, titleFont, fmPanelNumber(1 - panel), panel == 0);
+    fmDrawStrip(buf, stripRect(), folderButton ? folderRect().top : 0, titleFont, fmPanelNumber(1 - panel), panel == 0,
+                searchButton ? searchRect().top : 0);
 }
 
 void FmMenu::drawBar(LVDrawBuf & buf)
@@ -609,6 +626,9 @@ bool FmMenu::onTouchEvent(int x, int y, CRGUITouchEventType evType)
             return true;
         case AREA_FOLDER:
             choose(PB_FM_CMD_NEW_FOLDER, 0);
+            return true;
+        case AREA_SEARCH:
+            choose(PB_FM_CMD_FIND, 0);
             return true;
         case AREA_BUTTON: {
             static const int commands[BUTTONS] = { PB_FM_CMD_COPY, PB_FM_CMD_MOVE, PB_FM_CMD_DELETE,
@@ -674,6 +694,8 @@ void FmItem::Draw(LVDrawBuf & buf, lvRect & rc, CRRectSkinRef skin, CRRectSkinRe
         case PbFileManager::E_RECENT: picture = PIC_RECENT; break;
         case PbFileManager::E_HOME: picture = PIC_HOME; break;
         case PbFileManager::E_ADD_SERVER: picture = PIC_PLUS; break;
+        case PbFileManager::E_SEARCH:
+        case PbFileManager::E_SEARCH_ALL: picture = PIC_SEARCH; break;
         case PbFileManager::E_SERVER: picture = PIC_SERVER; break;
         case PbFileManager::E_STORAGE: picture = PIC_STORAGE; break;
         case PbFileManager::E_FAVORITE: picture = PIC_STAR; break;
@@ -803,7 +825,10 @@ void FmItem::Draw(LVDrawBuf & buf, lvRect & rc, CRRectSkinRef skin, CRRectSkinRe
         }
         if (e.size > 0)
             info << (info.empty() ? lString32() : lString32(DOT)) << sizeText(e.size);
-        if (e.mtime > 0)
+        // a book found: where it lies says more than its date
+        if (fm._place == PbFileManager::PLACE_SEARCH)
+            info << lString32(DOT) << u32(nameOf(parentOf(e.path)));
+        else if (e.mtime > 0)
             info << lString32(DOT) << dateText(e.mtime);
         lines.push_back(Line(info, xf, true));
     } else {
@@ -832,6 +857,8 @@ void FmItem::Draw(LVDrawBuf & buf, lvRect & rc, CRRectSkinRef skin, CRRectSkinRe
             info = u32(e.kind);
         } else if (e.type == PbFileManager::E_ADD_SERVER) {
             lines.push_back(Line(lString32("FTP, WebDAV, SMB"), sf, false));
+        } else if (e.type == PbFileManager::E_SEARCH) {
+            lines.push_back(Line(lString32(_("By the title, the author or the name of the file")), sf, false));
         } else if (e.type == PbFileManager::E_RFILE || e.type == PbFileManager::E_FILE) {
             info = u32(e.kind);
             if (e.size > 0)
@@ -897,7 +924,7 @@ PbFileManager & PbFileManager::instance()
 }
 
 PbFileManager::PbFileManager()
-    : _panel(0), _restored(false), _job(NULL), _wholeUpdate(false), _place(PLACE_ROOT), _screen(0), _rows(0), _menuIndex(-1), _shown(false),
+    : _panel(0), _restored(false), _job(NULL), _wholeUpdate(false), _place(PLACE_ROOT), _notRead(0), _screen(0), _rows(0), _menuIndex(-1), _shown(false),
       _fromSettings(false), _hold(false), _wm(NULL), _server(-1), _remotePath("/"), _source(NULL),
       _sourceServer(-1), _cardServer(-1), _cardField(-1), _typing(TYPE_NONE), _ask(ASK_NONE), _askIndex(-1),
       _uploadIndex(-1)
@@ -980,11 +1007,14 @@ void PbFileManager::writeState()
     // a network folder is not opened again at a start: the first screen is (Wi-Fi is not turned on
     // by a start of the program)
     char head[48];
-    snprintf(head, sizeof(head), "open=%d\nplace=%d\nfolder=", _shown ? 1 : 0,
-             (int)(_place == PLACE_REMOTE ? PLACE_ROOT : _place));
+    // (what was found is not looked for again either: the folder of the search, or the first screen)
+    const Place saved = _place == PLACE_REMOTE ? PLACE_ROOT : _place != PLACE_SEARCH ? _place
+                                                              : _folder.empty() ? PLACE_ROOT : PLACE_FOLDER;
+    const Place savedOther = _other.place == PLACE_REMOTE ? PLACE_ROOT : _other.place != PLACE_SEARCH ? _other.place
+                                                              : _other.folder.empty() ? PLACE_ROOT : PLACE_FOLDER;
+    snprintf(head, sizeof(head), "open=%d\nplace=%d\nfolder=", _shown ? 1 : 0, (int)saved);
     char other[48];
-    snprintf(other, sizeof(other), "panel=%d\nplace2=%d\nfolder2=", _panel,
-             (int)(_other.place == PLACE_REMOTE ? PLACE_ROOT : _other.place));
+    snprintf(other, sizeof(other), "panel=%d\nplace2=%d\nfolder2=", _panel, (int)savedOther);
     const std::string text = std::string(head) + (_place == PLACE_REMOTE ? std::string() : _folder) + "\n" + other +
                              (_other.place == PLACE_REMOTE ? std::string() : _other.folder) + "\n";
     if (text == _stateWritten)
@@ -1061,6 +1091,8 @@ void PbFileManager::swapPanels()
 {
     std::swap(_place, _other.place);
     _folder.swap(_other.folder);
+    _query.swap(_other.query);
+    _foundFor.swap(_other.foundFor);
     _entries.swap(_other.entries);
     _marks.swap(_other.marks);
     std::swap(_screen, _other.screen);
@@ -1154,6 +1186,11 @@ lString32 PbFileManager::placeName()
         return tr("Recent books");
     case PLACE_FAVORITES:
         return tr("Favourite folders");
+    case PLACE_SEARCH: {
+        lString32 text = tr("Search: $1");
+        text.replaceParam(1, u32(_query));
+        return text;
+    }
     case PLACE_FOLDER:
         if (_folder == PB_FM_INTERNAL)
             return tr("Internal storage");
@@ -1177,6 +1214,11 @@ void PbFileManager::open(CRGUIWindowManager * wm)
 {
     _fromSettings = false;
     restorePanels();
+    // a book found was opened, and another one is wanted: what was found, as it was left
+    if (_place == PLACE_SEARCH && !_query.empty()) {
+        goPlace(wm, PLACE_SEARCH, _folder, _screen);
+        return;
+    }
     FmState state;
     if (readState(state) && (state.place != PLACE_FOLDER || isFolder(state.folder)) && state.place != PLACE_FAVORITES) {
         goPlace(wm, (Place)state.place, state.folder);
@@ -1263,6 +1305,10 @@ void PbFileManager::goPlace(CRGUIWindowManager * wm, Place place, const std::str
 {
     const long long t = nowMs();
     _wm = wm;
+    // What was found stays: the panel comes back, a book found was read or deleted. The whole storage is not looked
+    // through again for that (words typed anew clear _foundFor).
+    const bool kept = place == PLACE_SEARCH && _place == PLACE_SEARCH && folder == _folder && !_foundFor.empty()
+                      && _foundFor == _query && !_entries.empty();
     // the marks are those of one folder, and so is a job that waits for its answer
     if (place != _place || folder != (_place == PLACE_REMOTE ? _remotePath : _folder)) {
         _marks.clear();
@@ -1271,7 +1317,8 @@ void PbFileManager::goPlace(CRGUIWindowManager * wm, Place place, const std::str
     _place = place;
     _folder = folder;
     _screen = screen;
-    _entries.clear();
+    if (!kept)
+        _entries.clear();
     _emptyText.clear();
     clearThumbs();
     switch (place) {
@@ -1284,6 +1331,12 @@ void PbFileManager::goPlace(CRGUIWindowManager * wm, Place place, const std::str
     case PLACE_FAVORITES:
         readFavorites();
         break;
+    case PLACE_SEARCH:
+        if (kept)
+            refreshFound();
+        else
+            readSearch();
+        break;
     case PLACE_FOLDER:
         readFolder();
         break;
@@ -1294,7 +1347,7 @@ void PbFileManager::goPlace(CRGUIWindowManager * wm, Place place, const std::str
     }
     // the way to the first screen from any depth (the owner); not in the favourites of the
     // settings, which are a list to take folders out of
-    if (place != PLACE_ROOT && !(place == PLACE_FAVORITES && _fromSettings))
+    if (place != PLACE_ROOT && !kept && !(place == PLACE_FAVORITES && _fromSettings))
         insertHome();
     if (!_marks.empty()) {
         // of the rows that are there still
@@ -1312,6 +1365,11 @@ void PbFileManager::goPlace(CRGUIWindowManager * wm, Place place, const std::str
     // the error of a server: in the list, and said once
     if (!_emptyText.empty())
         notify(ICON_WARNING, u32(_emptyText), 5000);
+    if (place == PLACE_SEARCH && !kept && _notRead > 0) {
+        lString32 text = tr("Books known by the names of their files only: $1. The next search will know more of them.");
+        text.replaceParam(1, num(_notRead));
+        notify(ICON_INFORMATION, text, 5000);
+    }
 }
 
 void PbFileManager::insertHome()
@@ -1348,6 +1406,11 @@ void PbFileManager::readRoot()
         sd.name = UnicodeToUtf8(tr("SD card")).c_str();
         _entries.push_back(sd);
     }
+    Entry find;
+    find.type = E_SEARCH;
+    find.name = UnicodeToUtf8(tr("Find a book")).c_str();
+    find.metaRead = true;
+    _entries.push_back(find);
     std::vector<std::string> favs = favorites();
     for (size_t i = 0; i < favs.size(); i++) {
         Entry fav;
@@ -1949,6 +2012,15 @@ void PbFileManager::keyboardDone(bool typed)
         else
             renameTo(value);
         return;
+    case TYPE_SEARCH:
+        if (!given || value.empty()) {
+            showList(_wm);
+            return;
+        }
+        _query = _findWords = value;
+        _foundFor.clear();
+        goPlace(_wm, PLACE_SEARCH, _findIn);
+        return;
     case TYPE_DOWNLOAD_DIR:
         if (given && main_win != NULL) {
             main_win->getProps()->setString(PROP_FM_DOWNLOAD_DIR, value.empty() ? lString32(PB_FM_DEFAULT_DOWNLOAD_DIR)
@@ -2033,6 +2105,172 @@ void PbFileManager::readRecent()
         }
         _entries.push_back(e);
     }
+}
+
+/// The books and the folders the words are found in: in the folder of the search with everything below it, or in
+/// the whole storage. The names of the files are always known; the titles and the authors come from the cache of the
+/// manager, then from the library of the firmware, and a book neither knows is opened for them, as long as there is
+/// time (it is in the cache the next time).
+void PbFileManager::readSearch()
+{
+    const long long t = nowMs();
+    const PbSearchWords words(u32(_query));
+    _notRead = 0;
+    pbBusyShow();
+    std::map<std::string, PbFwTitle> library;
+    std::string what;
+    if (!pbFwLibraryTitles(PB_FWLIBRARY_DB, library, what))
+        CRLog::info("file manager: the search does without the library of the firmware: %s", what.c_str());
+    const long long tLibrary = nowMs();
+    std::map<std::string, int> percents;
+    readPercents(percents);
+    const bool hidden = hiddenShown(), scan = prop(PROP_FM_SCAN, 1) != 0;
+    // the folders to look through, with their depth
+    std::vector<std::pair<std::string, int> > folders;
+    if (!_folder.empty()) {
+        folders.push_back(std::make_pair(_folder, 0));
+    } else {
+        folders.push_back(std::make_pair(std::string(PB_FM_INTERNAL), 0));
+        if (mounted(PB_FM_SD))
+            folders.push_back(std::make_pair(std::string(PB_FM_SD), 0));
+    }
+    std::vector<Entry> unknown;     // books to be opened for their titles
+    int files = 0;
+    for (size_t k = 0; k < folders.size() && (int)_entries.size() < PB_FM_MAX_FOUND; k++) {
+        const std::string folder = folders[k].first;
+        const int depth = folders[k].second;
+        DIR * dir = opendir(folder.c_str());
+        if (dir == NULL)
+            continue;
+        struct dirent * de;
+        while ((de = readdir(dir)) != NULL && (int)_entries.size() < PB_FM_MAX_FOUND) {
+            const char * n = de->d_name;
+            if (n[0] == '.' && (!hidden || n[1] == 0 || (n[1] == '.' && n[2] == 0)))
+                continue;
+            pbBusyStep();
+            const std::string path = folder + "/" + n;
+            Entry e;
+            e.path = path;
+            e.name = n;
+            if (de->d_type == DT_DIR || (de->d_type == DT_UNKNOWN && isFolder(path))) {
+                // the folder of the firmware and of the programs: its manuals and samples are no library
+                if (strcasecmp(n, "system") == 0 && (folder == PB_FM_INTERNAL || folder == PB_FM_SD))
+                    continue;
+                if (depth < PB_FM_SEARCH_DEPTH)
+                    folders.push_back(std::make_pair(path, depth + 1));
+                if (words.match(u32(e.name))) {
+                    e.type = E_FOLDER;
+                    _entries.push_back(e);
+                }
+                continue;
+            }
+            e.kind = pbBookKindOfName(n);
+            struct stat st;
+            if (e.kind.empty() || stat(path.c_str(), &st) != 0)
+                continue;
+            files++;
+            e.type = E_BOOK;
+            e.size = st.st_size;
+            e.mtime = st.st_mtime;
+            std::map<std::string, int>::const_iterator p = percents.find(path);
+            if (p != percents.end())
+                e.percent = p->second;
+            lString32 title, authors, series;
+            PbBookMeta meta;
+            bool known = pbBookMeta(path, e.size, e.mtime, meta, false);
+            if (known) {
+                title = meta.title;
+                authors = meta.authors;
+                series = meta.series;
+                e.seriesNumber = scan ? meta.seriesNumber : 0;
+                e.cover = meta.cover;
+                if (!meta.kind.empty())
+                    e.kind = meta.kind;
+                e.metaRead = true;
+            }
+            // (the cache has an empty record for a kind the manager does not read, a PDF or a MOBI: the library of the
+            // firmware knows its title)
+            if (title.empty() && authors.empty()) {
+                std::map<std::string, PbFwTitle>::const_iterator f = library.find(path);
+                if (f != library.end()) {
+                    known = true;
+                    title = u32(f->second.title);
+                    authors = u32(f->second.author);
+                }
+            }
+            if (scan) {
+                e.title = title;
+                e.authors = authors;
+                e.series = series;
+            }
+            if (words.match(u32(e.name) + "\n" + title + "\n" + authors + "\n" + series))
+                _entries.push_back(e);
+            else if (!known && scan)
+                unknown.push_back(e);
+        }
+        closedir(dir);
+    }
+    const long long tNames = nowMs();
+    size_t i = 0;
+    for (; i < unknown.size() && nowMs() - tNames < PB_FM_SORT_READ_MS && (int)_entries.size() < PB_FM_MAX_FOUND; i++) {
+        Entry & e = unknown[i];
+        pbBusyStep();
+        PbBookMeta meta;
+        pbBookMeta(e.path, e.size, e.mtime, meta, true);
+        e.title = meta.title;
+        e.authors = meta.authors;
+        e.series = meta.series;
+        e.seriesNumber = meta.seriesNumber;
+        e.cover = meta.cover;
+        if (!meta.kind.empty())
+            e.kind = meta.kind;
+        e.metaRead = true;
+        if (words.match(e.title + "\n" + e.authors + "\n" + e.series + "\n" + u32(e.name)))
+            _entries.push_back(e);
+    }
+    _notRead = (int)(unknown.size() - i);
+    _foundFor = _query;
+    if (i > 0)
+        pbBookMetaSave();
+    pbBusyHide();
+    // (the words themselves are not written: the log goes to other people)
+    CRLog::info("file manager: a search in %s: %d found, %d books, %d folders, %d of %d books opened for their titles; "
+                "library %d books %lld ms, names %lld ms, titles %lld ms",
+                _folder.empty() ? "the whole storage" : _folder.c_str(), (int)_entries.size(), files, (int)folders.size(),
+                (int)i, (int)unknown.size(), (int)library.size(), tLibrary - t, tNames - tLibrary, nowMs() - tNames);
+    sortEntries();
+    if (!_folder.empty()) {
+        Entry all;
+        all.type = E_SEARCH_ALL;
+        all.name = UnicodeToUtf8(tr("Search the whole storage")).c_str();
+        all.metaRead = true;
+        _entries.insert(_entries.begin(), all);
+    }
+}
+
+void PbFileManager::refreshFound()
+{
+    std::map<std::string, int> percents;
+    readPercents(percents);
+    std::vector<Entry> left, head;
+    left.reserve(_entries.size());
+    for (size_t i = 0; i < _entries.size(); i++) {
+        Entry & e = _entries[i];
+        if (e.type == E_HOME || e.type == E_SEARCH_ALL) {
+            head.push_back(e);
+            continue;
+        }
+        if ((e.type == E_BOOK || e.type == E_FOLDER) && access(e.path.c_str(), F_OK) != 0)
+            continue;
+        std::map<std::string, int>::const_iterator p = percents.find(e.path);
+        if (p != percents.end())
+            e.percent = p->second;
+        left.push_back(e);
+    }
+    _entries.swap(left);
+    // (the order may have been changed in the settings since)
+    sortEntries();
+    _entries.insert(_entries.begin(), head.begin(), head.end());
 }
 
 void PbFileManager::readFolder()
@@ -2222,7 +2460,7 @@ void PbFileManager::showList(CRGUIWindowManager * wm, bool whole)
     // the closing arrow and the Back key: one level up; from the first screen back to the book;
     // from the favourites opened in the settings back to the settings
     const bool simple = prop(PROP_FM_SIMPLE, 0) != 0;
-    if (prop(PROP_FM_SIMPLE, 0) == 2 && (_place == PLACE_FOLDER || _place == PLACE_RECENT || _place == PLACE_REMOTE)) {
+    if (prop(PROP_FM_SIMPLE, 0) == 2 && _place != PLACE_ROOT && _place != PLACE_FAVORITES) {
         // the dense rows: smaller letters and less room around them, still high enough for a finger
         menu->titleFont = fontMan->GetFont(pbScaledSize(21), 600, false, css_ff_sans_serif, lString8("Liberation Sans"));
         menu->subFont = fontMan->GetFont(pbScaledSize(17), 400, false, css_ff_sans_serif, lString8("Liberation Sans"));
@@ -2232,6 +2470,7 @@ void PbFileManager::showList(CRGUIWindowManager * wm, bool whole)
         menu->panel = _panel;
         menu->stripWidth = QueryTouchpanel() != 0 ? pbScaledSize(48) : 0;
         menu->folderButton = _place == PLACE_FOLDER || (_place == PLACE_REMOTE && _emptyText.empty());
+        menu->searchButton = _place == PLACE_FOLDER || gathered();
         menu->marked = (int)_marks.size();
         if (!_marks.empty())
             menu->barHeight = pbScaledSize(68);
@@ -2303,15 +2542,21 @@ void PbFileManager::showList(CRGUIWindowManager * wm, bool whole)
         menu->addItem(item);
     }
     // the rows of the place without the row of the first screen
-    const int real = total > 0 && _entries[0].type == E_HOME ? total - 1 : total;
+    int real = total;
+    for (int i = 0; i < total && i < 2; i++)
+        if (_entries[i].type == E_HOME || _entries[i].type == E_SEARCH_ALL)
+            real--;
     if (real == 0) {
-        OpdsItem * empty = new OpdsItem(menu, 0, lString32(), lString32(), OpdsItem::TEXT);
+        // (a tap on it shows the list again; without a command it closed the manager)
+        OpdsItem * empty = new OpdsItem(menu, PB_FM_CMD_SHOW, lString32(), lString32(), OpdsItem::TEXT);
         if (!_emptyText.empty())
             empty->first.text = u32(_emptyText);
         else if (_place == PLACE_FAVORITES)
             empty->first.text = tr("No favourite folders. A long tap on a folder adds it.");
         else if (_place == PLACE_REMOTE)
             empty->first.text = tr("The folder is empty.");
+        else if (_place == PLACE_SEARCH)
+            empty->first.text = tr("Nothing is found.");
         else
             empty->first.text = tr("No books here.");
         empty->first.font = menu->subFont;
@@ -2460,6 +2705,12 @@ void PbFileManager::openEntry(CRGUIWindowManager * wm, int index)
     case E_HOME:
         goPlace(wm, PLACE_ROOT, std::string());
         return;
+    case E_SEARCH:
+        onCommand(wm, PB_FM_CMD_FIND, 0);
+        return;
+    case E_SEARCH_ALL:
+        goPlace(wm, PLACE_SEARCH, std::string());
+        return;
     case E_SERVER:
         if (_server != e.server)
             dropSource();
@@ -2491,8 +2742,8 @@ void PbFileManager::showContextMenu(int index)
     // the items: 1 open, 2 information, 3 delete, 4 and 5 the favourites, 6 cancel, 7 send to a
     // network folder (its submenu: 100 + the server), 8 the card of a server, 9 a server out of
     // the list, 10 download, 12 a new folder, 13 mark, 14 mark all, 15 copy, 16 move, 17 rename,
-    // 18 the other panel, 19 the marks off
-    static imenu context[20];
+    // 18 the other panel, 19 the marks off, 20 the folder of the book, 21 the search
+    static imenu context[24];
     static imenu servers[PB_NET_MAX_SERVERS + 1];
     static std::string serverNames[PB_NET_MAX_SERVERS];
     static std::string labels[4];
@@ -2573,6 +2824,10 @@ void PbFileManager::showContextMenu(int index)
         menu.add(8, _("Settings of the folder"));
         menu.add(9, _("Take out of the list"));
     }
+    if (gathered() && e.type == E_BOOK)
+        menu.add(20, _("Show in its folder"));
+    if (_place == PLACE_FOLDER || gathered())
+        menu.add(21, _("Find a book"));
     if (_place == PLACE_FOLDER || _place == PLACE_REMOTE)
         menu.add(12, _("New folder here"));
     if (twoPanels()) {
@@ -2614,6 +2869,8 @@ void PbFileManager::contextChosen(int index)
     case 17: command = PB_FM_CMD_RENAME; break;
     case 18: command = PB_FM_CMD_PANEL; break;
     case 19: command = PB_FM_CMD_MARK_NONE; break;
+    case 20: command = PB_FM_CMD_TO_FOLDER; break;
+    case 21: command = PB_FM_CMD_FIND; break;
     default:
         if (index >= 100 && index < 100 + PB_NET_MAX_SERVERS) {
             command = PB_FM_CMD_UPLOAD_TO;
@@ -2766,7 +3023,7 @@ void PbFileManager::startJob(int kind, int index)
     for (int i = 0; i < (int)_entries.size(); i++) {
         const Entry & e = _entries[i];
         // (a book of the recent ones is deleted from there too)
-        const bool recent = e.type == E_BOOK && _place == PLACE_RECENT && what == PbFileJob::REMOVE
+        const bool recent = e.type == E_BOOK && gathered() && what == PbFileJob::REMOVE
                             && e.path.find("@/") == std::string::npos;
         if (!(index < 0 ? isMarked(i) : i == index && (isFile(i) || recent)))
             continue;
@@ -3177,6 +3434,8 @@ bool PbFileManager::onCommand(CRGUIWindowManager * wm, int command, int params)
             const std::string from = _remotePath;
             _focus = from;
             goPlace(wm, PLACE_REMOTE, pbNetParent(from));
+        } else if (_place == PLACE_SEARCH && !_folder.empty()) {
+            goPlace(wm, PLACE_FOLDER, _folder);
         } else if (_place == PLACE_ROOT) {
             return onCommand(wm, PB_FM_CMD_CLOSE, 0);
         } else {
@@ -3278,6 +3537,21 @@ bool PbFileManager::onCommand(CRGUIWindowManager * wm, int command, int params)
     case PB_FM_CMD_UPLOAD_TO:
         showList(wm);
         uploadBook(_uploadIndex, params);
+        return true;
+    case PB_FM_CMD_FIND:
+        _findIn = _place == PLACE_FOLDER || _place == PLACE_SEARCH ? _folder : std::string();
+        typeText(TYPE_SEARCH, _("Find a book"), _findWords);
+        return true;
+    case PB_FM_CMD_TO_FOLDER:
+        if (params >= 0 && params < (int)_entries.size()) {
+            const std::string path = fileOf(_entries[params].path);
+            if (isFolder(parentOf(path))) {
+                _focus = path;
+                goPlace(wm, PLACE_FOLDER, parentOf(path));
+                return true;
+            }
+        }
+        showList(wm);
         return true;
     case PB_FM_CMD_NEW_FOLDER:
         typeText(TYPE_NEW_FOLDER, _("Name of the new folder"), std::string());

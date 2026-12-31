@@ -90,6 +90,7 @@ Since 0.0.9.0-opds.
 
 - **Its own icon.** CoolReader is on the *Applications* screen among the other applications and can be put on the home screen. It opens the book read last, or the file manager when the program was left there. At its first start it puts itself first in the file associations; *Settings → File associations → Reset the file associations* gives them back to the firmware.
 - **The file manager** opens by the folder icon right of *Home* in the touch menu: the reader's memory, the SD card, favourite folders and recent books, with covers, titles and authors, how far a book was read; books are opened, their information shown, deleted, folders put in the favourites. It has two panels, a strip at the right edge shows the other one: marked books, files and whole folders are copied, moved, renamed and deleted between folders of the reader, the SD card and servers, and a book moved inside the reader keeps its place and bookmarks. *File manager settings* hold the view, the covers, the sorting and the first screen.
+- **Search of books** (since 0.0.9.3): *Find a book* on the first screen of the manager, or the magnifier at the right edge of a folder. By words of the title, the author, the series or the file name, in a folder with everything in it or in the whole storage.
 - **Network folders:** FTP, WebDAV and SMB 2/3, added on the first screen of the manager. Books are opened from them, downloaded to the reader and sent from it. *Anonymous connection* is on for a new folder; turned off, it shows the login and the password.
 
 ### Books sent over Wi-Fi
@@ -132,9 +133,13 @@ Since 0.0.8-opds.
 
 Release notes are written in English; a section under the heading `## Русский` or `## Українська` is shown instead to an interface in that language.
 
+### Page numbers of the paper book
+
+- **An EPUB with the publisher's page list** (since 0.0.9.3) shows the pages of the printed edition in the status line and in the reading menu, and *Go to page* takes them: *Page settings → Status line settings → Page numbers of the paper book (EPUB)*.
+
 ### Citations
 
-- **Text selected by touch** in the citation window: drag from a word to a word, tap a word to move a bound of the selection, long tap to select one word.
+- **Text selected by touch** in the citation window: the first tap takes a word, the second one the text up to another word, the next ones move the nearer end; or drag from a word to a word.
 - **Buttons** *A*, *A+*, *A−*, *C+*, *C−* add or remove a paragraph or a sentence at a tap; the arrows move a bound of the selection.
 - **List of citations:** a tap on a citation offers *Go to*, *Edit* and *Delete*; the first row starts a new citation. An edited citation keeps its type, comment and place in the list.
 

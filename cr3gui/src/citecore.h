@@ -117,13 +117,24 @@ public:
     }
 
     /// Moves a bound of the selection to a word: a word before the selection becomes its first
-    /// word; a word inside or after the selection becomes its last word.
+    /// word, a word after it its last word; a word inside it moves the bound that is nearer in the
+    /// text. (It moved the end always: the start could not be brought forward by a tap.)
     void moveBoundTo( const ldomXPointerEx & wordStart, const ldomXPointerEx & wordEnd ) {
         if ( wordStart.compare( start_ ) < 0 )
+            start_ = wordStart;
+        else if ( wordEnd.compare( end_ ) > 0 )
+            end_ = wordEnd;
+        else if ( ldomXRange( start_, wordStart ).getRangeText().length()
+                < ldomXRange( wordEnd, end_ ).getRangeText().length() )
             start_ = wordStart;
         else
             end_ = wordEnd;
         highlight();
+    }
+
+    /// True if the selection is the text between these two positions.
+    bool isRange( const ldomXPointerEx & start, const ldomXPointerEx & end ) const {
+        return !start.isNull() && !end.isNull() && start_.compare( start ) == 0 && end_.compare( end ) == 0;
     }
 
     void

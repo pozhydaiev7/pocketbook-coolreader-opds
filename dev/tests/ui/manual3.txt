@@ -1,0 +1,21 @@
+# the pictures of the manuals: the dictionary, the links, the user manual
+wait 4000
+tap 1300 900
+wait 700
+tap 1300 900
+wait 900
+tap 702 900
+wait 900
+tap 630 50
+wait 1500
+shot dict
+tap 580 455
+wait 1500
+shot dictword
+tap 600 1220
+wait 1500
+shot article
+tap 200 1125
+wait 1500
+shot dictlist
+quit

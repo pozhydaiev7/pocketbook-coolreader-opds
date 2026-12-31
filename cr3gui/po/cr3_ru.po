@@ -3759,3 +3759,39 @@ msgstr "Снять все отметки"
 
 msgid "The book that is open now would be replaced. Open another book first."
 msgstr "Среди заменяемых книга, которая сейчас открыта. Сначала откройте другую."
+
+#: ../src/settings.cpp
+msgid "Page numbers of the paper book (EPUB)"
+msgstr "Номера страниц бумажной книги (EPUB)"
+
+#: ../src/mainwnd.cpp
+msgid "Page of the paper book"
+msgstr "Страница бумажной книги"
+
+#: ../src/pb_filemgr.cpp
+msgid "Search: $1"
+msgstr "Поиск: $1"
+
+#: ../src/pb_filemgr.cpp
+msgid "Books known by the names of their files only: $1. The next search will know more of them."
+msgstr "Известны только по имени файла: $1. Следующий поиск узнает о них больше."
+
+#: ../src/pb_filemgr.cpp
+msgid "Find a book"
+msgstr "Найти книгу"
+
+#: ../src/pb_filemgr.cpp
+msgid "Search the whole storage"
+msgstr "Искать во всей памяти"
+
+#: ../src/pb_filemgr.cpp
+msgid "Nothing is found."
+msgstr "Ничего не найдено."
+
+#: ../src/pb_filemgr.cpp
+msgid "By the title, the author or the name of the file"
+msgstr "По названию, автору или имени файла"
+
+#: ../src/pb_filemgr.cpp
+msgid "Show in its folder"
+msgstr "Показать в папке"

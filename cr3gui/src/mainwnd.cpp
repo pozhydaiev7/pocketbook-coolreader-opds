@@ -109,17 +109,17 @@ V3DocViewWin::V3DocViewWin( CRGUIWindowManager * wm, lString32 dataDir )
 
     // the charging, the levels, the charging beside a number, the outline for a number
     // (LVDocView::drawBatteryState)
-    const int batteryWidth = pbScaledSize( 36 ), batteryHeight = pbScaledSize( 19 );
-    LVRefVec<LVImageSource> icons;
-    icons.add( pbBatteryPicture( PIC_BATTERY PIC_BATTERY_FLASH, batteryWidth, batteryHeight ) );
-    icons.add( pbBatteryPicture( PIC_BATTERY PIC_BATTERY_LOW, batteryWidth, batteryHeight ) );
-    icons.add( pbBatteryPicture( PIC_BATTERY PIC_BATTERY_BAR1, batteryWidth, batteryHeight ) );
-    icons.add( pbBatteryPicture( PIC_BATTERY PIC_BATTERY_BAR2, batteryWidth, batteryHeight ) );
-    icons.add( pbBatteryPicture( PIC_BATTERY PIC_BATTERY_BAR3, batteryWidth, batteryHeight ) );
-    icons.add( pbBatteryPicture( PIC_BATTERY PIC_BATTERY_BAR4, batteryWidth, batteryHeight ) );
-    icons.add( pbBatteryPicture( PIC_BATTERY PIC_BATTERY_FLASH_RIGHT, batteryWidth, batteryHeight ) );
-    icons.add( pbBatteryPicture( PIC_BATTERY, batteryWidth, batteryHeight ) );
-    _docview->setBatteryIcons( icons );
+    static const char * const pictures[] = {
+        PIC_BATTERY PIC_BATTERY_FLASH, PIC_BATTERY PIC_BATTERY_LOW, PIC_BATTERY PIC_BATTERY_BAR1, PIC_BATTERY PIC_BATTERY_BAR2,
+        PIC_BATTERY PIC_BATTERY_BAR3, PIC_BATTERY PIC_BATTERY_BAR4, PIC_BATTERY PIC_BATTERY_FLASH_RIGHT, PIC_BATTERY
+    };
+    // smaller in the status line, which has room for a line of small text, than in the titles of the windows
+    LVRefVec<LVImageSource> small, icons;
+    for ( size_t i = 0; i < sizeof(pictures) / sizeof(pictures[0]); i++ ) {
+        small.add( pbBatteryPicture( pictures[i], pbScaledSize( 28 ), pbScaledSize( 15 ) ) );
+        icons.add( pbBatteryPicture( pictures[i], pbScaledSize( 36 ), pbScaledSize( 19 ) ) );
+    }
+    _docview->setBatteryIcons( small );
     _wm->setBatteryIcons(icons);
     setAccelerators( _wm->getAccTables().get("main") );
 }
@@ -1048,7 +1048,7 @@ void V3DocViewWin::showHelpDialog()
         help = CRViewDialog::makeFb2Xml( body );
     } else {
         int len = stream->GetSize();
-        if ( len>100 && len <1000000 ) {
+        if ( len>100 && len < 8000000 ) {
             help.append( len, ' ' );
             stream->Read( help.modify(), len, NULL );
         }
@@ -1455,6 +1455,11 @@ void V3DocViewWin::showAboutDialog()
     lString8 statusInfo;
 	addPropLine( statusInfo, _("Current page"), lString32::itoa(_docview->getCurPage()+1) );
 	addPropLine( statusInfo, _("Total pages"), lString32::itoa(_docview->getPageCount()) );
+    if ( _docview->hasPublisherPages() ) {
+        const lString32 label = _docview->getPublisherPage( _docview->getCurPage() );
+        addPropLine( statusInfo, _("Page of the paper book"),
+                     (label.empty() ? lString32("-") : label) + " / " + _docview->getPublisherPageLast() );
+    }
     // The charge of the reader, from the firmware as in the status line. getBatteryState() of
     // CREngine 3.2 is the state (-3 discharging, -1 charging), not the percent it was in the old
     // engine: a tester saw "-3%" with the battery at 84%.

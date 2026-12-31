@@ -10,10 +10,10 @@ namespace {
 // The numbers are those of sqlite3.h.
 struct sqlite3;
 struct sqlite3_stmt;
-enum { SQL_OK = 0, SQL_ROW = 100, SQL_DONE = 101, SQL_OPEN_READWRITE = 2 };
+enum { SQL_OK = 0, SQL_ROW = 100, SQL_DONE = 101, SQL_OPEN_READONLY = 1, SQL_OPEN_READWRITE = 2 };
 #define SQL_TRANSIENT ((void (*)(void *))-1)
 // how long another program of the firmware is waited for when it writes
-enum { SQL_BUSY_MS = 2000 };
+enum { SQL_BUSY_MS = 2000, SQL_BUSY_READ_MS = 500 };
 
 struct Sqlite {
     int (*open_v2)(const char *, sqlite3 **, int, const char *);
@@ -24,6 +24,7 @@ struct Sqlite {
     int (*bind_text)(sqlite3_stmt *, int, const char *, int, void (*)(void *));
     int (*step)(sqlite3_stmt *);
     long long (*column_int64)(sqlite3_stmt *, int);
+    const unsigned char * (*column_text)(sqlite3_stmt *, int);
     int (*finalize)(sqlite3_stmt *);
     int (*changes)(sqlite3 *);
     const char * (*errmsg)(sqlite3 *);
@@ -50,6 +51,7 @@ struct Sqlite {
         take(lib, "sqlite3_bind_text", bind_text);
         take(lib, "sqlite3_step", step);
         take(lib, "sqlite3_column_int64", column_int64);
+        take(lib, "sqlite3_column_text", column_text);
         take(lib, "sqlite3_finalize", finalize);
         take(lib, "sqlite3_changes", changes);
         take(lib, "sqlite3_errmsg", errmsg);
@@ -90,6 +92,11 @@ public:
     // SQL_ROW, SQL_DONE or an error
     int step() { return _ok ? sql().step(_st) : -1; }
     long long number(int column) { return sql().column_int64(_st, column); }
+    std::string text(int column)
+    {
+        const unsigned char * s = sql().column_text(_st, column);
+        return s != NULL ? std::string((const char *)s) : std::string();
+    }
 };
 
 PbFwLibraryResult write(sqlite3 * db, const std::string & folder, const std::string & name,
@@ -137,6 +144,34 @@ PbFwLibraryResult write(sqlite3 * db, const std::string & folder, const std::str
 }
 
 } // namespace
+
+bool pbFwLibraryTitles(const char * path, std::map<std::string, PbFwTitle> & titles, std::string & what)
+{
+    if (access(path, R_OK) != 0 || !sql().ok) {
+        what = "not there";
+        return false;
+    }
+    sqlite3 * db = NULL;
+    bool ok = false;
+    if (sql().open_v2(path, &db, SQL_OPEN_READONLY, NULL) == SQL_OK) {
+        // a reader who waits for the search: the names of the files do without the library
+        sql().busy_timeout(db, SQL_BUSY_READ_MS);
+        Query q(db, "SELECT d.name, f.filename, b.title, b.author FROM files f JOIN folders d ON d.id = f.folder_id"
+                    " JOIN books_impl b ON b.id = f.book_id");
+        int rc;
+        while ((rc = q.step()) == SQL_ROW) {
+            PbFwTitle & t = titles[q.text(0) + "/" + q.text(1)];
+            t.title = q.text(2);
+            t.author = q.text(3);
+        }
+        ok = rc == SQL_DONE;
+    }
+    if (!ok)
+        what = db != NULL ? sql().errmsg(db) : "not opened";
+    if (db != NULL)
+        sql().close(db);
+    return ok;
+}
 
 PbFwLibraryResult pbFwLibraryBookOpened(const char * path, const std::string & file, const std::string & profile,
                                         long long openTime, int page, int pages, std::string & what)

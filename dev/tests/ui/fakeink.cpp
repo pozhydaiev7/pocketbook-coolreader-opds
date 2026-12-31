@@ -189,6 +189,7 @@ static std::string flat(std::string s) { std::replace(s.begin(), s.end(), '\n', 
 // ---- timers
 struct Timer { std::string name; iv_timerproc proc; long long at; };
 static std::vector<Timer> timers;
+static std::map<std::string, int> fired;    // how often a timer has come since the last command: one that comes again and again is no work
 static void setTimer(const char * name, iv_timerproc proc, int ms)
 {
     for (size_t i = 0; i < timers.size(); i++)
@@ -222,6 +223,7 @@ static bool runTimers()
     for (size_t i = 0; i < timers.size(); i++)
         if (timers[i].at <= t) {
             iv_timerproc p = timers[i].proc;
+            fired[timers[i].name]++;
             timers.erase(timers.begin() + i);
             if (p) p();
             return true;
@@ -231,6 +233,8 @@ static bool runTimers()
 
 static iv_mtinfo touch[5];
 static long long resume;
+static long long waitFrom;              // a "wait" goes on since then; 0: no
+static long long lastUpdate;
 static std::deque<std::string> later;   // the parts of a touch
 
 static void command(const std::string & line)
@@ -241,10 +245,13 @@ static void command(const std::string & line)
         return;
     const std::string w = word;
     sscanf(rest, "%d %d %d %d", &a, &b, &c, &d);
-    if (w[0] != '.')
+    if (w[0] != '.') {
         say("> %s", line.c_str());
+        fired.clear();      // (a timer used once by many commands is not one that comes again and again)
+    }
     resume = now() + 350;
-    if (w == "wait") { resume = now() + a; return; }
+    if (w == "wait") { waitFrom = now(); resume = waitFrom + a; return; }
+    if (w == "pause") { resume = now() + a; return; }     // a "wait" that UI_FAST does not cut
     if (w == "shot") { picture(rest); resume = now(); return; }
     if (w == "quit") { post(EVT_EXIT); quit = true; return; }
     if (w == "key") { post(EVT_KEYDOWN, a, 0); post(EVT_KEYUP, a, 0); return; }
@@ -333,7 +340,19 @@ static void step()
         if (e.h) e.h(e.type, e.a, e.b);
         return;
     }
+    // UI_FAST=1: a "wait" ends when the program has nothing to do: no event, no timer of its own that comes before the
+    // end of the wait, no message, and the screen as it was for a while. (Work in a thread is not seen: the scripts
+    // of the network are run without it.)
+    static const bool fast = getenv("UI_FAST") != NULL;
+    if (fast && waitFrom != 0 && t < resume && open_ != MESSAGE && t - waitFrom > 150 && t - lastUpdate > 120) {
+        bool idle = true;
+        for (size_t i = 0; i < timers.size(); i++)
+            idle = idle && (timers[i].at > resume || (fired[timers[i].name] > 3 && timers[i].name != "CR3FmScan"));
+        if (idle)
+            resume = t;
+    }
     if (t >= resume && !quit) {
+        waitFrom = 0;
         if (!later.empty()) {
             const std::string l = later.front();
             later.pop_front();
@@ -359,6 +378,7 @@ static void step()
 static void update(const char * what, int x, int y, int w, int h)
 {
     say("update %s %d,%d %dx%d", what, x, y, w, h);
+    lastUpdate = now();
     // UI_FRAMES: every small update (the frames of the sign of a long work) is a picture too
     static int frames = 0;
     if (getenv("UI_FRAMES") && w < W / 2 && h < H / 2 && frames < 40) {
@@ -442,7 +462,25 @@ int SaveBitmap(const char *, const ibitmap *) { return 1; }
 ibitmap * GetResource(const char *, const ibitmap * d) { return (ibitmap *)d; }
 ibitmap * GetBookCover(const char *, int, int) { return NULL; }
 const char * GetThemeString(const char *, const char * d) { return d; }
-const char * GetLangText(const char * s) { return s; }
+// UI_TEXTS: a file of lines "@Name=text", the texts of the firmware in a language (the pictures of the manuals)
+const char * GetLangText(const char * s)
+{
+    static std::map<std::string, std::string> texts;
+    static bool read = false;
+    if (!read) {
+        read = true;
+        FILE * f = getenv("UI_TEXTS") ? fopen(getenv("UI_TEXTS"), "rb") : NULL;
+        char line[512];
+        while (f != NULL && fgets(line, sizeof(line), f)) {
+            char * eq = strchr(line, '=');
+            if (eq == NULL) continue;
+            line[strcspn(line, "\r\n")] = 0; *eq = 0; texts[line] = eq + 1;
+        }
+        if (f != NULL) fclose(f);
+    }
+    const std::map<std::string, std::string>::const_iterator t = texts.find(s ? s : "");
+    return t != texts.end() ? t->second.c_str() : s;
+}
 char * iv_get_default_font(FONT_TYPE) { return (char *)"LiberationSans"; }
 ifont * OpenFont(const char * name, int size, int aa)
 {

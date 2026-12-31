@@ -3735,3 +3735,39 @@ msgstr "Зняти всі позначки"
 
 msgid "The book that is open now would be replaced. Open another book first."
 msgstr "Серед замінюваних книга, яку зараз відкрито. Спершу відкрийте іншу."
+
+#: ../src/settings.cpp
+msgid "Page numbers of the paper book (EPUB)"
+msgstr "Номери сторінок паперової книги (EPUB)"
+
+#: ../src/mainwnd.cpp
+msgid "Page of the paper book"
+msgstr "Сторінка паперової книги"
+
+#: ../src/pb_filemgr.cpp
+msgid "Search: $1"
+msgstr "Пошук: $1"
+
+#: ../src/pb_filemgr.cpp
+msgid "Books known by the names of their files only: $1. The next search will know more of them."
+msgstr "Відомі лише за назвою файлу: $1. Наступний пошук дізнається про них більше."
+
+#: ../src/pb_filemgr.cpp
+msgid "Find a book"
+msgstr "Знайти книгу"
+
+#: ../src/pb_filemgr.cpp
+msgid "Search the whole storage"
+msgstr "Шукати в усій пам’яті"
+
+#: ../src/pb_filemgr.cpp
+msgid "Nothing is found."
+msgstr "Нічого не знайдено."
+
+#: ../src/pb_filemgr.cpp
+msgid "By the title, the author or the name of the file"
+msgstr "За назвою, автором або назвою файлу"
+
+#: ../src/pb_filemgr.cpp
+msgid "Show in its folder"
+msgstr "Показати в теці"

@@ -17,6 +17,9 @@
  * a file of a server downloaded or deleted, a folder made there). A tap on a file of a server
  * downloads it to the folder of the downloads.
  *
+ * A search finds the books by the words of their titles, authors, series and file names, in a folder with all
+ * below it or in the whole storage (readSearch, pb_fmsearch.h; asked for in issue 2 of the repository).
+ *
  * There are two panels, one of them on the screen, as in the file managers of phones (Total
  * Commander for Android; asked for by a tester): the strip at the right edge shows the other one, the
  * plus in it makes a folder. A tap on the cover or on the picture of a row marks it; while something
@@ -119,6 +122,8 @@ enum PbFmCommands {
     PB_FM_CMD_CARD_CHECK,       // the connection to the server tried
     PB_FM_CMD_CARD_OPEN,        // the server of the card opened
     PB_FM_CMD_DOWNLOAD_DIR,     // the folder of the downloads typed (from the settings)
+    PB_FM_CMD_FIND,             // the words of a search typed
+    PB_FM_CMD_TO_FOLDER,        // + param: index of a book of the recent ones or found; its folder shown
     PB_FM_CMD_TYPED,            // the keyboard gave its text (param 1) or was left (0)
     PB_FM_CMD_CARD_FIELD_FIRST = 60100, // + the field of the card to type
     PB_FM_CMD_CARD_FIELD_LAST = 60199,
@@ -170,7 +175,7 @@ private:
     friend class FmItem;
 
     // the numbers are kept in the state file: new places go at the end
-    enum Place { PLACE_ROOT, PLACE_FOLDER, PLACE_RECENT, PLACE_FAVORITES, PLACE_REMOTE };
+    enum Place { PLACE_ROOT, PLACE_FOLDER, PLACE_RECENT, PLACE_FAVORITES, PLACE_REMOTE, PLACE_SEARCH };
     enum EntryType {
         E_FOLDER, E_BOOK, E_RECENT, E_STORAGE, E_FAVORITE,
         E_HOME,         // "First screen", the first row of every other place
@@ -178,12 +183,14 @@ private:
         E_ADD_SERVER,   // "Add a server"
         E_RFOLDER,      // a folder of a server
         E_RFILE,        // a file of a server
-        E_FILE          // a file of the reader that is no book (PROP_FM_ALL_FILES)
+        E_FILE,         // a file of the reader that is no book (PROP_FM_ALL_FILES)
+        E_SEARCH,       // "Find a book" on the first screen
+        E_SEARCH_ALL    // the same words in the whole storage: a row of what a folder gave
     };
     // a question of the firmware asked after the list is on the screen
     enum Ask { ASK_NONE, ASK_JOB_DELETE, ASK_JOB_REPLACE, ASK_REPLACE, ASK_OPEN, ASK_SERVER_DELETE };
     // what the keyboard of the firmware was opened for
-    enum Typing { TYPE_NONE, TYPE_FIELD, TYPE_NEW_FOLDER, TYPE_RENAME, TYPE_DOWNLOAD_DIR };
+    enum Typing { TYPE_NONE, TYPE_FIELD, TYPE_NEW_FOLDER, TYPE_RENAME, TYPE_DOWNLOAD_DIR, TYPE_SEARCH };
     struct Entry {
         EntryType type;
         std::string path;   // a book in an archive of the history: "archive.zip@/book.fb2"
@@ -206,7 +213,9 @@ private:
     // function works with it), the other one waits in _other: swapPanels() changes them over.
     struct Panel {
         Place place;
-        std::string folder;         // the folder of PLACE_FOLDER
+        std::string folder;         // the folder of PLACE_FOLDER; of PLACE_SEARCH, empty: the whole storage
+        std::string query;          // the words of PLACE_SEARCH
+        std::string foundFor;       // the words the rows of PLACE_SEARCH are for; empty: to be looked for
         std::vector<Entry> entries;
         std::set<std::string> marks; // the paths of the rows marked
         int screen;                 // the screen of the list shown, from 0
@@ -225,7 +234,12 @@ private:
     bool _wholeUpdate;              // the next place is shown with a refresh of the whole screen
 
     Place _place;
-    std::string _folder;            // the folder of PLACE_FOLDER
+    std::string _folder;            // the folder of PLACE_FOLDER; of PLACE_SEARCH, empty: the whole storage
+    std::string _query;             // the words of PLACE_SEARCH
+    std::string _foundFor;          // the words the rows of PLACE_SEARCH are for; empty: to be looked for
+    std::string _findIn;            // the folder the words typed now are for
+    std::string _findWords;         // the words typed last, for the next search
+    int _notRead;                   // the books of the last search known by the names of their files only
     std::vector<Entry> _entries;
     std::set<std::string> _marks;
     int _screen;                    // the screen of the list shown, from 0
@@ -299,6 +313,11 @@ private:
     void readFolder();
     void readRecent();
     void readFavorites();
+    void readSearch();
+    /// what was found is shown again: the rows without the files that are gone, with what was read since
+    void refreshFound();
+    /// a list of books from many folders
+    bool gathered() const { return _place == PLACE_RECENT || _place == PLACE_SEARCH; }
     void sortEntries();
     /// the rows put in this order (indexes of the rows as they are)
     void takeOrder(const std::vector<int> & order);

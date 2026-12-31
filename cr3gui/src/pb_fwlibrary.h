@@ -2,7 +2,7 @@
  * The library of the PocketBook firmware (system/explorer-3/explorer-3.db): the time a book was
  * opened at and its page, written without the scanner of the firmware.
  *
- * libbookstate sends them to scanner.app (REQ_BOOKSTATE), which answers nothing while it scans the
+ * libbookstate sends them to explorer.app (REQ_BOOKSTATE), which answers nothing while it scans the
  * library: after the reader is turned on, after it is taken off the USB cable, after a download.
  * The home screen (bookshelf.app, read in firmware 6.11) asks this database for the last opened
  * books when it comes to the screen and when a scan has ended, and shows what it has got then.
@@ -11,6 +11,7 @@
 #ifndef PB_FWLIBRARY_H
 #define PB_FWLIBRARY_H
 
+#include <map>
 #include <string>
 
 #define PB_FWLIBRARY_DB "/mnt/ext1/system/explorer-3/explorer-3.db"
@@ -28,5 +29,14 @@ enum PbFwLibraryResult {
 /// books_settings, in one statement. Called by one thread at a time.
 PbFwLibraryResult pbFwLibraryBookOpened(const char * db, const std::string & file, const std::string & profile,
                                         long long openTime, int page, int pages, std::string & what);
+
+/// what the library knows of a book
+struct PbFwTitle {
+    std::string title, author;
+};
+
+/// The titles and the authors of all the books of the library, by the path of the file. Read only: the search of
+/// the file manager finds a book by its title without opening the file. False: no database, or it refused.
+bool pbFwLibraryTitles(const char * db, std::map<std::string, PbFwTitle> & titles, std::string & what);
 
 #endif

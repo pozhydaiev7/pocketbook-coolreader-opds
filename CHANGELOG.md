@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.0.9.3-opds-alpha2 — 2026-12-31
+
+Two issues of the repository (1 and 2, PocketBook Era, firmware 6.10). Checked in the emulator
+(`dev/tests/ui`: `quote`, `search`, `paper`); **not run on a reader yet**.
+
+- **A quote by words** (`CiteWindow::tapWord`, `CiteSelection::moveBoundTo`). The window opens with a whole
+  paragraph, and a tap inside it moved its end only: the start could not be brought forward, so the quote stayed "the
+  whole paragraph". The first tap takes one word now, the second the text up to another one, before or after it;
+  later taps move the nearer end. A selection changed by the buttons is not begun anew.
+- **Search of books in the file manager** (`PbFileManager::readSearch`, `pb_fmsearch.h`): in the folder shown with
+  everything below it, or in the whole storage without `system`. All the words must be in the title, the authors, the
+  series or the file name. Titles come from the cache of the manager, then from the library of the firmware
+  (`pbFwLibraryTitles`, read only), and the books neither knows are opened for up to 6 s; how many were left is told, and
+  they are read by the next search. At most 1000 rows. What was found is a place of its own (`PLACE_SEARCH`): it is
+  shown again after a book was opened from it, and not after a restart. Servers are not searched.
+- **Page numbers of the paper book** (`PROP_SHOW_PUBLISHER_PAGES`, `LVDocView::getPublisherPage`,
+  `pocketbook_compat.cpp`). CREngine reads the page list of an EPUB (NCX `pageList`, EPUB 3 `page-list`, Adobe
+  `page-map`); nothing showed it. The entry is found by its place in the text, not by `getPageMap()`, which asks the
+  height of every entry and lays out a paragraph for each. A page typed is looked up by its label, else the nearest
+  lower number.
+- **A tap on the row "No books here." (and "Nothing is found.") closed the manager**: the row had no command. It shows
+  the list again.
+- **Manuals**: new covers in the language of each one with the icon of the program; no "PocketBook 627" on the
+  cover and in the texts (the lists of models by skin stay). The windows on the pictures are those of today, taken by the
+  emulator (`dev/tests/ui/manual.sh`, `manual.py`).
+- **The battery of the status line** (the owner) touched the line under it: 6 pixels above it, 2 below. It is smaller, as high as
+  the text, and stands in the middle between the edge of the screen and the line, at the top and at the bottom. The
+  height of the status line is made of the battery when that is higher than the text, so the line is 5 pixels nearer too.
+- **The user manual over 1 000 000 bytes was not opened**, without a word (`V3DocViewWin::showHelpDialog`); the Ukrainian one
+  had 973 KB. Found by the emulator with the new pictures.
+- **Emulator**: `UI_FAST=1` ends a `wait` of a script when the program is idle (`pause` is a wait that stays); `UI_TEXTS`
+  gives the texts of the firmware in a language.
+- **Not done: the reading place shared with the stock reader.** Its place of an FB2 (`pbr:/word?page=N&offs=M`) could not be
+  decoded, `position_ts` of the library is renewed by our own `bsSave` too, and a guessed place would go to the
+  KOReader server as the newest one. `REQ_BOOKSTATE` is answered by `explorer.app`, not by `scanner.app` as written
+  below for 0.0.9.1 (read in the firmware 6.8 of a PB743G).
+
 ## 0.0.9.3-opds-alpha1 — 2026-12-30
 
 ### Two panels in the file manager
