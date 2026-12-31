@@ -47,6 +47,7 @@ if (DEFINED POCKETBOOK_PRO)
     src/pb_kosync_api.cpp
     src/pb_toc.cpp
     src/pb_toclist.cpp
+    src/pb_quotes.cpp
     src/pb_keyboard.cpp
     src/pb_color.cpp
     src/pb_vfpguard.cpp

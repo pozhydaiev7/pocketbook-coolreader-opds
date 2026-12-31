@@ -31,7 +31,8 @@ long 600 600
 wait 600
 shot 3openbook
 menu -
-wait 600
+# (a tap right after a menu that was closed beside it belongs to the menu)
+pause 900
 tap 600 475
 wait 2500
 tap 702 900

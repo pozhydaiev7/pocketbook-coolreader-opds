@@ -37,6 +37,8 @@ printf "${SETTINGS:-}" > "$O/ext1/system/config/cr3/cr3.ini"
 # CRLOG=TRACE (INFO...): the log of the program, after/cr3log.log
 [ -n "$CRLOG" ] && printf 'crengine.log.filename=/mnt/ext1/cr3log.log\ncrengine.log.level=%s\ncrengine.log.autoflush=1\n' "$CRLOG" > "$O/ext1/system/share/cr3/crlog.ini"
 mkdir -p "$O/ext1/system/fonts"; cp $P/bench/fonts/*.ttf "$O/ext1/system/fonts/"
+# (the font of the lists; without it the engine took another one, not always the same)
+cp $P/system/fonts/LiberationSans*.ttf "$O/ext1/system/fonts/" 2>/dev/null
 [ -n "$2" ] && cp -r "$2"/. "$O/ext1/"
 [ -n "$PREPARE" ] && ( cd "$O/ext1" && eval "$PREPARE" )
 tr -d '\r' < "$1" > "$O/script"
@@ -64,6 +66,15 @@ for f in sorted(glob.glob('shots/*.pgm')):
     if sum(d[::997]) / len(d[::997]) > 110 and not any(w in f for w in sys.argv[1:]):
         bad.append(f)
 print(bad); sys.exit(bool(bad))
+PY
+}
+# dotted: the picture has the dotted line of a PDF, 4 black pixels of every 12 from edge to edge
+dotted() { python3 -I - "$1" <<'PY'
+import sys
+d = open('shots/' + sys.argv[1] + '.pgm', 'rb').read()[-1404 * 1872:]
+if sum(d[::997]) / len(d[::997]) < 110: d = bytes(255 - v for v in d)     # the night mode
+rows = [y for y in range(60, 1871) if max(d[y * 1404 + x + k] for x in range(0, 1400, 12) for k in range(4)) < 60 and d[y * 1404 + 6] > 200]
+print(rows); sys.exit(not rows)
 PY
 }
 # differ: no two of the pictures named (a pattern) are alike

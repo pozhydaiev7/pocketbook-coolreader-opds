@@ -94,6 +94,17 @@ bool readSource(const lString8 & book, lString32 & source, int & pages)
     return ok;
 }
 
+/// The history has citations of the kept book.
+bool hasQuotes(const std::string & book)
+{
+    const lString32 path = Utf8ToUnicode(lString8(book.c_str()));
+    LVPtrVector<CRFileHistRecord> & records = main_win->getDocView()->getHistory()->getRecords();
+    for (int i = 0; i < records.length(); i++)
+        if (records[i]->quoteCount() > 0 && records[i]->getFilePathName() == path)
+            return true;
+    return false;
+}
+
 /// The oldest books go when more than BOOKS_KEPT are kept.
 void prune()
 {
@@ -125,7 +136,9 @@ void prune()
             if (books[i].time < books[oldest].time)
                 oldest = i;
         unlink(books[oldest].name.c_str());
-        unlink((books[oldest].name + ".src").c_str());
+        // the small file with the name of its source stays when the book has citations: they lead to it
+        if (!hasQuotes(books[oldest].name))
+            unlink((books[oldest].name + ".src").c_str());
         books.erase(books.begin() + oldest);
     }
 }
@@ -310,6 +323,12 @@ bool pbPdfBookIsMade(const lString32 & file)
 {
     const lString32 dir = lString32(BOOKS_DIR) + "/";
     return file.startsWith(dir);
+}
+
+bool pbPdfBookSource(const lString32 & book, lString32 & source)
+{
+    int pages = 0;
+    return readSource(UnicodeToUtf8(book), source, pages);
 }
 
 bool pbPdfBookIsOpen()

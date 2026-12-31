@@ -1,0 +1,52 @@
+# a book with citations taken out of the recent books: it is not in that list any more, its citations stay
+wait 4000
+long 702 1200
+wait 1000
+tap 500 600
+wait 1200
+tap 500 304
+wait 1500
+tap 500 265
+wait 1200
+tap 500 146
+wait 1200
+tap 500 265
+wait 5000
+shot 1lab
+long 702 1200
+wait 1000
+tap 500 600
+wait 1200
+tap 500 304
+wait 1500
+tap 500 384
+wait 1200
+tap 500 146
+wait 1200
+tap 500 265
+wait 5000
+shot 2solovki
+long 702 1200
+wait 1000
+tap 500 450
+wait 1200
+shot 3recent
+long 500 160
+wait 1000
+menu Удалить запись
+wait 1500
+shot 4deleted
+tap 40 40
+wait 1200
+long 702 1200
+wait 1000
+tap 500 600
+wait 1200
+tap 500 304
+wait 1500
+shot 5books
+quit
+#after ! grep -q "exit 139" ui.log
+#after ! same 3recent 4deleted
+#after [ "$(grep -o 'type="comment"' after/system/state/cr3/.cr3hist | wc -l)" = 5 ]
+#after python3 -I -c "t=open('after/system/state/cr3/.cr3hist',encoding='utf-8').read(); r=[x for x in t.split('<file>') if '>lab.fb2<' in x][0]; assert 'type=\"lastpos\" percent=\"0.00%\" timestamp=\"0\"' in r, r[:900]"

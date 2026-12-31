@@ -693,8 +693,10 @@ public:
             if ( !range.isNull() && range.getStart().compare( range.getEnd() ) < 0 ) {
                 if ( _edited )
                     mainwin_->getDocView()->updateRangeBookmark( _edited, range );
-                else
+                else {
                     mainwin_->getDocView()->saveRangeBookmark( range, bmkt_comment, lString32::empty_str);
+                    mainwin_->quoteAdded();
+                }
                 mainwin_->saveHistory(lString32::empty_str);
             }
             close();

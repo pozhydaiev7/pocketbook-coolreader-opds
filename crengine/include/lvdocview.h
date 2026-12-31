@@ -640,7 +640,17 @@ public:
     /// that only the selection is seen; NULL highlights all the bookmarks again
     void setHiddenBookmark( CRBookmark * bmk );
 	/// export bookmarks to text file
+	/// Writes the citations of the open book into a text file: into the folder given (a name that ends
+	/// with a slash), under the name of the book. Without citations nothing is written, and a file
+	/// that is there stays: it may hold citations the history has lost. (It was deleted.)
 	bool exportBookmarks( lString32 filename );
+	/// The name of that file.
+	lString32 exportFileName( lString32 filename );
+	/// Its name without the folder, for a book as the history has it: "archive.zip@/book.fb2" gives
+	/// "archive.zip.book.fb2.bmk.txt". Told by the path alone, so it is the same for a book that is closed.
+	static lString32 exportName( const lString32 & pathname );
+	/// What such a file holds for a book of the history; empty when it has no citations.
+	static lString8 exportText( CRFileHistRecord * rec );
 	/// saves current page bookmark under numbered shortcut
     CRBookmark * saveCurrentPageShortcutBookmark( int number );
     /// saves current page bookmark under numbered shortcut

@@ -105,6 +105,13 @@ enum CRMainMenuCmd
 #endif
 };
 
+/// A change of the records of the history: called for the one kept here and for the one of the file.
+struct PbHistoryEdit {
+    virtual ~PbHistoryEdit() { }
+    /// the number of the records or bookmarks changed
+    virtual int apply( CRFileHist & history ) = 0;
+};
+
 class V3DocViewWin : public CRViewDialog, public LVDocViewCallback
 {
 protected:
@@ -129,6 +136,7 @@ protected:
     lString8 _historySaved;
     lString32 _historySavedFile;
     void reportSaveResult(bool saved, bool history);
+    bool writeHistoryFile(CRFileHist & file, const char * what, int changed);
     void convertFontWeight();
     void setDeviceDefaults();
     time_t _loadFileStart;
@@ -161,6 +169,14 @@ public:
     /// The file manager has moved (or renamed) or copied these files of the reader, the old and the
     /// new path of each: the places and the bookmarks of the books among them go along.
     bool historyPlaced( const std::vector<std::pair<std::string, std::string> > & files, bool copy );
+    /// The records of books that are not open are changed: here and in the history file, which this
+    /// copy of the program otherwise takes as it is (saveHistory).
+    bool historyEdit( PbHistoryEdit & edit );
+    /// The first citation of the open book is there: a text file of citations left from the time the
+    /// history lost the book is kept under another name, not written over.
+    void quoteAdded();
+    /// The reader has deleted citations of the open book: its text file goes with the last of them.
+    void quotesDeleted();
     bool loadHistory( LVStreamRef stream );
     bool saveHistory( LVStreamRef stream );
     /// The records of the other books are taken from the history file as it is now: another copy

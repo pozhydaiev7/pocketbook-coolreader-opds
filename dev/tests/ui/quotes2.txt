@@ -1,0 +1,45 @@
+# the citations of a book that is gone; one deleted, all of a book deleted with a question; a place by the percent
+wait 4000
+tap 1300 900
+wait 700
+long 702 1200
+wait 1000
+tap 500 600
+wait 1200
+tap 500 304
+wait 1500
+tap 500 503
+wait 1200
+shot 1gone
+tap 500 146
+wait 1200
+shot 2gonetext
+tap 500 146
+wait 1000
+shot 3same
+tap 500 265
+wait 1500
+shot 4left
+tap 500 265
+pause 1500
+expect Стёртая книга
+answer 2
+wait 1000
+tap 500 265
+pause 1500
+answer 1
+wait 2500
+shot 5books
+tap 500 384
+wait 1200
+tap 500 146
+wait 1200
+tap 500 265
+wait 5000
+shot 6percent
+quit
+#after ! grep -q "exit 139" ui.log
+#after same 2gonetext 3same
+#after ! grep -q "gone.fb2" after/system/state/cr3/.cr3hist
+#after [ "$(grep -o 'type="comment"' after/system/state/cr3/.cr3hist | wc -l)" = 3 ]
+#after grep -q "its place is taken by the percent" after/cr3log.log

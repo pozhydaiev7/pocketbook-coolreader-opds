@@ -17,6 +17,8 @@
 #define PB_PAGECOMMON_H_INCLUDED
 
 #include "pb_pagedoc.h"
+#include <math.h>
+#include <vector>
 
 /// The common scale as the settings may hold it: a scale of the list, never the own frame.
 inline int pbPageCommonScale(int value)
@@ -64,6 +66,56 @@ inline int pbPageFrameAfterResize(int frame, int frames, int newFrames)
         frame = frames - 1;
     const int now = (2 * frame + 1) * newFrames / (2 * frames);
     return now >= newFrames ? newFrames - 1 : now;
+}
+
+// The own frame of a file: one for all pages, or one for the odd and one for the even pages (a scan whose
+// margins are not alike on them). Both are always kept; one for all pages is two frames alike, so the
+// state of a file needs no word on it. [0] is of the pages 1, 3, 5... of the file.
+
+/// The frames and the turns as a state holds them. A file whose reader had set one of the two has it for
+/// all pages: the other one was kept as "not set", and its pages were shown by the common scale.
+inline void pbPageFramesRead(PbPageOwnFrame own[2], float angle[2])
+{
+    for (int i = 0; i < 2; i++)
+        if (own[i].set && !own[i ^ 1].set) {
+            own[i ^ 1] = own[i];
+            angle[i ^ 1] = angle[i];
+        }
+}
+
+/// One frame for all pages. Compared as the state keeps them (saveState writes two and five digits).
+inline bool pbPageFramesAlike(const PbPageOwnFrame own[2], const float angle[2])
+{
+    const float dx = own[0].cx - own[1].cx, dy = own[0].cy - own[1].cy, dz = own[0].zoom - own[1].zoom,
+                da = angle[0] - angle[1];
+    return dx * dx < 0.0004f && dy * dy < 0.0004f && dz * dz < 1e-9f && da * da < 0.0004f;
+}
+
+/// The page to show while the frame of the pages of a parity is set: the page read when it is one of
+/// them, else the next one, at the end of the file the one before; -1 when the file has none.
+inline int pbPageOfParity(int page, int parity, int count)
+{
+    if ((page & 1) == parity)
+        return page;
+    return page + 1 < count ? page + 1 : page > 0 ? page - 1 : -1;
+}
+
+/// The row of the screen where the screen before ended, after a turn forward inside a page: frame of the
+/// frames of the page ("by frames"), a window of height pixels; 0 when the frame continues nothing.
+/// The frames go left to right, then down: what is above belongs to the row of frames before.
+inline int pbPageRowSeen(const std::vector<PbPageView> & frames, int frame, int height)
+{
+    if (frame <= 0 || frame >= (int)frames.size())
+        return 0;
+    const float a = frames[frame].angle * 3.14159265f / 180.0f, c = cosf(a), s = sinf(a), zoom = frames[frame].zoom;
+    const float y = frames[frame].cx * s + frames[frame].cy * c;
+    for (int g = frame - 1; g >= 0; g--) {
+        const float before = frames[g].cx * s + frames[g].cy * c;
+        const float moved = (y - before) * zoom;
+        if (moved > 1.0f)
+            return moved < height ? height - (int)(moved + 0.5f) : 0;
+    }
+    return 0;
 }
 
 #endif // PB_PAGECOMMON_H_INCLUDED

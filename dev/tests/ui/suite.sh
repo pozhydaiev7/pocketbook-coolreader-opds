@@ -20,7 +20,7 @@ library() {
 # name|script|book|settings|variables of run.sh
 one() {
     IFS='|' read -r n script book extra vars <<< "$1"
-    [ -n "$book" ] && [ -n "${book##diag-*}" ] && [ "$book" != paper.epub ] && [ ! -f "$B/$book" ] && { echo "$n: no book $book"; return; }
+    [ -n "$book" ] && [ -n "${book##diag-*}" ] && [ "$book" != paper.epub ] && [ "$book" != scan.pdf ] && [ ! -f "$B/$book" ] && { echo "$n: no book $book"; return; }
     [ -n "$vars" ] && export $vars
     if [ "$script" = nocontents ]; then     # book.txt for a book without contents: that step is left out
         sed '/^tap 358 50/,/^shot 08chapter/c tap 1300 700\nwait 1200' $D/book.txt | grep -v "07contents 08chapter" > $W/$n.txt; script=$W/$n.txt
@@ -38,6 +38,11 @@ windows) for s in tour1 tour2 tour3 tour4 set1 set2 set3 main1 pic1 exit1 batter
 features)
     echo "marks|marks|solovki.epub||"; echo 'quote|quote|paper.epub||PAPER=1'; echo 'paper|paper|paper.epub|window.status.pos.page.publisher=1\n|CRLOG=INFO PAPER=1'
     echo "links|links|solovki.epub||"
+    echo "quotes|quotes|cr3-test-pictures.epub||QUOTES=1 CRLOG=INFO"; echo "quotes2|quotes2|cr3-test-pictures.epub||QUOTES=1 CRLOG=INFO"
+    echo "quotes4|quotes4|diag-elements.pdf||QUOTES=1 CRLOG=INFO"; echo "quotes5|quotes5|cr3-test-pictures.epub||QUOTES=1"
+    P='cr3.pocketbook.pages.newfile=0\ncr3.pocketbook.pages.text=0\n'; L="${P}cr3.pocketbook.pages.scale=3\ncr3.pocketbook.pages.last.line=1\n"
+    echo "quotes3|quotes3|scan.pdf|$P|SCAN=1 QUOTES=1"; echo "frame|frame|scan.pdf|$P|SCAN=1"
+    echo "overlap|overlap|scan.pdf|${L}cr3.pocketbook.pages.leafing=1\n|SCAN=1"; echo "ribbon|overlap|scan.pdf|${L}cr3.pocketbook.pages.leafing=2\n|SCAN=1"
     echo 'opds|opds|cr3-test-pictures.epub|cr3.pocketbook.opds.default=0\ncr3.pocketbook.opds.catalog.0.url=http://127.0.0.1:8766/opds\n|'
     echo 'sync|sync|solovki.epub|cr3.pocketbook.kosync.server=http://127.0.0.1:8767\ncr3.pocketbook.kosync.user=tester\ncr3.pocketbook.kosync.key=0123456789abcdef0123456789abcdef\ncr3.pocketbook.kosync.enabled=1\n|';;
 files)

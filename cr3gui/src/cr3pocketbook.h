@@ -91,6 +91,8 @@ enum CRPbCommands {
     PB_CMD_FILE_MANAGER,
     // the picture under a long tap, on the whole screen (pb_imageview.h)
     PB_CMD_VIEW_PICTURE,
+    // the citations of all books (pb_quotes.h); param 1: from those of the open book
+    PB_CMD_ALL_QUOTES,
 
     PB_CMD_NONE
 };
@@ -166,14 +168,16 @@ enum CRPbCommands {
 // landscape, the text of their pages being too small upright. Turned when the pages are shown,
 // turned back when they are left; a turn chosen over the pages changes this value then.
 #define PROP_POCKETBOOK_PAGES_ORIENTATION "cr3.pocketbook.pages.orientation"
+// a dotted line where the screen before ended, after a page turn "by frames" or "as a ribbon"
+#define PROP_POCKETBOOK_PAGES_LAST_LINE "cr3.pocketbook.pages.last.line"
 // PbOpenWith (pb_openwith.h): read from the list of the firmware at every start, written to it when changed
 #define PROP_POCKETBOOK_PDF_OPEN_WITH "cr3.pocketbook.pdf.openwith"
 #define PROP_POCKETBOOK_DJVU_OPEN_WITH "cr3.pocketbook.djvu.openwith"
 
 #define PB_CR3_CACHE_SIZE (0x100000 * 64)
 
-#define CR_PB_VERSION "0.0.9.3-opds-alpha2"
-#define CR_PB_BUILD_DATE "2026-12-30"
+#define CR_PB_VERSION "0.0.9.3-opds-alpha3"
+#define CR_PB_BUILD_DATE "2026-12-31"
 
 // Two switches for a package handed to a tester by hand and not published (the colour line had
 // 0 and 1 while it was a branch of its own). A published build has 1 and 0.

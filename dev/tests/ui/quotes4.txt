@@ -1,0 +1,52 @@
+# a citation of a PDF read as a book: another book is opened by its citation, then the PDF again, as a book, at the place
+wait 8000
+tap 1300 900
+wait 900
+tap 1300 900
+wait 900
+tap 200 1700
+wait 1500
+tap 700 300
+wait 900
+shot 1quote
+tap 1330 1820
+wait 1500
+shot 2page
+long 702 1200
+wait 1200
+shot 3menu
+tap 500 720
+wait 1200
+tap 500 304
+wait 1500
+shot 4books
+tap 500 384
+wait 1200
+tap 500 146
+wait 1200
+tap 500 265
+wait 5000
+shot 5other
+long 702 1200
+wait 1200
+tap 500 600
+wait 1200
+tap 500 304
+wait 1500
+tap 500 384
+wait 1200
+shot 6quotes
+tap 500 146
+wait 1200
+tap 500 265
+wait 6000
+shot 7back
+long 702 1200
+wait 1200
+shot 8menu
+quit
+#after ! grep -q "exit 139" ui.log
+#after same 2page 7back
+#after same 3menu 8menu
+#after ! same 2page 5other
+#after [ "$(grep -c "the citation is in the record, its place is found" after/cr3log.log)" = 2 ]

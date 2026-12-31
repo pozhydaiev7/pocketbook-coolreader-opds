@@ -127,6 +127,19 @@ int CRBookmarkMenu::getSelectedItemIndex()
 #ifdef CR_POCKETBOOK
 #include "cr3pocketbook.h"
 #include "inkview.h"
+#include "pb_quotes.h"
+
+// the row of the citations of all books (the other rows have the number of a bookmark)
+#define ALL_CITES_ITEM -2
+
+static lString32 allCitesLabel( LVDocView * docview )
+{
+    lString32 label( _("Citations of all books") );
+    const int count = PbQuotes::count( *docview->getHistory() );
+    if ( count > 0 )
+        label << U" (" << lString32::itoa( count ) << U")";
+    return label;
+}
 
 static CRBookmarkMenu *bmkDialog = NULL;
 
@@ -416,7 +429,7 @@ void CRCitesMenu::handleContextMenu(int index)
 #endif
 
 CRCitesMenu::CRCitesMenu(CRGUIWindowManager * wm, LVDocView * docview, int numItems, lvRect & rc)
-    : CRFullScreenMenu( wm, MCMD_CITES_LIST, lString32(_("Citations")), numItems, rc )
+    : CRFullScreenMenu( wm, MCMD_CITES_LIST, lString32(_("Citations of the book")), numItems, rc )
     , _docview(docview)
 {
     CRGUIAcceleratorTableRef acc = _wm->getAccTables().get("bookmarks");
@@ -430,6 +443,12 @@ CRCitesMenu::CRCitesMenu(CRGUIWindowManager * wm, LVDocView * docview, int numIt
     // The first row of the list always opens the window of a new citation. Before, that row was
     // shown only while the book had no citations, so a second citation could not be added here.
     createDefaultItem();
+#ifdef CR_POCKETBOOK
+    // the citations of the other books, which were seen only with those books open
+    CRBookmarkMenuItem * all = new CRBookmarkMenuItem( this, ALL_CITES_ITEM, NULL, 0 );
+    all->setLabel( allCitesLabel( docview ) );
+    addItem( all );
+#endif
     CRFileHistRecord * rec = docview->getCurrentFileHistRecord();
     LVPtrVector < CRBookmark > &bookmarks = rec->getBookmarks();
     for ( int i=0; i < bookmarks.length(); i++ ) {
@@ -501,10 +520,15 @@ bool CRCitesMenu::onCommand( int command, int params )
         if (bm && _docview->removeBookmark(bm)) {
             // saved at once, as a new citation is; before, a deleted citation was back after a
             // failure of the program
-            if (main_win != NULL)
+            if (main_win != NULL) {
                 main_win->saveHistory(lString32::empty_str);
+                main_win->quotesDeleted();
+            }
             item =static_cast<CRBookmarkMenuItem *>(_items.remove(_selectedItem));
             delete item;
+            for ( int i=0; i<_items.length(); i++ )
+                if ( _items[i]->getId() == ALL_CITES_ITEM )
+                    _items[i]->setLabel( allCitesLabel( _docview ) );
             // the first row (new citation) is always there, so the list is never empty
             if (_selectedItem >= _items.length())
                 _selectedItem = _items.length() - 1;
@@ -530,6 +554,12 @@ void CRCitesMenu::goToCitePage(int selecteditem)
 {
     if (selecteditem >= 0 && selecteditem < _items.length()) {
         CRBookmarkMenuItem *item = static_cast<CRBookmarkMenuItem *>(_items[selecteditem]);
+#ifdef CR_POCKETBOOK
+        if (item->getId() == ALL_CITES_ITEM) {
+            closeMenu(PB_CMD_ALL_QUOTES, 1);
+            return;
+        }
+#endif
         if (item->getBookmark() == NULL)
             closeMenu(MCMD_CITE, CITE_PARAM_FROM_LIST); // the row of a new citation
         else

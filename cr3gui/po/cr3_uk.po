@@ -3771,3 +3771,75 @@ msgstr "За назвою, автором або назвою файлу"
 #: ../src/pb_filemgr.cpp
 msgid "Show in its folder"
 msgstr "Показати в теці"
+
+#: ../src/bmkdlg.cpp
+msgid "Citations of the book"
+msgstr "Цитати книги"
+
+#: ../src/pb_quotes.cpp
+msgid "Citations of all books"
+msgstr "Цитати всіх книг"
+
+#: ../src/pb_quotes.cpp
+msgid "Save all to a file"
+msgstr "Зберегти всі у файл"
+
+#: ../src/pb_quotes.cpp
+msgid "One text file in the folder cr3_notes"
+msgstr "Один текстовий файл у папці cr3_notes"
+
+#: ../src/pb_quotes.cpp
+msgid "The book is not on the reader"
+msgstr "Книги немає на читанці"
+
+#: ../src/pb_quotes.cpp
+msgid "Delete all citations of the book"
+msgstr "Видалити всі цитати книги"
+
+#: ../src/pb_quotes.cpp
+msgid "Delete all citations of the book \"$1\" ($2)?"
+msgstr "Видалити всі цитати книги «$1» ($2)?"
+
+#: ../src/pb_quotes.cpp
+msgid "There are no citations yet."
+msgstr "Цитат поки немає."
+
+#: ../src/pb_quotes.cpp
+msgid "Citations saved: $1. The file quotes.txt is in the folder cr3_notes."
+msgstr "Збережено цитат: $1. Файл quotes.txt лежить у папці cr3_notes."
+
+#: ../src/pb_quotes.cpp
+msgid "This is another book under the same name."
+msgstr "Під цим іменем лежить інша книга."
+
+#: ../src/pb_pageview.cpp
+msgid "Odd pages"
+msgstr "Непарні"
+
+#: ../src/pb_pageview.cpp
+msgid "Even pages"
+msgstr "Парні"
+
+#: ../src/pb_pageview.cpp
+msgid "One for all"
+msgstr "Один для всіх"
+
+#: ../src/pb_pageview.cpp
+msgid "One frame for all pages"
+msgstr "Кадр один для всіх сторінок"
+
+#: ../src/pb_pageview.cpp
+msgid "Separate"
+msgstr "Розділити"
+
+#: ../src/pb_pageview.cpp
+msgid "One for all pages"
+msgstr "Один для всіх сторінок"
+
+#: ../src/pb_pageview.cpp
+msgid "One for the odd and one for the even pages"
+msgstr "Свій для парних і непарних сторінок"
+
+#: ../src/settings.cpp
+msgid "Line where the last screen ended"
+msgstr "Лінія кінця попереднього екрана"

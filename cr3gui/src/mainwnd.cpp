@@ -22,6 +22,7 @@
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <sys/time.h>
+#include <unistd.h>
 #endif
 
 #include "mainwnd.h"
@@ -665,13 +666,60 @@ bool V3DocViewWin::historyPlaced( const std::vector<std::pair<std::string, std::
         return saveHistory( lString32::empty_str, false );
     if ( changed == 0 )
         return true;
+    return writeHistoryFile( file, copy ? "copied by the file manager" : "moved by the file manager", changed );
+}
+
+bool V3DocViewWin::historyEdit( PbHistoryEdit & edit )
+{
+    if ( _historyFileName.empty() )
+        return true;
+    _docview->savePosition();
+    edit.apply( *_docview->getHistory() );
+    // what was read here goes to the file first, then the file is changed as a whole
+    saveHistory( lString32::empty_str, false );
+    LVStreamRef stream = LVOpenFileStream( _historyFileName.c_str(), LVOM_READ );
+    CRFileHist file;
+    if ( stream.isNull() || stream->GetSize() == 0 || !file.loadFromStream( stream ) )
+        return saveHistory( lString32::empty_str, false );
+    stream.Clear();
+    const int changed = edit.apply( file );
+    return changed == 0 || writeHistoryFile( file, "changed", changed );
+}
+
+void V3DocViewWin::quoteAdded()
+{
+    CRFileHistRecord * rec = _docview->getOpenFileHistRecord();
+    if ( rec == NULL || rec->quoteCount() != 1 )
+        return;
+    const lString8 name = UnicodeToUtf8( _docview->exportFileName( _bookmarkDir ) );
+    if ( access( name.c_str(), F_OK ) != 0 )
+        return;
+    const lString8 base = name.substr( 0, name.length() - 4 );
+    for ( int n = 1; n < 100; n++ ) {
+        const lString8 old = base + ( n > 1 ? lString8( ".old" ) + lString8::itoa( n ) : lString8( ".old" ) ) + ".txt";
+        if ( access( old.c_str(), F_OK ) == 0 )
+            continue;
+        CRLog::info( "citations: the text file of citations the history does not have is kept as %s%s", old.c_str(),
+                     rename( name.c_str(), old.c_str() ) == 0 ? "" : ": NOT done" );
+        return;
+    }
+}
+
+void V3DocViewWin::quotesDeleted()
+{
+    CRFileHistRecord * rec = _docview->getOpenFileHistRecord();
+    if ( rec != NULL && rec->quoteCount() == 0 )
+        LVDeleteFile( _docview->exportFileName( _bookmarkDir ) );
+}
+
+bool V3DocViewWin::writeHistoryFile( CRFileHist & file, const char * what, int changed )
+{
     file.limit( 32 );
     LVStreamRef serialized = LVCreateMemoryStream( NULL, 0, false, LVOM_WRITE );
     lString8 content;
     const bool known = file.saveToStream( serialized.get() ) && streamContent( serialized, content );
     const bool saved = known && LVWriteFileAtomic( _historyFileName, serialized );
-    CRLog::info( "history: %d books %s by the file manager, the history file is %s", changed,
-                 copy ? "copied" : "moved", saved ? "written" : "NOT written" );
+    CRLog::info( "history: %d %s, the history file is %s", changed, what, saved ? "written" : "NOT written" );
     if ( saved ) {
         _historySaved = content;
         _historySavedFile = _historyFileName;
@@ -1111,6 +1159,9 @@ void V3DocViewWin::showBookmarksMenu( bool goMode )
 
 void V3DocViewWin::showCitesMenu()
 {
+    // (the row of the citations of all books has their number)
+    _docview->savePosition();
+    refreshHistory();
     lvRect rc = _wm->getScreen()->getRect();
     CRCitesMenu * menu_win = new CRCitesMenu(_wm, _docview, 8, rc);
     menu_win->reconfigure(0);
@@ -1568,7 +1619,7 @@ bool V3DocViewWin::onCommand( int command, int params )
         _docview->swapToCache();
         _docview->updateCache();
         _docview->getDocument()->updateMap();
-        openRecentBook( 1 );
+        openRecentBook( _docview->getHistory()->previousBook() );
         return true;
     case MCMD_ABOUT:
         showAboutDialog();

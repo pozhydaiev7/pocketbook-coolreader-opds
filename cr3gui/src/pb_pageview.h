@@ -198,8 +198,25 @@ private:
     Shot _shown, _ahead;
     // the frame being set (PB_PAGEVIEW_CMD_ADJUST)
     bool _adjust;
-    OwnFrame _adjFrame;
+    OwnFrame _adjFrame;     // the one being set now, with its turn
     float _adjAngle;
+    // The frames of the odd [0] and of the even [1] pages while they are set. _adjSplit: each has its
+    // own, _adjPage is of the parity being set; else one frame is set for all pages.
+    OwnFrame _adjBoth[2];
+    float _adjBothAngle[2];
+    bool _adjSplit;
+    int _adjPage;           // the page shown meanwhile; the page read stays _page
+    /// The other parity: its frame and a page of it on the screen.
+    void adjustParity(int parity);
+    /// The row above the buttons: what the frame is set for.
+    void adjustHead(std::vector<lvRect> & rects);
+    bool adjustHeadTouch(int x, int y);
+    // The line where the screen before ended (PROP_POCKETBOOK_PAGES_LAST_LINE): the row of it on the
+    // screen of this place, set by a turn forward; drawn over the page, the frame kept is without it.
+    int _lineRow, _linePage, _lineFrame;
+    unsigned _lineStamp;
+    void lineAfterTurn(int page, int frame);
+    void drawLine(LVDrawBuf * canvas);
     lvPoint _touchStart;
     bool _touchStarted;
     // The status line is drawn by a view of the engine that holds no book: the same code, fonts

@@ -471,7 +471,7 @@ bool CRFileHist::saveMergedToStream( LVStream * targetStream, CRFileHist & file,
         CRFileHistRecord * rec = file._records[i];
         if ( givesWay( rec, file, mine ) )
             continue; // the record of the book open here, written above
-        if ( isDropped( rec ) || written > maxItems ) {
+        if ( isDropped( rec ) || ( written > maxItems && rec->quoteCount() == 0 ) ) {
             leftOut++;
             continue;
         }
@@ -648,8 +648,23 @@ int CRFileHist::placed( const lString32 & from, const lString32 & to, bool copy 
 {
     int changed = 0;
     const lString32 inside = from + "@/";
+    // The records that go along, told before any of them has a new path. A path may have two: the book that is
+    // there and, hidden, one it has replaced, kept for its citations: that one is not the file that moves.
+    LVArray<int> goes;
     for ( int i=0; i<_records.length(); i++ ) {
+        int go = 1;
+        for ( int k=0; k<_records.length() && go && _records[i]->isHidden(); k++ )
+            if ( !_records[k]->isHidden() && _records[k]->getFilePathName() == _records[i]->getFilePathName() )
+                go = 0;
+        goes.add( go );
+    }
+    // Two that go along do not replace each other: a file put in place of another one by a computer leaves two
+    // records that are both seen.
+    LVArray<CRFileHistRecord *> placedNow;
+    for ( int i=0, was=0; i<_records.length(); i++, was++ ) {
         CRFileHistRecord * rec = _records[i];
+        if ( !goes[was] )
+            continue;
         const lString32 full = rec->getFilePathName();
         lString32 target;
         if ( full == from )
@@ -672,10 +687,25 @@ int CRFileHist::placed( const lString32 & from, const lString32 & to, bool copy 
                 _dropped.erase( k, 1 );
         if ( copy )
             _records.insert( ++i, placedRecord );
-        // the file that was there is replaced
-        for ( int k=_records.length()-1; k>=0; k-- )
-            if ( _records[k] != placedRecord && _records[k] != rec && _records[k]->getFilePathName() == target )
-                _records[k]->setFileName( lString32::empty_str );
+        placedNow.add( placedRecord );
+        // the file that was there is replaced; citations are not lost with it: those of the same
+        // book (the size tells) go to the record, another book keeps a record of its own for them
+        for ( int k=_records.length()-1; k>=0; k-- ) {
+            CRFileHistRecord * old = _records[k];
+            if ( old == placedRecord || old == rec || old->getFilePathName() != target )
+                continue;
+            bool together = false;
+            for ( int j=0; j<placedNow.length() && !together; j++ )
+                together = placedNow[j] == old;
+            if ( together )
+                continue;
+            if ( old->quoteCount() > 0 && old->getFileSize() != placedRecord->getFileSize() ) {
+                old->forgetPlace();
+                continue;
+            }
+            placedRecord->takeQuotes( old );
+            old->setFileName( lString32::empty_str );
+        }
         changed++;
     }
     for ( int k=_records.length()-1; k>=0; k-- )
@@ -704,6 +734,36 @@ CRFileHistRecord* CRFileHist::getRecord(const lString32 &fileName, size_t fileSi
         return _records[index];
     }
     return NULL;
+}
+
+int CRFileHistRecord::quoteCount() const
+{
+    int count = 0;
+    for ( int i=0; i<_bookmarks.length(); i++ )
+        if ( _bookmarks[i]->isQuote() )
+            count++;
+    return count;
+}
+
+void CRFileHistRecord::takeQuotes( CRFileHistRecord * from )
+{
+    for ( int i=0; i<from->_bookmarks.length(); i++ ) {
+        CRBookmark * quote = from->_bookmarks[i];
+        bool known = !quote->isQuote();
+        for ( int k=0; k<_bookmarks.length() && !known; k++ )
+            known = _bookmarks[k]->isQuote() && _bookmarks[k]->getPosText() == quote->getPosText()
+                    && _bookmarks[k]->getStartPos() == quote->getStartPos();
+        if ( !known )
+            _bookmarks.add( new CRBookmark( *quote ) );
+    }
+}
+
+void CRFileHistRecord::forgetPlace()
+{
+    _lastpos = CRBookmark();
+    for ( int i=_bookmarks.length()-1; i>=0; i-- )
+        if ( !_bookmarks[i]->isQuote() )
+            _bookmarks.erase( i, 1 );
 }
 
 void CRFileHistRecord::setLastPos( CRBookmark * bmk )

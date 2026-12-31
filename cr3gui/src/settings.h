@@ -128,6 +128,7 @@ enum MainMenuItems_t {
     mm_pagesPageNumber,
     mm_pagesText,
     mm_pagesOrientation,
+    mm_pagesLastLine,
     // "Open with CoolReader": + PbOpenWithGroup (pb_openwith.h), ten kinds of files
     mm_openWith,
     mm_openWithLast = mm_openWith + 15,

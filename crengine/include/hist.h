@@ -106,6 +106,7 @@ public:
     int getShortcut() { return _shortcut; }
     int getType() { return _type; }
     int getPercent() { return _percent; }
+    bool isQuote() const { return _type == bmkt_comment || _type == bmkt_correction; }
     time_t getTimestamp() { return _timestamp; }
     void setStartPos(const lString32 & s ) { _startpos = s; }
     void setEndPos(const lString32 & s ) { _endpos = s; }
@@ -194,6 +195,14 @@ public:
     lString32 getLastTimeString( bool longFormat=false );
     void setLastTime( time_t t ) { _lastpos.setTimestamp(t); }
     LVPtrVector<CRBookmark>  & getBookmarks() { return _bookmarks; }
+    /// The citations of the book: the comments and the corrections, not the bookmarks.
+    int quoteCount() const;
+    /// The book was taken out of the recent ones by the reader, its citations stay: the place of
+    /// reading and the bookmarks go. Such a record is hidden (isHidden) until the book is read again.
+    void forgetPlace();
+    /// The citations of another record of the same book that are not here yet.
+    void takeQuotes( CRFileHistRecord * from );
+    bool isHidden() { return _lastpos.getTimestamp() == 0 && _lastpos.getStartPos().empty() && quoteCount() > 0; }
     CRBookmark * getLastPos() { return &_lastpos; }
     void setLastPos( CRBookmark * bmk );
     lString32 getTitle() { return _title; }
@@ -251,11 +260,25 @@ private:
     int findEntry( const lString32 & fname, const lString32 & fpath, lvsize_t sz ) const;
     void makeTop( int index );
 public:
+    /// The oldest books go when there are more than maxItems+1, but for those with citations: with the
+    /// record of a book its citations were lost.
     void limit( int maxItems )
     {
         for ( int i=_records.length()-1; i>maxItems; i-- ) {
-            _records.erase( i, 1 );
+            if ( _records[i]->quoteCount() == 0 )
+                _records.erase( i, 1 );
         }
+    }
+    /// The books of the lists of the recent ones: not those kept for their citations alone, which are
+    /// hidden or stand beyond the limit.
+    bool isRecent( int index ) { return index >= 0 && index < _records.length() && index <= 32 && !_records[index]->isHidden(); }
+    /// The book read before the one that is open (the first record); 0 when there is none.
+    int previousBook()
+    {
+        for ( int i=1; i<_records.length(); i++ )
+            if ( isRecent( i ) )
+                return i;
+        return 0;
     }
     LVPtrVector<CRFileHistRecord> & getRecords() { return _records; }
     CRFileHistRecord* getRecord(const lString32 & fileName, size_t fileSize );

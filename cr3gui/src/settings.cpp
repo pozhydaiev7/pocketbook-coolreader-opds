@@ -90,6 +90,7 @@
 // item of the main menu can be chosen in its settings (and put on a tap zone)
 #define CR3_ACTION_RECENT_BOOKS "RECENT_BOOKS"
 #define CR3_ACTION_CITES_LIST "CITES_LIST"
+#define CR3_ACTION_ALL_CITES "ALL_CITES"
 #define CR3_ACTION_HELP "HELP"
 #define CR3_ACTION_HELP_KEYS "HELP_KEYS"
 #define CR3_ACTION_SAVE_HISTORY "SAVE_HISTORY"
@@ -135,6 +136,7 @@ static const action_def_t availableActions[] = {
     { CR3_ACTION_SAVE_TO_CACHE, DCMD_SAVE_TO_CACHE, 0 },
 #ifdef CR_POCKETBOOK
     { CR3_ACTION_CITES_LIST, MCMD_CITES_LIST, 0 },
+    { CR3_ACTION_ALL_CITES, PB_CMD_ALL_QUOTES, 0 },
 #ifdef CR3_PAGEDOC
     // a PDF or a DjVu: from the book to its pages and back (a tester: the long press of "Menu"
     // was the only way, and the PB700 Era has no such key)
@@ -2366,6 +2368,10 @@ CRSettingsMenu::CRSettingsMenu( CRGUIWindowManager * wm, CRPropRef newProps, int
                                "cr3_option_pages", valueFont, PROP_POCKETBOOK_PAGES_SCALE, page_scale_options);
         createSettingsMenuItem(pageMenu, mm_pagesLeafing, _("Leafing"),
                                "cr3_option_pages", valueFont, PROP_POCKETBOOK_PAGES_LEAFING, page_leafing_options);
+        // (the two leafings whose screens overlap; "next page at once" repeats nothing)
+        createSettingsMenuItem(pageMenu, mm_pagesLastLine, _("Line where the last screen ended"),
+                               "cr3_option_pages", valueFont, PROP_POCKETBOOK_PAGES_LAST_LINE,
+                               page_number_options);
         createSettingsMenuItem(pageMenu, mm_pagesPageNumber, _("Page number in the corner"),
                                "cr3_option_pages", valueFont, PROP_POCKETBOOK_PAGES_PAGE_NUMBER,
                                page_number_options);

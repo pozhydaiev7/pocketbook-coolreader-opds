@@ -34,6 +34,7 @@
 #include "pb_xdxf.h"
 #include "pb_statsview.h"
 #include "pb_debug.h"
+#include "pb_quotes.h"
 #include "pb_fontpick.h"
 #include "pb_openwith.h"
 #include "pb_filemgr.h"
@@ -4928,6 +4929,14 @@ public:
             SetWeakTimer("CR3OpenWithReset", pbOpenWithResetAsk, 200);
             return true;
         }
+        // the citations of all books (pb_quotes.h)
+        if (PbQuotes::isCommand(command))
+            return PbQuotes::instance().onCommand(_wm, command, params);
+        if (command == PB_CMD_ALL_QUOTES) {
+            // parameter 1: from the citations of the open book, "Back" returns there
+            PbQuotes::instance().open(_wm, params == 1);
+            return true;
+        }
         // the file manager (pb_filemgr.h)
         if (PbFileManager::isCommand(command))
             return PbFileManager::instance().onCommand(_wm, command, params);
@@ -5270,7 +5279,7 @@ public:
             // first. The file it shows keeps its own page for the firmware; switchToRecentBook
             // would write the page of the book window, which is not the page of that file.
             if (PbPageWindow::instance != NULL) {
-                const int index = command == MCMD_SWITCH_TO_RECENT_BOOK ? 1 : params;
+                const int index = command == MCMD_SWITCH_TO_RECENT_BOOK ? _docview->getHistory()->previousBook() : params;
                 LVPtrVector<CRFileHistRecord> & files = _docview->getHistory()->getRecords();
                 // nothing to open: the pages stay
                 if (index < 1 || index >= files.length() || !LVFileExists(files.get(index)->getFilePathName()))
@@ -5282,7 +5291,7 @@ public:
             } else
 #endif
             // the book chosen in the list of the recent books, or the one read before this one
-            switchToRecentBook(command == MCMD_SWITCH_TO_RECENT_BOOK ? 1 : params);
+            switchToRecentBook(command == MCMD_SWITCH_TO_RECENT_BOOK ? _docview->getHistory()->previousBook() : params);
             bool handled = V3DocViewWin::onCommand( command, params );
             // the firmware learns which book the program shows now
             pbTellTaskBook(pbGlobals->getFileName(), _docview->getTitle());
@@ -8866,6 +8875,7 @@ int InitDoc(const char *exename, char *fileName)
                              pages->getIntDef("cr3.pocketbook.pdf.page.number", 1));
             pages->setIntDef(PROP_POCKETBOOK_PAGES_TEXT, pages->getIntDef("cr3.pocketbook.pdf.text", 1));
             pages->setIntDef(PROP_POCKETBOOK_PAGES_ORIENTATION, -1);
+            pages->setIntDef(PROP_POCKETBOOK_PAGES_LAST_LINE, 0);
         }
 #endif
         {
@@ -10035,7 +10045,7 @@ static bool pbOpenHandedBook(const lString32 & fn, const char * & why)
         why = "the program has no book window";
         return false;
     }
-    if (!LVFileExists(fn)) {
+    if (!LVFileExists(pbQuoteFileOf(fn))) {
         why = "the file is not there";
         return false;
     }

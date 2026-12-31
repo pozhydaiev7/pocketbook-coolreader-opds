@@ -4641,8 +4641,13 @@ void LVDocView::adoptArchiveHistoryRecord(const lString32 & fileName, lvsize_t a
         byArchive->setFileSize((lvsize_t)m_filesize);
         dropped = byBook;
     }
-    if (dropped != NULL)
+    if (dropped != NULL) {
+        // (its citations are of the same book)
+        CRFileHistRecord * kept = dropped == byArchive ? byBook : byArchive;
+        if (kept != NULL)
+            kept->takeQuotes(dropped);
         delete m_hist.getRecords().remove(dropped);
+    }
     // the record under the size of the archive is not taken back from the history file
     m_hist.dropped(LVExtractFilename(fileName), archiveSize);
     CRLog::info("history: one record of %s, under the size of the book %d (the archive: %d)", LCSTR(fileName),
@@ -6318,70 +6323,37 @@ bool LVDocView::removeBookmark(CRBookmark * bm) {
 
 #define MAX_EXPORT_BOOKMARKS_SIZE 200000
 /// export bookmarks to text file
-bool LVDocView::exportBookmarks(lString32 filename) {
-	if (m_filename.empty())
-		return true; // no document opened
+lString32 LVDocView::exportName(const lString32 & pathname) {
+	const int at = pathname.pos(cs32("@/"));
+	lString32 name = LVExtractFilename(pathname);
+	if (at > 0)
+		name = LVExtractFilename(pathname.substr(0, at)) + "." + name;
+	return name + ".bmk.txt";
+}
+
+lString32 LVDocView::exportFileName(lString32 filename) {
 	lChar32 lastChar = filename.lastChar();
-	lString32 dir;
-	CRLog::trace("exportBookmarks(%s)", UnicodeToUtf8(filename).c_str());
-	if (lastChar == '/' || lastChar == '\\') {
-		dir = filename;
-		CRLog::debug("Creating directory, if not exist %s",
-				UnicodeToUtf8(dir).c_str());
-		LVCreateDirectory(dir);
-		filename.clear();
-	}
+	if (!filename.empty() && lastChar != '/' && lastChar != '\\')
+		return filename;
+	lString32 path = m_filename;
+#ifdef ORIGINAL_FILENAME_PATCH
+	if (!m_originalFilename.empty())
+		path = m_originalFilename;
+#endif
 	if (filename.empty()) {
-		CRPropRef props = getDocProps();
-		lString32 arcname = props->getStringDef(DOC_PROP_ARC_NAME);
-		lString32 arcpath = props->getStringDef(DOC_PROP_ARC_PATH);
-		int arcFileCount = props->getIntDef(DOC_PROP_ARC_FILE_COUNT, 0);
-		if (!arcpath.empty())
-			LVAppendPathDelimiter(arcpath);
-		lString32 fname = props->getStringDef(DOC_PROP_FILE_NAME);
-		lString32 fpath = props->getStringDef(DOC_PROP_FILE_PATH);
-		if (!fpath.empty())
-			LVAppendPathDelimiter(fpath);
-		if (!arcname.empty()) {
-			if (dir.empty())
-				dir = arcpath;
-			if (arcFileCount > 1)
-                filename = arcname + "." + fname + ".bmk.txt";
-			else
-                filename = arcname + ".bmk.txt";
-		} else {
-			if (dir.empty())
-				dir = fpath;
-            filename = fname + ".bmk.txt";
-		}
-		LVAppendPathDelimiter(dir);
-		filename = dir + filename;
+		const int at = path.pos(cs32("@/"));
+		filename = LVExtractPath(at > 0 ? path.substr(0, at) : path);
 	}
-	CRLog::debug("Exported bookmark filename: %s",
-			UnicodeToUtf8(filename).c_str());
-	CRFileHistRecord * rec = getCurrentFileHistRecord();
-	if (!rec)
-		return false;
-	// check old content
-	lString8 oldContent;
-	{
-		LVStreamRef is = LVOpenFileStream(filename.c_str(), LVOM_READ);
-		if (!is.isNull()) {
-			int sz = (int) is->GetSize();
-			if (sz > 0 && sz < MAX_EXPORT_BOOKMARKS_SIZE) {
-				oldContent.append(sz, ' ');
-				lvsize_t bytesRead = 0;
-				if (is->Read(oldContent.modify(), sz, &bytesRead) != LVERR_OK
-						|| (int) bytesRead != sz)
-					oldContent.clear();
-			}
-		}
-	}
+	LVAppendPathDelimiter(filename);
+	return filename + exportName(path);
+}
+
+lString8 LVDocView::exportText(CRFileHistRecord * rec) {
 	lString8 newContent;
 	LVPtrVector < CRBookmark > &bookmarks = rec->getBookmarks();
 	for (int i = 0; i < bookmarks.length(); i++) {
 		CRBookmark * bmk = bookmarks[i];
-		if (bmk->getType() != bmkt_comment && bmk->getType() != bmkt_correction)
+		if (!bmk->isQuote())
 			continue;
 		if (newContent.empty()) {
 			newContent.append(1, (lChar8)0xef);
@@ -6418,24 +6390,48 @@ bool LVDocView::exportBookmarks(lString32 filename) {
 					<< "\r\n";
 		newContent << "\r\n";
 	}
+	return newContent;
+}
 
+bool LVDocView::exportBookmarks(lString32 filename) {
+	if (m_filename.empty())
+		return true; // no document opened
+	CRLog::trace("exportBookmarks(%s)", UnicodeToUtf8(filename).c_str());
+	CRFileHistRecord * rec = getCurrentFileHistRecord();
+	if (!rec)
+		return false;
+	const lString8 newContent = exportText(rec);
+	if (newContent.empty())
+		return true;
+	lChar32 lastChar = filename.lastChar();
+	if (lastChar == '/' || lastChar == '\\')
+		LVCreateDirectory(filename);
+	filename = exportFileName(filename);
+	CRLog::debug("Exported bookmark filename: %s",
+			UnicodeToUtf8(filename).c_str());
+	// check old content
+	lString8 oldContent;
+	{
+		LVStreamRef is = LVOpenFileStream(filename.c_str(), LVOM_READ);
+		if (!is.isNull()) {
+			int sz = (int) is->GetSize();
+			if (sz > 0 && sz < MAX_EXPORT_BOOKMARKS_SIZE) {
+				oldContent.append(sz, ' ');
+				lvsize_t bytesRead = 0;
+				if (is->Read(oldContent.modify(), sz, &bytesRead) != LVERR_OK
+						|| (int) bytesRead != sz)
+					oldContent.clear();
+			}
+		}
+	}
 	if (newContent == oldContent)
-            return true;
-
-        if (newContent.length() > 0) {
-            LVStreamRef os = LVOpenFileStream(filename.c_str(), LVOM_WRITE);
-            if (os.isNull())
-                    return false;
-            lvsize_t bytesWritten = 0;
-
-            if (os->Write(newContent.c_str(), newContent.length(), &bytesWritten) != LVERR_OK ||
-                bytesWritten != (lUInt32)newContent.length())
-                return false;
-        } else {
-            LVDeleteFile(filename);
-            return false;
-        }
-	return true;
+		return true;
+	LVStreamRef os = LVOpenFileStream(filename.c_str(), LVOM_WRITE);
+	if (os.isNull())
+		return false;
+	lvsize_t bytesWritten = 0;
+	return os->Write(newContent.c_str(), newContent.length(), &bytesWritten) == LVERR_OK
+			&& bytesWritten == (lUInt32)newContent.length();
 }
 
 /// saves current page bookmark under numbered shortcut

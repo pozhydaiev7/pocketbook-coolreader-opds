@@ -390,12 +390,14 @@ PbPageWindow::PbPageWindow(CRGUIWindowManager * wm, PbPageDoc * doc, const lStri
       _scale(PB_PAGE_SCALE_PAGE), _leafing(PB_PAGE_LEAF_PAGE), _commonScale(PB_PAGE_SCALE_AUTO), _showNumber(true),
       _mode(PB_PAGE_MODE_AUTO),
       _direction(1), _stamp(1),
-      _adjust(false), _adjAngle(0), _touchStarted(false), _head(NULL), _tocRead(false), _bookAngle(-1),
+      _adjust(false), _adjAngle(0), _adjSplit(false), _adjPage(0), _lineRow(0), _linePage(-1), _lineFrame(-1), _lineStamp(0),
+      _touchStarted(false), _head(NULL), _tocRead(false), _bookAngle(-1),
       _wordsPage(-1), _wordsFrame(-1), _wordsStamp(0), _word(-1),
       _findStamp(0), _foundTurn(0), _findSawText(false), _findHidden(false), _findLooked(0), _findStarted(0), _findShown(0), _findPanel(0),
       _findPressed(false), _listMore(false)
 {
     _angle[0] = _angle[1] = 0;
+    _adjBothAngle[0] = _adjBothAngle[1] = 0;
     _fullscreen = true;
     setAccelerators(main_win->getAccelerators());
     readDefaults();
@@ -533,6 +535,7 @@ void PbPageWindow::loadState()
         }
     }
     fclose(f);
+    pbPageFramesRead(_own, _angle);
     if (_page < 0 || _page >= _doc->pageCount())
         _page = 0;
     // The scale and the leafing are those of the settings, one for every file (readDefaults); of
@@ -825,12 +828,53 @@ void PbPageWindow::turn(int direction)
     target(direction, page, frame);
     if (page < 0)
         return;
+    const int page0 = _page, frame0 = _frame;
     _page = page;
     _frame = frame;
     _direction = direction;
+    _lineRow = 0;
+    if (direction > 0)
+        lineAfterTurn(page0, frame0);
     setDirty();
     // the position sync: the time of the last page turned
     PbKosync::instance().pageShown(_page);
+}
+
+/// The screen has moved on from the place given: where that screen ended on this one.
+void PbPageWindow::lineAfterTurn(int page, int frame)
+{
+    if (main_win->getProps()->getIntDef(PROP_POCKETBOOK_PAGES_LAST_LINE, 0) == 0)
+        return;
+    const int H = _pageRc.height();
+    if (_leafing == PB_PAGE_LEAF_RIBBON) {
+        // the way the ribbon went: a step that ends in the gap goes on to the top of the next page
+        const int gap = ribbonGap();
+        int moved = _frame - frame;
+        for (int p = page; p < _page; p++) {
+            PbPageStrip strip;
+            stripOfPage(p, strip);
+            moved += strip.height + gap;
+        }
+        _lineRow = moved > 0 && moved < H ? H - moved : 0;
+    } else if (_leafing == PB_PAGE_LEAF_FRAMES && page == _page) {
+        std::vector<PbPageView> frames;
+        framesOfPage(_page, frames);
+        _lineRow = pbPageRowSeen(frames, _frame, H);
+    }
+    _linePage = _page;
+    _lineFrame = _frame;
+    _lineStamp = _stamp;
+}
+
+void PbPageWindow::drawLine(LVDrawBuf * canvas)
+{
+    // (a place reached in another way, another layout: the line belongs to neither)
+    if (_lineRow <= 0 || _linePage != _page || _lineFrame != _frame || _lineStamp != _stamp
+            || main_win->getProps()->getIntDef(PROP_POCKETBOOK_PAGES_LAST_LINE, 0) == 0)
+        return;
+    const int t = _pageRc.width() > 1000 ? 2 : 1, y = _pageRc.top + _lineRow;
+    for (int x = _pageRc.left; x < _pageRc.right; x += t * 6)
+        canvas->FillRect(x, y, x + t * 2 < _pageRc.right ? x + t * 2 : _pageRc.right, y + t, 0x000000);
 }
 
 void PbPageWindow::goToPage(int page)
@@ -838,6 +882,7 @@ void PbPageWindow::goToPage(int page)
     if (page < 0 || page >= _doc->pageCount())
         return;
     _direction = page >= _page ? 1 : -1;
+    _lineRow = 0;
     _page = page;
     _frame = 0;
     setDirty();
@@ -887,7 +932,7 @@ void PbPageWindow::draw()
         // (in gray on a colour screen too: a step of setting a frame has to be fast)
         _shown.comps = 1;
         _shown.pixels.resize((size_t)W * H);
-        _doc->render(_page, view, &_shown.pixels[0], W, H, W);
+        _doc->render(_adjPage, view, &_shown.pixels[0], W, H, W);
         toCanvasDepth(&_shown.pixels[0], _shown.pixels.size(), _wm->getScreen()->getCanvas()->GetBitsPerPixel());
         _shown.ready = false;
         how = "frame being set";
@@ -963,6 +1008,8 @@ void PbPageWindow::draw()
         image.DrawTo(canvas, _pageRc.left, _pageRc.top, 0, NULL);
     }
     // the places the search has found on this screen; the frame kept holds the page alone
+    if (!_adjust)
+        drawLine(canvas);
     if (searching() && !_adjust)
         drawFound(canvas);
     // the status line: drawn when the page is shown, so its clock is the one of this moment;
@@ -1031,6 +1078,13 @@ enum {
     ADJ_COUNT
 };
 
+// The row above them. The two frames could be set only by opening "Set the frame" on an odd and then on an
+// even page, and nothing said so: a reader asked for what was there (issue 3 of the repository).
+enum {
+    HEAD_ALL = 0, HEAD_SPLIT, HEAD_ALL_COUNT,               // one frame: the words, the button
+    HEAD_ODD = 0, HEAD_EVEN, HEAD_JOIN, HEAD_SPLIT_COUNT    // a frame for each parity
+};
+
 static const char * const ADJUST_LABELS[ADJ_COUNT] = {
     NULL, NULL, NULL, NULL,          // arrows, drawn
     "\xE2\x88\x92", "+", "\xE2\x88\x92" "0.5\xC2\xB0", "+0.5\xC2\xB0",
@@ -1063,8 +1117,86 @@ void PbPageWindow::adjustButtons(std::vector<lvRect> & rects)
     }
 }
 
+void PbPageWindow::adjustHead(std::vector<lvRect> & rects)
+{
+    std::vector<lvRect> buttons;
+    adjustButtons(buttons);
+    const int count = _adjSplit ? (int)HEAD_SPLIT_COUNT : (int)HEAD_ALL_COUNT, W = _rect.width();
+    rects.clear();
+    for (int i = 0; i < count; i++) {
+        lvRect rc = buttons[0];
+        rc.bottom = rc.top;
+        rc.top -= buttons[0].height();
+        rc.left = _rect.left + (_adjSplit ? W * i / 3 : i == HEAD_ALL ? 0 : W * 2 / 3);
+        rc.right = _rect.left + (_adjSplit ? W * (i + 1) / 3 : i == HEAD_ALL ? W * 2 / 3 : W);
+        rects.push_back(rc);
+    }
+}
+
+bool PbPageWindow::adjustHeadTouch(int x, int y)
+{
+    std::vector<lvRect> rects;
+    adjustHead(rects);
+    for (int i = 0; i < (int)rects.size(); i++) {
+        if (!rects[i].isPointInside(lvPoint(x, y)))
+            continue;
+        if (!_adjSplit) {
+            if (i == HEAD_SPLIT && _doc->pageCount() > 1) {
+                // both begin with the frame on the screen
+                const int par = _adjPage & 1;
+                _adjBoth[par ^ 1] = _adjFrame;
+                _adjBothAngle[par ^ 1] = _adjAngle;
+                _adjSplit = true;
+            }
+        } else if (i == HEAD_JOIN) {
+            // the frame on the screen is that of all pages
+            _adjSplit = false;
+        } else {
+            adjustParity(i == HEAD_EVEN ? 1 : 0);
+        }
+        return true;
+    }
+    return false;
+}
+
+void PbPageWindow::adjustParity(int parity)
+{
+    const int page = pbPageOfParity(_page, parity, _doc->pageCount());
+    if (page < 0 || (_adjPage & 1) == parity)
+        return;
+    _adjBoth[parity ^ 1] = _adjFrame;
+    _adjBothAngle[parity ^ 1] = _adjAngle;
+    _adjFrame = _adjBoth[parity];
+    _adjAngle = _adjBothAngle[parity];
+    _adjPage = page;
+}
+
 void PbPageWindow::drawAdjustPanel(LVDrawBuf * canvas)
 {
+    std::vector<lvRect> head;
+    adjustHead(head);
+    for (int i = 0; i < (int)head.size(); i++) {
+        const lvRect & rc = head[i];
+        pbPanelFrame(canvas, rc);
+        const lString32 text = _adjSplit ? tr(i == HEAD_ODD ? "Odd pages" : i == HEAD_EVEN ? "Even pages" : "One for all")
+                                         : tr(i == HEAD_ALL ? "One frame for all pages" : "Separate");
+        const bool chosen = _adjSplit && i != HEAD_JOIN && (i == HEAD_EVEN) == ((_adjPage & 1) != 0);
+        int size = rc.height() * 2 / 5;
+        LVFontRef words = pageWindowFont(size);
+        while (!words.isNull() && size > 12 && words->getTextWidth(text.c_str(), text.length()) > rc.width() - rc.height() / 2)
+            words = pageWindowFont(--size);
+        if (chosen) {
+            const int pad = rc.height() / 9;
+            picFrame(*canvas, lvRect(rc.left + pad, rc.top + pad, rc.right - pad, rc.bottom - pad), rc.height() / 6,
+                     rc.height() > 90 ? 3 : 2, 0x000000, 0xFFFFFF);
+        }
+        if (words.isNull())
+            continue;
+        // (a file of one page has nothing to separate)
+        canvas->SetTextColor(!_adjSplit && i == HEAD_SPLIT && _doc->pageCount() < 2 ? 0xAAAAAA : 0x000000);
+        words->DrawTextString(canvas, rc.left + (rc.width() - words->getTextWidth(text.c_str(), text.length())) / 2,
+                              rc.top + (rc.height() - words->getHeight()) / 2, text.c_str(), text.length(), '?', NULL, false);
+    }
     std::vector<lvRect> rects;
     adjustButtons(rects);
     LVFontRef font = pageWindowFont(rects[0].height() * 2 / 5);
@@ -1088,15 +1220,34 @@ void PbPageWindow::drawAdjustPanel(LVDrawBuf * canvas)
 
 void PbPageWindow::adjustBegin()
 {
-    // starts from what is on the screen
-    std::vector<PbPageView> frames;
-    framesOfPage(_page, frames);
-    const PbPageView & view = frames[_frame < (int)frames.size() ? _frame : 0];
-    _adjFrame.cx = view.cx;
-    _adjFrame.cy = view.cy;
-    _adjFrame.zoom = view.zoom;
-    _adjFrame.set = true;
-    _adjAngle = view.angle;
+    const int par = _page & 1;
+    _adjPage = _page;
+    if (_scale == PB_PAGE_SCALE_OWN && _own[par].set) {
+        // The frame that is set, not the part of the page on the screen: "by frames" shows the lower
+        // parts of a page with it, and one of them became the frame of the next pages.
+        for (int i = 0; i < 2; i++) {
+            _adjBoth[i] = _own[i];
+            _adjBothAngle[i] = _angle[i];
+        }
+        _adjSplit = !pbPageFramesAlike(_own, _angle);
+    } else {
+        // starts from what is on the screen
+        std::vector<PbPageView> frames;
+        framesOfPage(_page, frames);
+        const PbPageView & view = frames[_frame < (int)frames.size() ? _frame : 0];
+        _adjBoth[par].cx = view.cx;
+        _adjBoth[par].cy = view.cy;
+        _adjBoth[par].zoom = view.zoom;
+        _adjBoth[par].set = true;
+        _adjBothAngle[par] = view.angle;
+        // The odd and the even pages had a frame each before a common scale was chosen: the frame of the
+        // other pages is not lost to the one being set.
+        _adjSplit = _own[0].set && _own[1].set && !pbPageFramesAlike(_own, _angle);
+        _adjBoth[par ^ 1] = _adjSplit ? _own[par ^ 1] : _adjBoth[par];
+        _adjBothAngle[par ^ 1] = _adjSplit ? _angle[par ^ 1] : _adjBothAngle[par];
+    }
+    _adjFrame = _adjBoth[par];
+    _adjAngle = _adjBothAngle[par];
     _adjust = true;
     ClearTimer(pausePassed);
     setDirty();
@@ -1106,14 +1257,14 @@ void PbPageWindow::adjustEnd(bool keep)
 {
     _adjust = false;
     if (keep) {
-        const int par = _page & 1;
+        const int par = _adjPage & 1;
         _own[par] = _adjFrame;
         _angle[par] = _adjAngle;
-        // the pages of the other parity start with the same frame until theirs is set
-        if (!_own[par ^ 1].set) {
-            _own[par ^ 1] = _adjFrame;
-            _own[par ^ 1].set = false;
-        }
+        // One frame for all pages goes to both. (The other parity was marked as not set, and its
+        // pages went on with the whole content, though the manual promised them this frame.)
+        _own[par ^ 1] = _adjSplit ? _adjBoth[par ^ 1] : _adjFrame;
+        _angle[par ^ 1] = _adjSplit ? _adjBothAngle[par ^ 1] : _adjAngle;
+        _own[0].set = _own[1].set = true;
         _scale = PB_PAGE_SCALE_OWN;
         _frame = 0;
         saveState();
@@ -1136,6 +1287,8 @@ bool PbPageWindow::adjustTouch(int x, int y, CRGUITouchEventType evType)
     const int dx = x - _touchStart.x, dy = y - _touchStart.y;
     const int moved = (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy);
     if (moved < _rect.width() / 40) {
+        if (adjustHeadTouch(x, y))
+            return redrawAfterTouch();
         for (int i = 0; i < ADJ_COUNT; i++) {
             if (!rects[i].isPointInside(lvPoint(x, y)))
                 continue;
@@ -1157,9 +1310,9 @@ bool PbPageWindow::adjustTouch(int x, int y, CRGUITouchEventType evType)
                 // the whole content, upright
                 PbPageSize size;
                 PbPageBox box;
-                if (_doc->pageSize(_page, size)) {
+                if (_doc->pageSize(_adjPage, size)) {
                     box = PbPageBox(0, 0, size.width, size.height);
-                    _doc->contentBox(_page, box);
+                    _doc->contentBox(_adjPage, box);
                     PbPageView view = PbPageDoc::viewOfBox(box, 0, _pageRc.width(), _pageRc.height());
                     _adjFrame.cx = view.cx;
                     _adjFrame.cy = view.cy;
@@ -1507,6 +1660,9 @@ bool PbPageWindow::onCommand(int command, int params)
     case MCMD_CITE:
         notInOriginal(command);
         return true;
+    case MCMD_CITES_LIST:
+        // the pages have no citations of their own: those of all books at once
+        return main_win->onCommand(PB_CMD_ALL_QUOTES, 0);
     case PB_CMD_PDF_PAGES:
         // "View as a book" of the main menu, and the action "Book or original" of a tap zone
         // or a key (in a book it shows the original): on a page without text nothing to do
@@ -1598,9 +1754,8 @@ bool PbPageWindow::leavesOut(int command)
     case PB_CMD_TRANSLATE:
     case PB_CMD_BOOKMARK_REMOVE:
     case PB_CMD_CLEAR_CACHE:
-    // the citations of a book: they are taken from its text
+    // a citation is taken from the text of a book (the list of them is another thing: MCMD_CITES_LIST)
     case MCMD_CITE:
-    case MCMD_CITES_LIST:
         return true;
     default:
         return false;
@@ -1852,8 +2007,9 @@ void PbPageWindow::drawHead(LVDrawBuf * canvas)
     // by the number of pages): its own place is that of the empty book it holds, with which the
     // bar of the line was never filled and the percent had to be left out.
     const int count = _doc->pageCount();
-    _head->drawPageHeader(canvas, rc, _page, _head->getPageHeaderInfo(), count,
-                          count > 0 ? (int)((lInt64)_page * 10000 / count) : 0);
+    const int shown = _adjust ? _adjPage : _page;
+    _head->drawPageHeader(canvas, rc, shown, _head->getPageHeaderInfo(), count,
+                          count > 0 ? (int)((lInt64)shown * 10000 / count) : 0);
 }
 
 /// What the file tells of itself, as "Book info" of a book does.
@@ -1929,7 +2085,9 @@ void PbPageWindow::showMenu()
               : _leafing == PB_PAGE_LEAF_RIBBON ? tr("The pages one under another; a page turn moves on by a screen")
               : tr("A page turn shows the same frame of the next page"));
     menu->add(PB_PAGEVIEW_CMD_ADJUST, tr("Set the frame"),
-              tr("Zoom, position and turn of the page; kept for the next pages"));
+              _scale != PB_PAGE_SCALE_OWN ? tr("Zoom, position and turn of the page; kept for the next pages")
+              : pbPageFramesAlike(_own, _angle) ? tr("One for all pages")
+              : tr("One for the odd and one for the even pages"));
     // a file whose page has text (a PDF with text, a DjVu with a text layer) can be read as a
     // book: the text in the fonts of the reader, with the dictionary, the search and the citations
     CRLog::info("pages: list of the view: asking page %d for its text", _page + 1);
@@ -2351,6 +2509,7 @@ void PbPageWindow::screenEnd(int & page, int & row)
 
 void PbPageWindow::searchGo(int page, int pos, int direction)
 {
+    _lineRow = 0;
     _page = page;
     if (_leafing == PB_PAGE_LEAF_RIBBON) {
         // the place a quarter of the screen under its top

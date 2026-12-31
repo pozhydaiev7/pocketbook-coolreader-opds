@@ -1,0 +1,16 @@
+# over the pages of a PDF the row "Citations" of the main menu opens those of all books, "Back" returns to the page
+wait 4000
+shot 1page
+long 702 1200
+wait 1000
+shot 2menu
+tap 500 720
+wait 1500
+shot 3books
+tap 40 40
+wait 1500
+shot 4page
+quit
+#after ! grep -q "exit 139" ui.log
+#after same 1page 4page
+#after ! same 2menu 3books

@@ -1,0 +1,21 @@
+# the line where the last screen ended: after a turn forward only
+wait 4000
+shot 1first
+tap 1300 900
+wait 2000
+shot 2second
+tap 1300 900
+wait 2000
+shot 3third
+tap 1300 900
+wait 2000
+shot 4fourth
+tap 100 900
+wait 2000
+shot 5back
+quit
+#after ! grep -q "exit 139" ui.log
+#after dotted 2second
+#after ! dotted 1first
+#after ! dotted 5back
+#after ! same 3third 4fourth

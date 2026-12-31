@@ -126,6 +126,9 @@ CRRecentBooksMenu::CRRecentBooksMenu(CRGUIWindowManager * wm, LVDocView * docvie
     _history = docview->getHistory();
     // skip Null
     for ( int i=1; i<files.length(); i++ ) {
+        // (not a book kept for its citations alone)
+        if ( !_history->isRecent( i ) )
+            continue;
         CRFileHistRecord * file = files.get( i );
         CRRecentBookMenuItem * item = new CRRecentBookMenuItem( this, i, file );
         addItem( item );
@@ -209,7 +212,9 @@ bool CRRecentBooksMenu::onCommand( int command, int params )
 	}
 #ifdef CR_POCKETBOOK
 	else if (command == MCMD_OPEN_RECENT_BOOK) {
-		closeMenu( command, _selectedItem + 1 );
+		// (the number of the record: the rows skip the books kept for their citations)
+		if (_selectedItem >= 0 && _selectedItem < _items.length())
+			closeMenu( command, _items[_selectedItem]->getId() );
 		return true;
 	} else if (command == PB_CMD_BOOKMARK_REMOVE && _selectedItem >= 0) {
 		removeItem( _selectedItem );
@@ -234,10 +239,37 @@ bool CRRecentBooksMenu::removeItem( int index )
 	int last = getLastOnPage();
     CRMenuItem * item = getItems()[index];
     int n = item->getId();
+    bool gone = true;
+#ifdef CR_POCKETBOOK
+    CRFileHistRecord * rec = n >= 0 && n < _files->length() ? _files->get( n ) : NULL;
+    if ( rec != NULL && rec->quoteCount() > 0 ) {
+        // Its citations stay ("Citations of all books"): the record keeps its place in the history
+        // and is not shown here until the book is read again.
+        struct Forget : public PbHistoryEdit {
+            lString32 file;
+            lvpos_t size;
+            virtual int apply( CRFileHist & history ) {
+                for ( int i=0; i<history.getRecords().length(); i++ ) {
+                    CRFileHistRecord * r = history.getRecords()[i];
+                    if ( r->getFileSize() != size || r->getFilePathName() != file || r->isHidden() )
+                        continue;
+                    r->forgetPlace();
+                    return 1;
+                }
+                return 0;
+            }
+        } forget;
+        forget.file = rec->getFilePathName();
+        forget.size = rec->getFileSize();
+        main_win->historyEdit( forget );
+        gone = false;
+    }
+#endif
     // deleted for good: not taken back from the history file when it is written
-    _history->drop( n );
+    if ( gone )
+        _history->drop( n );
     _items.erase( index, 1 );
-    for ( int i=0; i<_items.length(); i++ ) {
+    for ( int i=0; i<_items.length() && gone; i++ ) {
         if ( _items[i]->getId() > n ) {
             _items[i]->setId( _items[i]->getId() - 1 );
             _items[i]->setItemDirty();

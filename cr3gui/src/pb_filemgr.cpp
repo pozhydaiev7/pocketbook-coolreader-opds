@@ -1389,8 +1389,9 @@ void PbFileManager::readRoot()
     recent.books = 0;
     if (main_win != NULL) {
         LVPtrVector<CRFileHistRecord> & files = main_win->getDocView()->getHistory()->getRecords();
+        CRFileHist * history = main_win->getDocView()->getHistory();
         for (int i = 0; i < files.length(); i++)
-            if (LVFileExists(u32(fileOf(UnicodeToUtf8(files[i]->getFilePathName()).c_str()))))
+            if (history->isRecent(i) && LVFileExists(u32(fileOf(UnicodeToUtf8(files[i]->getFilePathName()).c_str()))))
                 recent.books++;
     }
     _entries.push_back(recent);
@@ -2056,7 +2057,7 @@ static void readPercents(std::map<std::string, int> & percents)
     LVPtrVector<CRFileHistRecord> & files = main_win->getDocView()->getHistory()->getRecords();
     for (int i = 0; i < files.length(); i++) {
         CRBookmark * pos = files[i]->getLastPos();
-        if (pos == NULL)
+        if (pos == NULL || files[i]->isHidden())
             continue;
         const std::string name = UnicodeToUtf8(files[i]->getFilePathName()).c_str();
         percents[name] = pos->getPercent();
@@ -2074,6 +2075,9 @@ void PbFileManager::readRecent()
     LVPtrVector<CRFileHistRecord> & files = main_win->getDocView()->getHistory()->getRecords();
     for (int i = 0; i < files.length() && (int)_entries.size() < PB_FM_MAX_ENTRIES; i++) {
         CRFileHistRecord * rec = files[i];
+        // (a book kept for its citations alone is no recent one)
+        if (!main_win->getDocView()->getHistory()->isRecent(i))
+            continue;
         const std::string path = UnicodeToUtf8(rec->getFilePathName()).c_str();
         struct stat st;
         if (stat(fileOf(path).c_str(), &st) != 0)

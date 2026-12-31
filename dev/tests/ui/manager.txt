@@ -30,7 +30,7 @@ expect Переместить в панель 2
 expect Переименовать
 shot 04menu
 menu -
-wait 500
+pause 900
 # again: the names are taken
 tap 40 306
 wait 500

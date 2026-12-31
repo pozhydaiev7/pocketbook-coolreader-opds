@@ -3795,3 +3795,75 @@ msgstr "По названию, автору или имени файла"
 #: ../src/pb_filemgr.cpp
 msgid "Show in its folder"
 msgstr "Показать в папке"
+
+#: ../src/bmkdlg.cpp
+msgid "Citations of the book"
+msgstr "Цитаты книги"
+
+#: ../src/pb_quotes.cpp
+msgid "Citations of all books"
+msgstr "Цитаты всех книг"
+
+#: ../src/pb_quotes.cpp
+msgid "Save all to a file"
+msgstr "Сохранить все в файл"
+
+#: ../src/pb_quotes.cpp
+msgid "One text file in the folder cr3_notes"
+msgstr "Один текстовый файл в папке cr3_notes"
+
+#: ../src/pb_quotes.cpp
+msgid "The book is not on the reader"
+msgstr "Книги нет на читалке"
+
+#: ../src/pb_quotes.cpp
+msgid "Delete all citations of the book"
+msgstr "Удалить все цитаты книги"
+
+#: ../src/pb_quotes.cpp
+msgid "Delete all citations of the book \"$1\" ($2)?"
+msgstr "Удалить все цитаты книги «$1» ($2)?"
+
+#: ../src/pb_quotes.cpp
+msgid "There are no citations yet."
+msgstr "Цитат пока нет."
+
+#: ../src/pb_quotes.cpp
+msgid "Citations saved: $1. The file quotes.txt is in the folder cr3_notes."
+msgstr "Сохранено цитат: $1. Файл quotes.txt лежит в папке cr3_notes."
+
+#: ../src/pb_quotes.cpp
+msgid "This is another book under the same name."
+msgstr "Под этим именем лежит другая книга."
+
+#: ../src/pb_pageview.cpp
+msgid "Odd pages"
+msgstr "Нечётные"
+
+#: ../src/pb_pageview.cpp
+msgid "Even pages"
+msgstr "Чётные"
+
+#: ../src/pb_pageview.cpp
+msgid "One for all"
+msgstr "Один для всех"
+
+#: ../src/pb_pageview.cpp
+msgid "One frame for all pages"
+msgstr "Кадр один для всех страниц"
+
+#: ../src/pb_pageview.cpp
+msgid "Separate"
+msgstr "Разделить"
+
+#: ../src/pb_pageview.cpp
+msgid "One for all pages"
+msgstr "Один для всех страниц"
+
+#: ../src/pb_pageview.cpp
+msgid "One for the odd and one for the even pages"
+msgstr "Свой для чётных и нечётных страниц"
+
+#: ../src/settings.cpp
+msgid "Line where the last screen ended"
+msgstr "Линия конца прошлого экрана"

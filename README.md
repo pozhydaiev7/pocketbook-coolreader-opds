@@ -69,9 +69,11 @@ Since 0.0.8-opds.
 - **The file as it is.** A PDF or a DjVu, also one inside a zip, is shown page by page as the file has it: the view for scanned and photographed books. You choose the scale (whole page, page width, the content without the margins, or automatic, where every page is levelled by itself, which helps with crooked scans) and the way the pages are turned (a page at once, by frames, or as a ribbon).
 - **The file as a book.** A PDF with text and a DjVu with a text layer open as an ordinary book: in your font and size, with hyphenation, the dictionary, citations, bookmarks and search. Headings, the contents, tables, pictures and footnotes are carried over; running titles and page numbers are left out. The book is made when the file is opened for the first time, which takes a while for a big file; after that it opens at once.
 - **From one view to the other.** The first item of the main menu, *View as the original* or *View as a book*, changes the view and keeps your place. The same can be put on a tap zone.
-- **Everything a book has.** In the original view the tap zones, the touch menu, the status line, the contents, bookmarks, *Go to page* and the dictionary (tap a word of the page) work as in a book. The main menu has the same rows; those that cannot work over a picture of a page (citations, for example) are gray.
+- **Everything a book has.** In the original view the tap zones, the touch menu, the status line, the contents, bookmarks, *Go to page* and the dictionary (tap a word of the page) work as in a book. The main menu has the same rows; those that cannot work over a picture of a page are gray.
 - **Night mode and gestures over the pages** (since 0.0.8.4). With *Display settings → Inverse display* on, the pages are shown inverted with their status line, as the page of a book is. A vertical swipe sets the front light as over a book (*Control settings → Front Light Swipes*); *Forward by 10 Pages*, *Back by 10 Pages* and *Toggle status bar* of a tap zone or a key work as over a book; *Book info* has the sections of a book.
 - **Search over the pages** (since 0.0.8.1). A PDF with text and a DjVu with a text layer are searched in the original view too: the places found are shown on the page, and a panel under it leads to the previous and to the next one.
+- **A frame for the odd and one for the even pages** (since 0.0.9.3). *Set the frame* sets one frame for all pages, or, with *Separate*, one for each: for scans whose margins are not alike on them.
+- **A line where the last screen ended** (since 0.0.9.3): *Settings → PDF and DjVu settings*, for pages turned by frames or as a ribbon.
 - **An orientation of their own.** *Settings → PDF and DjVu settings → Orientation of the pages*: for example scans in landscape while books stay upright.
 - *Settings → File associations* gives any kind of file back to the reading program of the firmware.
 
@@ -142,6 +144,7 @@ Release notes are written in English; a section under the heading `## Русск
 - **Text selected by touch** in the citation window: the first tap takes a word, the second one the text up to another word, the next ones move the nearer end; or drag from a word to a word.
 - **Buttons** *A*, *A+*, *A−*, *C+*, *C−* add or remove a paragraph or a sentence at a tap; the arrows move a bound of the selection.
 - **List of citations:** a tap on a citation offers *Go to*, *Edit* and *Delete*; the first row starts a new citation. An edited citation keeps its type, comment and place in the list.
+- **Citations of all books** (since 0.0.9.3): the second row of that list. The books that have citations, the citations of each, the whole text of one, and the way to its place in the book. All of them can be saved to one text file. The citations of a book that is no longer on the reader stay.
 
 ### OPDS catalog browser
 

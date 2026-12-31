@@ -200,7 +200,8 @@ pictures of the screen; the head of `run.sh` lists its commands and checks.
 
 - Results: `~/PBDEV/bench/ui/last-<script>`: `ui.log`, `program.log`, `shots/`, `after/` (the storage after
   the run). `CRLOG=TRACE` keeps the log of the program, `UI_SIZE`, `UI_DEPTH`, `UI_BATTERY`, `UI_NO_TOUCH` describe
-  another reader. After a crash at the exit `program.log` has the addresses for `addr2line`.
+  another reader. `PAPER=1`, `QUOTES=1`, `SCAN=1`, `FWLIB=1` add books and a history to the storage (`library.sh`).
+  After a crash at the exit `program.log` has the addresses for `addr2line`.
 - The menus, questions, messages and the keyboard of the firmware are stand-ins; its fonts, its flicker, the ghosts
   of e-ink and SMB are not covered. After a fix run the scripts it touches; the whole set once, before a package.
 - The pictures are for the eye: look at them when the look of a window was changed.

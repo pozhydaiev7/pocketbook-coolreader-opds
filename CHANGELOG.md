@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.0.9.3-opds-alpha3 — 2026-12-31
+
+Issue 3 of the repository. Checked in the emulator (`dev/tests/ui`: `quotes` to `quotes5`, `frame`, `overlap`) and by
+`dev/tests/filemgr/run.sh history`; **not run on a reader yet**.
+
+- **Citations of all books** (`pb_quotes.cpp`, `pb_quotelist.h`; `PB_CMD_ALL_QUOTES`, the action `ALL_CITES`). They were
+  seen in the book they belong to alone. The list of the citations of a book has a row for them: the books, the
+  citations of one, the text of one with the way to its place; all of them into `cr3_notes/quotes.txt`. The book is
+  opened as from the file manager, then the citation is looked for in its record by its text and percent: the pointers
+  are rewritten when the engine reads a book in another way, and a pointer that is not found is replaced by the percent.
+  A book made of a PDF or a DjVu is opened by its source (`pbPdfBookSource`; the `.src` file now stays when the made
+  book is pruned). The sync does not ask for a place after such an opening (`PbKosync::stayHere`). A book that is not
+  on the reader keeps its citations, without a way to it. Over the pages of a PDF the row "Citations" was gray; it
+  opens this list.
+- **Citations were lost with the history.** The history holds 33 books, and with the record of an older one its
+  citations went; when such a book was opened again, `exportBookmarks` found no citations and deleted its text file in
+  `cr3_notes` too. A record with citations is not evicted any more (`CRFileHist::limit`, `saveMergedToStream`), "Delete
+  record" of the recent books takes the place and the bookmarks from it and hides it (`forgetPlace`, `isHidden`),
+  another file put in place of the book leaves them (`placed`). The text file is deleted only when the reader deletes the
+  last citation (`quotesDeleted`); one left from a lost record is kept as `.old.txt` (`quoteAdded`). Its name is told by
+  the path of the book alone (`exportName`), so it is found for a book that is closed: `archive.zip.book.fb2.bmk.txt` for
+  a book of an archive. 100 books with 1000
+  citations: 4.6 ms to read, 10.3 ms to merge and write on the PC.
+- **Changing the record of a book that is not open** (`V3DocViewWin::historyEdit`): in memory and in the file, as
+  `historyPlaced` does; the file alone would be written over by the copy in memory.
+- **The frame of a PDF or DjVu page** (`PbPageWindow::adjustEnd`). A frame set on one page was not used for the pages of
+  the other parity, which stayed with the whole content, though the manual promised it: the other frame was marked as
+  not set. The angle was not passed on either. One frame is now for all pages, and the panel has a row for it: "Separate"
+  gives the odd and the even pages a frame each. No new field in the state of a file: two frames alike are one. A state
+  with one frame set is read as one for all pages. "Set the frame" with an own frame begins from that frame, not from
+  the lower part of the page that "By frames" may show.
+- **The line where the last screen ended** (`PROP_POCKETBOOK_PAGES_LAST_LINE`, `lineAfterTurn`, `drawLine`), off by
+  default: after a turn forward "By frames" or "As a ribbon". Drawn over the page, not into the frame prepared ahead.
+
 ## 0.0.9.3-opds-alpha2 — 2026-12-31
 
 Two issues of the repository (1 and 2, PocketBook Era, firmware 6.10). Checked in the emulator

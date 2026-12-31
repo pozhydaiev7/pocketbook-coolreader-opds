@@ -644,6 +644,11 @@ bool PbKosync::pulled(const std::string & document, const kosync::Progress & her
 
 // ---- what a book does
 
+void PbKosync::stayHere()
+{
+    ClearTimer(pullConnectTimer);
+}
+
 void PbKosync::bookOpened()
 {
     // the question of a place of the book before is not for this one

@@ -741,6 +741,7 @@ static const char * getCommandName( int command )
     case PB_CMD_SET_BOOKMARK: return _("Set bookmark");
     case PB_CMD_UNSET_BOOKMARK: return _("Delete bookmark");
     case PB_CMD_ENTER_STANDBY: return _("Enter standby mode");
+    case PB_CMD_ALL_QUOTES: return _("Citations of all books");
     case PB_CMD_PDF_PAGES: return _("PDF and DjVu: book or original");
     #ifdef POCKETBOOK_PRO
     case PB_CMD_TASK_MANAGER: return _("Tasks list");

@@ -105,6 +105,8 @@ public:
     /// A book was opened: a moment later (the book is on the screen first) the places kept are
     /// sent and its place is asked for (KOReader: onReaderReady).
     void bookOpened();
+    /// The book was opened at a place the reader has chosen: the place is not asked for this time.
+    void stayHere();
     /// The book is to be closed, or the program goes to the background: its place is sent while
     /// Wi-Fi is on, otherwise kept (KOReader: onCloseDocument).
     void bookClosing();

@@ -54,5 +54,7 @@ bool pbPdfBookPlaced(const std::string & from, const std::string & to, bool copy
                      std::string & newBook);
 /// True for a book made of a file (kept with the made books), whichever is open.
 bool pbPdfBookIsMade(const lString32 & file);
+/// The file of the reader a made book comes from; also for a book that is kept no more.
+bool pbPdfBookSource(const lString32 & book, lString32 & source);
 
 #endif // PB_PDFBOOK_H_INCLUDED

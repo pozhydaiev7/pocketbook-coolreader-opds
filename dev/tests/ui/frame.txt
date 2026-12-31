@@ -1,0 +1,68 @@
+# the frame of a PDF: one for all pages, then apart for the odd and the even ones, left without a change, one again
+wait 4000
+tap 702 900
+wait 900
+tap 766 50
+wait 1200
+tap 500 480
+wait 2000
+shot 01one
+tap 526 1671
+wait 700
+tap 526 1671
+wait 700
+tap 526 1671
+wait 700
+tap 1250 1804
+wait 2000
+shot 02page1
+tap 1300 900
+wait 2000
+shot 03page2
+tap 702 900
+wait 900
+tap 766 50
+wait 1200
+tap 500 480
+wait 2000
+tap 1170 1404
+wait 1200
+shot 04even
+tap 1250 1537
+wait 700
+tap 1250 1537
+wait 700
+tap 1250 1537
+wait 700
+tap 234 1404
+wait 1500
+shot 05odd
+tap 702 1404
+wait 1500
+shot 06even
+tap 1250 1804
+wait 2000
+shot 07page2
+tap 1300 900
+wait 2000
+shot 08page3
+tap 702 900
+wait 900
+tap 766 50
+wait 1200
+shot 09list
+tap 500 480
+wait 2000
+shot 10split
+tap 1170 1404
+wait 1200
+shot 11joined
+tap 900 1804
+wait 2000
+shot 12page3
+quit
+#after ! grep -q "exit 139" ui.log
+#after same 08page3 12page3
+#after ! same 03page2 07page2
+#after ! same 04even 06even
+#after python3 -I -c "import glob; t=dict((l.split()[0],l.split()[1:]) for l in open(glob.glob('after/system/state/cr3/pages/*.state')[0])); a,b=t['frame0'],t['frame1']; assert a[3]==b[3]=='1' and a[0]!=b[0] and a[1:3]==b[1:3], t"

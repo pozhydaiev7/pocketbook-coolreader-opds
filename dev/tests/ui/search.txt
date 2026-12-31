@@ -11,7 +11,7 @@ long 600 174
 wait 600
 expect Показать в папке
 menu -
-wait 600
+pause 900
 # the other panel and back: the list is kept
 tap 1375 900
 wait 1200
