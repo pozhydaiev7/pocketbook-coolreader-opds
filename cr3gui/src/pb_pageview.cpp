@@ -200,13 +200,6 @@ void pausePassed()
         PbPageWindow::instance->prepareAhead();
 }
 
-void pageChosen(int page)
-{
-    // the page selector of the firmware gives a page from 1
-    if (PbPageWindow::instance != NULL && page > 0)
-        PbPageWindow::instance->getWindowManager()->postCommand(PB_PAGEVIEW_CMD_GOTO_APPLY, page);
-}
-
 /// The citations work on the text of a book. A file with text is read as one ("View as a book");
 /// the pages shown as they are, are pictures.
 void notInOriginal(int command)
@@ -387,14 +380,15 @@ bool PbPageWindow::open(CRGUIWindowManager * wm, const lString32 & path)
 
 PbPageWindow::PbPageWindow(CRGUIWindowManager * wm, PbPageDoc * doc, const lString32 & path, const lString8 & stateFile)
     : CRGUIWindowBase(wm), _doc(doc), _path(path), _stateFile(stateFile), _page(0), _frame(0),
-      _scale(PB_PAGE_SCALE_PAGE), _leafing(PB_PAGE_LEAF_PAGE), _commonScale(PB_PAGE_SCALE_AUTO), _showNumber(true),
+      _scale(PB_PAGE_SCALE_PAGE), _leafing(PB_PAGE_LEAF_PAGE), _zoom(1.0f), _fit(-1), _pinching(false),
+      _pinchStart(0), _pinchNow(0), _commonScale(PB_PAGE_SCALE_AUTO), _showNumber(true),
       _mode(PB_PAGE_MODE_AUTO),
       _direction(1), _stamp(1),
       _adjust(false), _adjAngle(0), _adjSplit(false), _adjPage(0), _lineRow(0), _linePage(-1), _lineFrame(-1), _lineStamp(0),
       _touchStarted(false), _head(NULL), _tocRead(false), _bookAngle(-1),
       _wordsPage(-1), _wordsFrame(-1), _wordsStamp(0), _word(-1),
       _findStamp(0), _foundTurn(0), _findSawText(false), _findHidden(false), _findLooked(0), _findStarted(0), _findShown(0), _findPanel(0),
-      _findPressed(false), _listMore(false)
+      _findPressed(false), _key(0), _listMore(false)
 {
     _angle[0] = _angle[1] = 0;
     _adjBothAngle[0] = _adjBothAngle[1] = 0;
@@ -488,6 +482,7 @@ void PbPageWindow::followSettings()
         return;
     _scale = scale;
     _leafing = leafing;
+    dropZoom();
     _frame = 0;
     saveState();
     changed();
@@ -553,9 +548,14 @@ void PbPageWindow::saveState()
     FILE * f = fopen(temp.c_str(), "w");
     if (f == NULL)
         return;
+    // The place is kept as the scale chosen has it: the zoom ends with the file, and the frame of an enlarged
+    // page is another place then.
+    int page = _page, frame = _frame;
+    if (zoomed() && _pageRc.height() > 0)
+        placeWith(1.0f, -1, page, frame);
     // the scale and the leafing: what the place inside the page was counted with, and whether the
     // own frame of the file is the one chosen (loadState)
-    fprintf(f, "mode %d\npage %d %d\nscale %d %d\nangle %.2f %.2f\n", _mode, _page, _frame, _scale, _leafing,
+    fprintf(f, "mode %d\npage %d %d\nscale %d %d\nangle %.2f %.2f\n", _mode, page, frame, _scale, _leafing,
             _angle[0], _angle[1]);
     for (int i = 0; i < 2; i++)
         fprintf(f, "frame%d %.2f %.2f %.5f %d\n", i, _own[i].cx, _own[i].cy, _own[i].zoom, _own[i].set ? 1 : 0);
@@ -612,8 +612,104 @@ void PbPageWindow::framesOfPage(int page, std::vector<PbPageView> & frames)
     // "Next page at once" shows the first frame of a page alone. While a search lasts the page
     // has all its frames, so that a place found in a part of the page that frame leaves out can
     // be shown; a page turn goes to the first frame of the next page as before.
-    const int leafing = _leafing == PB_PAGE_LEAF_PAGE && searching() ? PB_PAGE_LEAF_FRAMES : _leafing;
-    _doc->framesOf(page, _scale, leafing, _angle[par], _own[par], _pageRc.width(), _pageRc.height(), frames);
+    int leafing = this->leafing() == PB_PAGE_LEAF_PAGE && searching() ? (int)PB_PAGE_LEAF_FRAMES : this->leafing();
+    if (_zoom > 1.001f && !(_leafing == PB_PAGE_LEAF_PAGE && fitsWidth()))
+        // (framesOf gives all the frames, and counts the zoom from what this leafing shows of the page)
+        leafing = _leafing;
+    _doc->framesOf(page, scale(), leafing, _angle[par], _own[par], _pageRc.width(), _pageRc.height(), frames, _zoom);
+}
+
+// ------------------------------------------------------------------------------------ the zoom
+static void shiftFrame(PbPageOwnFrame & frame, float angle, float sx, float sy);
+
+// A reader: "dedicated zoom buttons (+ / - / fit to width) right on the toolbar" (issue 4). The scale was in the list
+// of the view, where a choice is for every file, and plus and minus in "Set the frame" alone. The buttons of the touch
+// menu enlarge what is on the screen, until the file is closed.
+bool PbPageWindow::middleOfScreen(int & page, OwnFrame & point)
+{
+    std::vector<ScreenPart> parts;
+    screenParts(parts);
+    const int middle = (_pageRc.top + _pageRc.bottom) / 2;
+    size_t at = 0;
+    for (size_t i = 0; i < parts.size(); i++)
+        if (parts[i].rc.top <= middle)
+            at = i;
+    if (parts.empty())
+        return false;
+    const PbPageView & view = parts[at].view;
+    point.cx = view.cx;
+    point.cy = view.cy;
+    point.zoom = view.zoom;
+    shiftFrame(point, view.angle, 0, middle - (parts[at].rc.top + parts[at].rc.bottom) * 0.5f);
+    page = parts[at].page;
+    return true;
+}
+
+int PbPageWindow::placeOf(int page, const OwnFrame & point)
+{
+    if (leafing() == PB_PAGE_LEAF_RIBBON) {
+        PbPageStrip strip;
+        stripOfPage(page, strip);
+        const float a = strip.angle * PI_F / 180.0f;
+        const int row = (int)((point.cx * sinf(a) + point.cy * cosf(a) - strip.qy0) * strip.zoom) - _pageRc.height() / 2;
+        return row < 0 ? 0 : row < strip.height ? row : strip.height - 1;
+    }
+    std::vector<PbPageView> frames;
+    framesOfPage(page, frames);
+    return pbPageFrameNearest(frames, point.cx, point.cy);
+}
+
+void PbPageWindow::placeWith(float zoom, int fit, int & page, int & frame)
+{
+    page = _page;
+    frame = 0;
+    OwnFrame point;
+    if (!middleOfScreen(page, point))
+        return;
+    const float zoomNow = _zoom;
+    const int fitNow = _fit;
+    _zoom = zoom;
+    _fit = fit;
+    frame = placeOf(page, point);
+    _zoom = zoomNow;
+    _fit = fitNow;
+}
+
+void PbPageWindow::setZoom(float zoom, int fit)
+{
+    if (zoom < 1.02f)
+        zoom = 1.0f;
+    if (zoom > PB_PAGE_ZOOM_MAX)
+        zoom = PB_PAGE_ZOOM_MAX;
+    if (zoom == _zoom && fit == _fit)
+        return;
+    int page = _page, frame = _frame;
+    placeWith(zoom, fit, page, frame);
+    _zoom = zoom;
+    _fit = fit;
+    _page = page;
+    _frame = frame;
+    _lineRow = 0;
+    CRLog::info("pages: zoom %.2f, scale %d in place of %d, leafing %d; page %d frame %d", _zoom, scale(), _scale,
+                leafing(), _page + 1, _frame);
+    changed();
+}
+
+void PbPageWindow::zoomStep(int step)
+{
+    if (!canZoom())
+        return;
+    switch (step) {
+    case ZOOM_OUT: setZoom(pbPageZoomStep(_zoom, -1), _fit); break;
+    case ZOOM_IN: setZoom(pbPageZoomStep(_zoom, 1), _fit); break;
+    // the width of what the scale shows: the page, or its content when the scale cuts the margins off
+    case ZOOM_WIDTH:
+        setZoom(1.0f, _scale == PB_PAGE_SCALE_PAGE || _scale == PB_PAGE_SCALE_WIDTH ? PB_PAGE_SCALE_WIDTH
+                      : _scale == PB_PAGE_SCALE_AUTO ? PB_PAGE_SCALE_AUTO : PB_PAGE_SCALE_CONTENT_WIDTH);
+        break;
+    case ZOOM_PAGE: setZoom(1.0f, PB_PAGE_SCALE_PAGE); break;
+    default: setZoom(1.0f, -1); break;
+    }
 }
 
 void PbPageWindow::drawShot(Shot & shot, int page, int frame)
@@ -624,7 +720,7 @@ void PbPageWindow::drawShot(Shot & shot, int page, int frame)
     _doc->readMs = 0;
     _doc->boxMs = 0;
     _doc->levelMs = 0;
-    if (_leafing == PB_PAGE_LEAF_RIBBON) {
+    if (leafing() == PB_PAGE_LEAF_RIBBON) {
         drawRibbon(shot, page, frame);
         return;
     }
@@ -660,7 +756,7 @@ static const int RIBBON_GAP = 60;       // the gap between two pages, 1/N of the
 bool PbPageWindow::stripOfPage(int page, PbPageStrip & strip)
 {
     const int par = page & 1;
-    return _doc->stripOf(page, _scale, _angle[par], _own[par], _pageRc.width(), _pageRc.height(), strip);
+    return _doc->stripOf(page, scale(), _angle[par], _own[par], _pageRc.width(), _pageRc.height(), strip);
 }
 
 int PbPageWindow::ribbonGap() const
@@ -789,7 +885,7 @@ void PbPageWindow::target(int direction, int & page, int & frame)
 {
     page = _page;
     frame = _frame;
-    if (_leafing == PB_PAGE_LEAF_RIBBON) {
+    if (leafing() == PB_PAGE_LEAF_RIBBON) {
         // by a screen, less a twentieth of it: a line cut by the edge is whole on the next screen
         const int H = _pageRc.height();
         const int step = H - H / RIBBON_OVERLAP;
@@ -797,7 +893,7 @@ void PbPageWindow::target(int direction, int & page, int & frame)
             page = -1;
         return;
     }
-    if (_leafing == PB_PAGE_LEAF_FRAMES) {
+    if (leafing() == PB_PAGE_LEAF_FRAMES) {
         std::vector<PbPageView> frames;
         framesOfPage(_page, frames);
         if (direction > 0 && _frame + 1 < (int)frames.size()) {
@@ -846,7 +942,7 @@ void PbPageWindow::lineAfterTurn(int page, int frame)
     if (main_win->getProps()->getIntDef(PROP_POCKETBOOK_PAGES_LAST_LINE, 0) == 0)
         return;
     const int H = _pageRc.height();
-    if (_leafing == PB_PAGE_LEAF_RIBBON) {
+    if (leafing() == PB_PAGE_LEAF_RIBBON) {
         // the way the ribbon went: a step that ends in the gap goes on to the top of the next page
         const int gap = ribbonGap();
         int moved = _frame - frame;
@@ -856,7 +952,7 @@ void PbPageWindow::lineAfterTurn(int page, int frame)
             moved += strip.height + gap;
         }
         _lineRow = moved > 0 && moved < H ? H - moved : 0;
-    } else if (_leafing == PB_PAGE_LEAF_FRAMES && page == _page) {
+    } else if (leafing() == PB_PAGE_LEAF_FRAMES && page == _page) {
         std::vector<PbPageView> frames;
         framesOfPage(_page, frames);
         _lineRow = pbPageRowSeen(frames, _frame, H);
@@ -1085,6 +1181,9 @@ enum {
     HEAD_ODD = 0, HEAD_EVEN, HEAD_JOIN, HEAD_SPLIT_COUNT    // a frame for each parity
 };
 
+// The buttons of the panel of the search, from the left.
+enum { FIND_CLOSE = 0, FIND_LABEL, FIND_LIST, FIND_PREV, FIND_NEXT, FIND_COUNT };
+
 static const char * const ADJUST_LABELS[ADJ_COUNT] = {
     NULL, NULL, NULL, NULL,          // arrows, drawn
     "\xE2\x88\x92", "+", "\xE2\x88\x92" "0.5\xC2\xB0", "+0.5\xC2\xB0",
@@ -1140,23 +1239,63 @@ bool PbPageWindow::adjustHeadTouch(int x, int y)
     for (int i = 0; i < (int)rects.size(); i++) {
         if (!rects[i].isPointInside(lvPoint(x, y)))
             continue;
-        if (!_adjSplit) {
-            if (i == HEAD_SPLIT && _doc->pageCount() > 1) {
-                // both begin with the frame on the screen
-                const int par = _adjPage & 1;
-                _adjBoth[par ^ 1] = _adjFrame;
-                _adjBothAngle[par ^ 1] = _adjAngle;
-                _adjSplit = true;
-            }
-        } else if (i == HEAD_JOIN) {
-            // the frame on the screen is that of all pages
-            _adjSplit = false;
-        } else {
-            adjustParity(i == HEAD_EVEN ? 1 : 0);
-        }
+        adjustHeadPress(i);
         return true;
     }
     return false;
+}
+
+void PbPageWindow::adjustHeadPress(int i)
+{
+    if (!_adjSplit) {
+        if (i == HEAD_SPLIT && _doc->pageCount() > 1) {
+            // both begin with the frame on the screen
+            const int par = _adjPage & 1;
+            _adjBoth[par ^ 1] = _adjFrame;
+            _adjBothAngle[par ^ 1] = _adjAngle;
+            _adjSplit = true;
+        }
+    } else if (i == HEAD_JOIN) {
+        // the frame on the screen is that of all pages
+        _adjSplit = false;
+    } else {
+        adjustParity(i == HEAD_EVEN ? 1 : 0);
+    }
+}
+
+/// The keys over the panel of the frame: Left and Right go through its buttons, Up and Down through its rows, OK presses.
+bool PbPageWindow::adjustKey(int command)
+{
+    const int head = _adjSplit ? (int)HEAD_SPLIT_COUNT : (int)HEAD_ALL_COUNT, count = head + ADJ_COUNT;
+    switch (command) {
+    case PB_CMD_RIGHT:
+    case DCMD_PAGEDOWN:
+        _key = (_key + 1) % count;
+        break;
+    case PB_CMD_LEFT:
+    case DCMD_PAGEUP:
+        _key = (_key + count - 1) % count;
+        break;
+    case MCMD_SCROLL_FORWARD:
+        _key = _key < head ? head + _key * 4 / head : _key + 4 < count ? _key + 4 : (_key - head) % 4 * head / 4;
+        break;
+    case MCMD_SCROLL_BACK:
+        _key = _key < head ? count - 4 + _key * 4 / head : _key - head >= 4 ? _key - 4 : (_key - head) * head / 4;
+        break;
+    case MCMD_OK:
+        if (_key < head) {
+            const bool split = _adjSplit;
+            adjustHeadPress(_key);
+            if (split != _adjSplit)
+                _key = _adjSplit ? ((_adjPage & 1) != 0 ? (int)HEAD_EVEN : (int)HEAD_ODD) : (int)HEAD_SPLIT;
+        } else
+            adjustPress(_key - head);
+        break;
+    default:
+        return false;
+    }
+    setDirty();
+    return true;
 }
 
 void PbPageWindow::adjustParity(int parity)
@@ -1216,13 +1355,15 @@ void PbPageWindow::drawAdjustPanel(LVDrawBuf * canvas)
         font->DrawTextString(canvas, rc.left + (rc.width() - tw) / 2, rc.top + (rc.height() - font->getHeight()) / 2,
                              text.c_str(), text.length(), '?', NULL, false);
     }
+    const int above = (int)head.size();
+    pbPanelKey(canvas, _key < above ? head[_key] : rects[_key - above < ADJ_COUNT ? _key - above : (int)ADJ_DONE]);
 }
 
 void PbPageWindow::adjustBegin()
 {
     const int par = _page & 1;
     _adjPage = _page;
-    if (_scale == PB_PAGE_SCALE_OWN && _own[par].set) {
+    if (_scale == PB_PAGE_SCALE_OWN && _own[par].set && !zoomed()) {
         // The frame that is set, not the part of the page on the screen: "by frames" shows the lower
         // parts of a page with it, and one of them became the frame of the next pages.
         for (int i = 0; i < 2; i++) {
@@ -1249,6 +1390,9 @@ void PbPageWindow::adjustBegin()
     _adjFrame = _adjBoth[par];
     _adjAngle = _adjBothAngle[par];
     _adjust = true;
+    // (the row above has two buttons, or three)
+    _key = (_adjSplit ? (int)HEAD_SPLIT_COUNT : (int)HEAD_ALL_COUNT) + ADJ_ZOOM_IN;
+    panelKeys();
     ClearTimer(pausePassed);
     setDirty();
 }
@@ -1256,6 +1400,7 @@ void PbPageWindow::adjustBegin()
 void PbPageWindow::adjustEnd(bool keep)
 {
     _adjust = false;
+    panelKeys();
     if (keep) {
         const int par = _adjPage & 1;
         _own[par] = _adjFrame;
@@ -1266,6 +1411,7 @@ void PbPageWindow::adjustEnd(bool keep)
         _angle[par ^ 1] = _adjSplit ? _adjBothAngle[par ^ 1] : _adjAngle;
         _own[0].set = _own[1].set = true;
         _scale = PB_PAGE_SCALE_OWN;
+        dropZoom();
         _frame = 0;
         saveState();
     }
@@ -1289,9 +1435,18 @@ bool PbPageWindow::adjustTouch(int x, int y, CRGUITouchEventType evType)
     if (moved < _rect.width() / 40) {
         if (adjustHeadTouch(x, y))
             return redrawAfterTouch();
-        for (int i = 0; i < ADJ_COUNT; i++) {
-            if (!rects[i].isPointInside(lvPoint(x, y)))
-                continue;
+        for (int i = 0; i < ADJ_COUNT; i++)
+            if (rects[i].isPointInside(lvPoint(x, y)))
+                return adjustPress(i);
+        return true;
+    }
+    // a drag moves the page under the finger: the frame goes the other way
+    shiftFrame(_adjFrame, _adjAngle, (float)-dx, (float)-dy);
+    return redrawAfterTouch();
+}
+
+bool PbPageWindow::adjustPress(int i)
+{
             // The frame goes over the page to the side the arrow shows, so what lies there comes
             // into view: a twentieth of the width of the window a step.
             const float step = _rect.width() / 20.0f;
@@ -1329,12 +1484,6 @@ bool PbPageWindow::adjustTouch(int x, int y, CRGUITouchEventType evType)
             if (_adjAngle <= -180.0f)
                 _adjAngle += 360.0f;
             return redrawAfterTouch();
-        }
-        return true;
-    }
-    // a drag moves the page under the finger: the frame goes the other way
-    shiftFrame(_adjFrame, _adjAngle, (float)-dx, (float)-dy);
-    return redrawAfterTouch();
 }
 
 bool PbPageWindow::redrawAfterTouch()
@@ -1357,6 +1506,7 @@ bool PbPageWindow::onTouch(int x, int y, CRGUITouchEventType evType)
     if (evType == CRTOUCH_DOWN) {
         _touchStart = lvPoint(x, y);
         _touchStarted = true;
+        _pinching = false;
         // a lift left untaken by a touch before is not the one of this touch
         pbTouchReleaseTaken();
         return true;
@@ -1370,10 +1520,30 @@ bool PbPageWindow::onTouch(int x, int y, CRGUITouchEventType evType)
         return true;
     }
     if (evType == CRTOUCH_MULTI_TOUCH) {
-        // two fingers: the pinch of a book changes the size of its font, the pages have none.
-        // The lift of the fingers is no tap and no page turn.
-        if (_touchStarted && pbTwoFingersDown())
-            _touchStarted = false;
+        // Two fingers: the page is enlarged or reduced by as much as they moved apart, when they are lifted
+        // (PbImageWindow::onTouch does it so with a picture). The setting is the one of the pinch of a book,
+        // which changes the size of its font. The lift of the fingers is no tap and no page turn.
+        int x1 = 0, y1 = 0, x2 = 0, y2 = 0;
+        if (pbTwoFingersAt(x1, y1, x2, y2)) {
+            const float d = sqrtf((float)(x2 - x1) * (x2 - x1) + (float)(y2 - y1) * (y2 - y1));
+            if (_touchStarted && d >= 5) {
+                _touchStarted = false;
+                _pinching = true;
+                _pinchStart = d;
+            }
+            if (d >= 5)
+                _pinchNow = d;
+        }
+        return true;
+    }
+    if (evType == CRTOUCH_UP && _pinching) {
+        _pinching = false;
+        const float factor = _pinchStart > 0 ? _pinchNow / _pinchStart : 1.0f;
+        if ((factor > 1.08f || factor < 0.92f) && canZoom()
+                && main_win->getProps()->getIntDef(PROP_CTRL_PINCH_ZOOM, 1) != 0) {
+            setZoom(_zoom * factor, _fit);
+            return redrawAfterTouch();
+        }
         return true;
     }
     bool longTap = evType == CRTOUCH_DOWN_LONG;
@@ -1412,6 +1582,8 @@ bool PbPageWindow::onCommand(int command, int params)
 {
     CRLog::info("pages: command %d, %d; page %d frame %d", command, params, _page + 1, _frame);
     if (_adjust) {
+        if (CRMenu::keysOnly() && adjustKey(command))
+            return true;
         // the keys of the page turn and Back leave the frame as it was
         if (command == MCMD_CANCEL || command == MCMD_QUIT || command == PB_CMD_MAIN_MENU || command == PB_QUICK_MENU)
             adjustEnd(false);
@@ -1421,6 +1593,19 @@ bool PbPageWindow::onCommand(int command, int params)
         // Back ends the search first: the file stays open
         searchEnd();
         return true;
+    }
+    if (searching() && CRMenu::keysOnly()) {
+        // (the table "panel" of the keys: Left and Right choose a button, OK presses it)
+        if (command == PB_CMD_LEFT || command == PB_CMD_RIGHT) {
+            _key = (_key + (command == PB_CMD_RIGHT ? 1 : FIND_COUNT - 1)) % FIND_COUNT;
+            setDirty();
+            return true;
+        }
+        if (command == MCMD_OK) {
+            searchPress(_key);
+            setDirty();
+            return true;
+        }
     }
     if (searching()) {
         // The keys Up and Down go to the place found before and after, whichever of these
@@ -1471,6 +1656,7 @@ bool PbPageWindow::onCommand(int command, int params)
             _commonScale = _scale;
             setCommon(PROP_POCKETBOOK_PAGES_SCALE, _scale);
         }
+        dropZoom();
         _frame = 0;
         saveState();
         changed();
@@ -1534,6 +1720,11 @@ bool PbPageWindow::onCommand(int command, int params)
         main_win->onCommand(command, params);
         setDirty();
         return true;
+    case DCMD_ZOOM_IN:
+    case DCMD_ZOOM_OUT:
+        // in a book these actions change the size of the font
+        zoomStep(command == DCMD_ZOOM_IN ? ZOOM_IN : ZOOM_OUT);
+        return true;
     case DCMD_BEGIN:
         goToPage(0);
         return true;
@@ -1567,10 +1758,8 @@ bool PbPageWindow::onCommand(int command, int params)
         return true;
     case PB_PAGEVIEW_CMD_GOTO:
     case MCMD_GO_PAGE:
-        OpenPageSelector(pageChosen);
-        return true;
-    case PB_PAGEVIEW_CMD_GOTO_APPLY:
-        goToPage(params - 1);
+        // the page typed comes back as MCMD_GO_PAGE_APPLY
+        pbAskPage(_page + 1, false);
         return true;
     case PB_PAGEVIEW_CMD_SCALE_LIST:
         showScaleList();
@@ -1580,6 +1769,7 @@ bool PbPageWindow::onCommand(int command, int params)
         _leafing = _leafing == PB_PAGE_LEAF_PAGE ? PB_PAGE_LEAF_FRAMES
                    : _leafing == PB_PAGE_LEAF_FRAMES ? PB_PAGE_LEAF_RIBBON : PB_PAGE_LEAF_PAGE;
         setCommon(PROP_POCKETBOOK_PAGES_LEAFING, _leafing);
+        dropZoom();
         _frame = 0;
         saveState();
         changed();
@@ -1756,6 +1946,7 @@ bool PbPageWindow::leavesOut(int command)
     case PB_CMD_CLEAR_CACHE:
     // a citation is taken from the text of a book (the list of them is another thing: MCMD_CITES_LIST)
     case MCMD_CITE:
+    case PB_CMD_PAGE_PICTURE:
         return true;
     default:
         return false;
@@ -1774,7 +1965,7 @@ const std::vector<PbPageTocEntry> & PbPageWindow::toc()
 
 int PbPageWindow::markPage()
 {
-    if (_leafing != PB_PAGE_LEAF_RIBBON)
+    if (leafing() != PB_PAGE_LEAF_RIBBON)
         return _page;
     // A tester: in the ribbon the bookmark went to the page whose part is at the top of the
     // screen, though most of the screen was the next page. The rows of each page on the screen,
@@ -1965,13 +2156,19 @@ void PbPageWindow::layout()
     // file open one screen back, the first frame of the page where the second had been read.
     const int oldWidth = _pageRc.width();
     int oldFrames = 0;
-    if (_frame > 0 && _leafing != PB_PAGE_LEAF_RIBBON && oldWidth > 0 && _pageRc.height() > 0) {
+    PbPageOwnFrame middle;
+    int middlePage = _page;
+    const bool byMiddle = enlarged() && oldWidth > 0 && _pageRc.height() > 0 && middleOfScreen(middlePage, middle);
+    if (_frame > 0 && leafing() != PB_PAGE_LEAF_RIBBON && oldWidth > 0 && _pageRc.height() > 0) {
         std::vector<PbPageView> frames;
         framesOfPage(_page, frames);
         oldFrames = (int)frames.size();
     }
     _pageRc = rc;
-    if (_frame > 0 && _leafing == PB_PAGE_LEAF_RIBBON && oldWidth > 0)
+    if (byMiddle)
+        // (the frames of an enlarged page lie in rows and columns: a share of their number is another place)
+        _frame = placeOf(middlePage, middle);
+    else if (_frame > 0 && leafing() == PB_PAGE_LEAF_RIBBON && oldWidth > 0)
         _frame = (int)((lInt64)_frame * rc.width() / oldWidth);
     else if (oldFrames > 1) {
         std::vector<PbPageView> frames;
@@ -2070,6 +2267,7 @@ void PbPageWindow::showMenu()
     lvRect rc = _wm->getScreen()->getRect();
     lString32 caption = tr(_doc->kind() == PB_PAGEDOC_PDF ? "PDF" : "DjVu");
     OpdsMenu * menu = new OpdsMenu(_wm, caption, rc, false);
+    menu->setPanel(true);   // over the page on a large screen, as the settings
     menu->setupRows(true);
     menu->setCloseCommand(PB_PAGEVIEW_CMD_CLOSE);
     // The search of the text of the pages. The touch menu has this list where a book has the
@@ -2108,6 +2306,7 @@ void PbPageWindow::showScaleList()
 {
     lvRect rc = _wm->getScreen()->getRect();
     OpdsMenu * menu = new OpdsMenu(_wm, tr("Scale"), rc, false);
+    menu->setPanel(true);
     menu->setupRows(true);
     menu->setCloseCommand(PB_PAGEVIEW_CMD_CLOSE);
     static const char * const notes[PB_PAGE_SCALE_COUNT] = {
@@ -2149,7 +2348,7 @@ void PbPageWindow::screenParts(std::vector<ScreenPart> & parts)
     typedef ScreenPart Part;
     parts.clear();
     const int H = _pageRc.height();
-    if (_leafing == PB_PAGE_LEAF_RIBBON) {
+    if (leafing() == PB_PAGE_LEAF_RIBBON) {
         // as drawRibbon lays the strips out
         const int count = _doc->pageCount(), gap = ribbonGap();
         int y = 0;
@@ -2344,7 +2543,6 @@ void PbPageWindow::dictDrawPage(LVDrawBuf * canvas)
 // under the page goes to the next and to the previous screen that has one. A page is read when
 // the search comes to it: a file of a thousand pages is not read whole to find the next place.
 
-enum { FIND_CLOSE = 0, FIND_LABEL, FIND_LIST, FIND_PREV, FIND_NEXT, FIND_COUNT };
 
 struct PbPageWindow::StopsOf : public PbPageStops {
     PbPageWindow * window;
@@ -2428,7 +2626,7 @@ void PbPageWindow::searchStops(int page, std::vector<int> & stops)
     // A place the scale does not show is no stop: the scales of the content leave the margins
     // out, and with them a running title (found on the PC bench: the title of the book at the
     // top of every page was a stop with nothing to see on 70 screens of 106).
-    if (_leafing == PB_PAGE_LEAF_RIBBON) {
+    if (leafing() == PB_PAGE_LEAF_RIBBON) {
         // the row of the strip the middle of a place lies at: the strip is the page turned by its
         // angle, q = R(angle) * p (renderStrip)
         PbPageStrip strip;
@@ -2474,7 +2672,7 @@ void PbPageWindow::searchStops(int page, std::vector<int> & stops)
 
 void PbPageWindow::screenEnd(int & page, int & row)
 {
-    if (_leafing != PB_PAGE_LEAF_RIBBON) {
+    if (leafing() != PB_PAGE_LEAF_RIBBON) {
         page = _page;
         row = _frame + 1;
         return;
@@ -2511,7 +2709,7 @@ void PbPageWindow::searchGo(int page, int pos, int direction)
 {
     _lineRow = 0;
     _page = page;
-    if (_leafing == PB_PAGE_LEAF_RIBBON) {
+    if (leafing() == PB_PAGE_LEAF_RIBBON) {
         // the place a quarter of the screen under its top
         const int above = _pageRc.height() / 4;
         _frame = pos > above ? pos - above : 0;
@@ -2568,6 +2766,9 @@ void PbPageWindow::searchStart(const lString32 & typed)
     if (CRLog::isInfoEnabled())
         CRLog::info("search over the pages: the first place on the page %d of %d, %d pages read in %.0f ms", page + 1,
                     count, _findLooked, nowMs() - _findStarted);
+    if (!was)
+        _key = FIND_NEXT;
+    panelKeys();
     // a place on the screen shown: the screen stays
     if (!here)
         searchGo(page, pos, 1);
@@ -2636,7 +2837,7 @@ void PbPageWindow::showFoundList()
     if (_listMore)
         caption << U"+";
     OpdsMenu * menu = new OpdsMenu(_wm, caption, rc, false);
-    const int rows = menu->setupRows(true);
+    menu->setupRows(true);
     menu->setCloseCommand(PB_SEARCHLIST_CMD_CLOSE);
     int first = -1;
     for (size_t i = 0; i < _listPages.size(); i++) {
@@ -2650,6 +2851,9 @@ void PbPageWindow::showFoundList()
     if (_listMore)
         menu->addItem(new OpdsItem(menu, PB_SEARCHLIST_CMD_CLOSE, tr("The first 500 places are shown"),
                                    lString32::empty_str));
+    const int rows = menu->rowsFor(menu->getItems().length());
+    if (first >= 0 && rows > 0)
+        menu->setFirstRow(first % rows);
     activate(_wm, menu, first > 0 && rows > 0 ? first / rows : 0);
 }
 
@@ -2677,8 +2881,9 @@ void PbPageWindow::searchEnd()
         _found[i].boxes.clear();
     }
     _findPressed = false;
+    panelKeys();
     // the page part takes the room of the panel back; "next page at once" has one frame again
-    const int frame = _leafing == PB_PAGE_LEAF_PAGE ? 0 : _frame;
+    const int frame = leafing() == PB_PAGE_LEAF_PAGE ? 0 : _frame;
     layout();
     _frame = frame;
     changed();
@@ -2772,6 +2977,7 @@ void PbPageWindow::drawSearchPanel(LVDrawBuf * canvas)
     LVFontRef font = pageWindowFont(_findPanel * 2 / 5);
     pbPanelList(canvas, rects[FIND_LIST], font, tr("List"));
     pbPanelField(canvas, rects[FIND_LABEL], font, _findTyped);
+    pbPanelKey(canvas, rects[_key < FIND_COUNT ? _key : (int)FIND_NEXT]);
 }
 
 bool PbPageWindow::searchTouch(int x, int y, CRGUITouchEventType evType)
@@ -2792,17 +2998,33 @@ bool PbPageWindow::searchTouch(int x, int y, CRGUITouchEventType evType)
     _findPressed = false;
     std::vector<lvRect> rects;
     searchButtons(rects);
-    if (rects[FIND_CLOSE].isPointInside(pt))
-        searchEnd();
-    else if (rects[FIND_LABEL].isPointInside(pt))
-        _wm->postCommand(MCMD_SEARCH, 0);
-    else if (rects[FIND_LIST].isPointInside(pt))
-        showFoundList();
-    else if (rects[FIND_PREV].isPointInside(pt))
-        searchMove(-1);
-    else if (rects[FIND_NEXT].isPointInside(pt))
-        searchMove(1);
+    for (int i = 0; i < FIND_COUNT; i++)
+        if (rects[i].isPointInside(pt)) {
+            searchPress(i);
+            break;
+        }
     return redrawAfterTouch();
+}
+
+void PbPageWindow::searchPress(int button)
+{
+    switch (button) {
+    case FIND_CLOSE: searchEnd(); break;
+    case FIND_LABEL: _wm->postCommand(MCMD_SEARCH, 0); break;
+    case FIND_LIST: showFoundList(); break;
+    case FIND_PREV: searchMove(-1); break;
+    case FIND_NEXT: searchMove(1); break;
+    }
+}
+
+void PbPageWindow::panelKeys()
+{
+    if (!CRMenu::keysOnly())
+        return;
+    CRGUIAcceleratorTableRef acc;
+    if (_adjust || searching())
+        acc = _wm->getAccTables().get("panel");
+    setAccelerators(acc.isNull() ? main_win->getAccelerators() : acc);
 }
 
 // ------------------------------------------------------------------------------------ bookmarks
@@ -2871,7 +3093,7 @@ public:
     /// The row marked when the list opens: the bookmark of the page shown, or the empty place.
     /// It was set with setCurItem and then lost: CRMenu::activated marked the first row.
     void setInitial(int at) { _initial = at; }
-    virtual int getDefaultSelectionIndex() { return _initial < _items.length() ? _initial : -1; }
+    virtual int getDefaultSelectionIndex() { return _initial >= 0 && _initial < _items.length() ? _initial : keysOnly() && _items.length() > 0 ? 0 : -1; }
     virtual void activated()
     {
         CRFullScreenMenu::activated();
@@ -2971,7 +3193,8 @@ public:
             closeMenu(PB_PAGEVIEW_CMD_CLOSE);
             return true;
         }
-        if (command == MCMD_CANCEL) {
+        // (Left on the first screen leaves the list too: the menu closed with its own command, which opens it again)
+        if (command == MCMD_CANCEL || command == MCMD_OK || (command == MCMD_PREV_PAGE && _topItem == 0)) {
             closeMenu(PB_PAGEVIEW_CMD_CLOSE);
             return true;
         }

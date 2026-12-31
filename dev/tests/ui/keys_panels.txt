@@ -1,0 +1,50 @@
+# the keys alone over a PDF: the view of the page from the main menu, "Set the frame": its buttons by Left and Right, its rows by Up
+# and Down, OK presses; the frame kept; the panel of the search: the list of the places
+wait 4500
+key 20
+wait 1200
+shot 01page
+key 26
+wait 1200
+key 17
+wait 700
+shot 02menu
+key 10
+wait 1500
+shot 03view
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+shot 04row
+key 10
+wait 1500
+shot 05frame
+key 10
+wait 1200
+shot 06larger
+key 18
+wait 900
+shot 07down
+key 20
+wait 900
+shot 08right
+key 17
+wait 900
+key 17
+wait 900
+shot 09up
+key 27
+wait 1200
+shot 10left
+quit
+#after ! grep -q "exit 139" ui.log
+#after ! same 02menu 03view
+#after ! same 04row 05frame
+#after ! same 05frame 06larger
+#after ! same 06larger 07down
+#after ! same 07down 08right
+#after ! same 08right 09up
+#after same 01page 10left

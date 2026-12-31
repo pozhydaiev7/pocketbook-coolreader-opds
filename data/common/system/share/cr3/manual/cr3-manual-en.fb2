@@ -84,7 +84,7 @@
     <p>• <strong><emphasis>line</emphasis></strong> – move a finger across the screen;</p>
     <p>• <strong><emphasis>pinch</emphasis></strong> – move two fingers together or apart.</p>
     <empty-line/>
-    <p>A vertical swipe changes the front light, a horizontal swipe turns the page, a pinch changes the font size.</p>
+    <p>A vertical swipe changes the front light, a horizontal swipe turns the page, a pinch changes the font size, and in a PDF or a DjVu the size of the page.</p>
     <empty-line/>
     <p>Full-screen service windows have a status line at the bottom. A tap to the left or right of the page number turns the pages of the list; the arrow on the left closes the window.</p>
     <empty-line/>
@@ -116,6 +116,8 @@
      <p>• In service windows <strong>Menu</strong> confirms, a long press cancels the choice or closes the window. <strong>Next/Prev</strong> turn pages; <strong>Prev</strong> usually also closes the first or the only window.</p>
      <p>• <strong>Home</strong> keeps the default PocketBook action.</p>
     </cite>
+    <p>Without a touch screen everything is opened with the keys. In the menus and the lists a black bar at the left shows the chosen row: Up and Down move it, Left and Right turn the screens, OK chooses, Back closes, a long press of Back returns from the settings to the page at once. A long press of OK opens the menu of a row in the file manager, and opens or closes a section in the contents.</p>
+    <p>On the panels at the bottom of a page (the search, the frame of a PDF, a picture) the chosen button has a frame: Left and Right change it, OK presses it. The file manager, the links and the pictures of the page, and the view of the page in a PDF or a DjVu are opened from the main menu.</p>
    </section>
    <section>
     <title>
@@ -201,7 +203,7 @@
      <p>File manager</p>
     </title>
     <p>The folder icon in the top row of the reading menu (right of "Home") opens the file manager of the program: the folders of the reader and the books in them, without going to the PocketBook library.</p>
-    <p>The first screen: "<emphasis>Recent books</emphasis>", "<emphasis>Internal storage</emphasis>", "<emphasis>SD card</emphasis>" (when one is in) and the favourite folders. A tap opens a folder or a book. The arrow of the title goes one level up, and from the first screen back to the book; a long press on that arrow goes back to the book at once. A long list is turned with the arrows in the top right corner.</p>
+    <p>The first screen: "<emphasis>Recent books</emphasis>", "<emphasis>Internal storage</emphasis>", "<emphasis>SD card</emphasis>" (when one is in) and the favourite folders. A tap opens a folder or a book. The arrow of the title goes one level up, and from the first screen back to the book; a long press on that arrow goes back to the book at once. A long list is turned with the bar at the bottom of the screen or by a swipe.</p>
     <p>A row of a book: the cover (or a plate with the format), the title, the author, the series with its number and, in small letters, what has been read, the format, the size and the date of the file. The titles, authors, series and covers are read from FB2 books (also FB2 in ZIP) and EPUB books; books of other formats are shown by their file names. The covers come a moment after the list; what has been read is kept, and the next time the folder is shown at once. A row of a folder: how many books and folders are in it.</p>
     <p>A long press on a row opens its menu: for a book "<emphasis>Open</emphasis>", "<emphasis>Book information</emphasis>", "<emphasis>Delete the book</emphasis>" (after a question; the open book cannot be deleted); for a folder "<emphasis>Open</emphasis>" and "<emphasis>Add to favourites</emphasis>" or "<emphasis>Remove from favourites</emphasis>". The favourite folders are on the first screen. The last line of the menu, "<emphasis>Cancel</emphasis>", closes it with nothing done.</p>
     <p>When the program is left with the file manager on the screen, the item "CoolReader" of the Applications screen opens it again at the same place. The settings of the manager are in the folder "<emphasis>File manager settings</emphasis>" of the settings menu.</p>
@@ -246,7 +248,7 @@
     </title>
     <p>A short tap on this item of the reading menu opens the list of the bookmarks of the book; a long tap sets a bookmark on the current page.</p>
     <empty-line/>
-    <p>In the list you can make new bookmarks and go to the pages of the old ones. After the last bookmark there is one empty row for the next one. On a touch screen no row is marked when the list opens; a tap marks the row it chooses with a triangle. On a reader without a touch screen the triangle is moved with the keys.</p>
+    <p>In the list you can make new bookmarks and go to the pages of the old ones. After the last bookmark there is one empty row for the next one. On a reader without a touch screen a black bar at the left shows the chosen row, the keys move it.</p>
     <empty-line/>
     <p>When a bookmark is set from the list (a tap on an empty row, or «Set bookmark»), the keyboard for its name opens first. The name tells what the bookmark was set for, and it may be left out: the keyboard confirmed with no text sets a bookmark without a name, and the keyboard left sets no bookmark and shows the list again. The name is shown in the first line after the page and the percent, before the chapter; the second line is the text the page begins with.</p>
     <p>The name of a bookmark that is there is changed by «Bookmark name» of the context menu; to take it off, type a space in its place. A long tap on the bookmark icon of the reading menu sets a bookmark at once, without a name.</p>
@@ -327,7 +329,7 @@
     <p>A catalog closed by a password (a library of Calibre, a catalog that gives its files to the users it knows): «<emphasis>Login...</emphasis>» and «<emphasis>Password...</emphasis>» in the card of the catalog. They are sent to the server of that catalog only; «<emphasis>Forget login and password</emphasis>» clears them. When the server does not let you in, the card of the catalog opens with a message.</p>
     <subtitle>Navigation</subtitle>
     <p>The arrow in the caption and the first row of every screen go one level up; from the start page of the catalog, back to the book.</p>
-    <p>In a list of books each book takes two lines: the title and the author. A long list is turned with the arrows in the top right corner, the screen number is between them. The row «<emphasis>Catalog menu</emphasis>» opens the menu: back to the list, search, catalog start page, other catalog, catalog address.</p>
+    <p>In a list of books each book takes two lines: the title and the author. A long list is turned with the bar at the bottom of the screen or by a swipe, the screen number is in the middle of the bar. The row «<emphasis>Catalog menu</emphasis>» opens the menu: back to the list, search, catalog start page, other catalog, catalog address.</p>
     <image l:href="#i_026.png"/>
     <subtitle>Search</subtitle>
     <p>The search takes two steps, as the catalog serves it: first choose what to look for (authors or books), then the list of results opens.</p>
@@ -382,7 +384,7 @@
      <image l:href="#i_026.png"/>
      <subtitle>Default font face</subtitle>
      <p>A list of all fonts on the device, system and user ones, each shown in its own letters. Under the list is a sample: a sentence with every letter of the alphabet and the digits.</p>
-     <p>A tap on a font chooses it: the font gets a triangle mark and the sample is drawn with it. The font of the book has the note «in the book». The screens of the list are turned with the arrows of the title or by a swipe.</p>
+     <p>A tap on a font chooses it: the font gets a triangle mark and the sample is drawn with it. The font of the book has the note «in the book». The screens of the list are turned with the bar at the bottom of the screen or by a swipe.</p>
      <p>The font chosen is set when you leave the list (the back arrow at the title or the Back key), and the book is laid out again. To keep the font of the book, tap the font with the note «in the book» before leaving.</p>
      <p><emphasis>Value:</emphasis> list of fonts</p>
      <image l:href="#i_026.png"/>
@@ -571,6 +573,10 @@
      <p>The time without actions after which the program enters the power saving mode.</p>
      <p><emphasis>Value:</emphasis> off / 1 minute to 2 hours</p>
      <image l:href="#i_026.png"/>
+     <subtitle>Menu and settings</subtitle>
+     <p>On screens of 7 inches and more the main menu and the settings open in a window over the page. The arrow of the title goes one step back, the cross at the right returns to the page at once from any depth, and a tap on the page beside the window does the same. What was changed is kept. On screens of up to 6 inches they always take the whole screen, and there is no such item.</p>
+     <p><emphasis>Value:</emphasis> over the page / on the whole screen</p>
+     <image l:href="#i_026.png"/>
      <subtitle>Prepare next page</subtitle>
      <p>While a page is read, the program draws the next one in memory, so that a page turn only has to show it. It happens after a short pause without taps, and not while you leaf through the book quickly. Turn it off if page turns have become slower or the battery runs down faster on your device.</p>
      <p><emphasis>Value:</emphasis> on / off</p>
@@ -621,6 +627,7 @@
      <image l:href="#i_026.png"/>
      <subtitle>Menu</subtitle>
      <p>The menu is the one of a book: icons at the top and the page bar at the bottom. The icons: home, contents (those of the file, when it has them), bookmarks (a long tap sets and takes off the bookmark of the page), dictionary, view of the page, OPDS catalog, reading statistics, rotation, settings. The bar at the bottom goes to any page; the chapters of the file are marked on it and the current one is named. The icon "view of the page" stands in the place of the search and opens a list: scale, leafing, set the frame, "View as a book", go to a page, book info, close the book. The main menu (its key, a long press of «Menu», a tap zone) is the one of a book; its first item, «View as a book», opens the book of a file with text. The action «PDF and DjVu: book or original» goes from the book to the pages and back: it can be put on a tap zone or in the main menu (a device without the key «Menu»). The search and the citations work on the text of a book: in the view of the original such rows of the main menu are gray and cannot be chosen. The list of the recent books, the manual and the table of the keys work as over a book.</p>
+     <p>Above the page bar there is a row for the zoom: "−" and "+" make the page smaller and larger, the percent is shown between them, "Fit width" and "Whole page" change the view at once. The menu stays open meanwhile. A pinch enlarges the page too. The usual page turning goes over an enlarged page. The zoom is for all pages while the file is open; "Set the frame" keeps it for good.</p>
      <image l:href="#i_026.png"/>
      <subtitle>Dictionary and bookmarks</subtitle>
      <p>The dictionary works over the pages of a file with text (a PDF with text, a DjVu with a text layer): the zone of the dictionary looks up the word under the finger, the icon of the dictionary takes the first word of the screen. The word is marked on the page; the arrows go to the word beside it and to the line above or under, a page turn turns the pages under the window. On a page without text (a scan) the window opens with the search: the word is typed.</p>

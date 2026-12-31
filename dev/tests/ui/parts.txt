@@ -1,0 +1,34 @@
+# a catalog that gives its list in parts of 30 books (opds_server.py, /parts): the screens go on into the next part by the
+# bar and by a swipe, and back
+wait 4500
+tap 702 900
+wait 700
+tap 902 50
+wait 1500
+tap 400 175
+wait 2500
+shot 01catalog
+tap 400 870
+wait 4000
+shot 02first
+tap 1060 1820
+wait 3500
+shot 03second
+tap 1060 1820
+wait 3500
+shot 04third
+swipe 1000 700 500 720
+wait 3500
+shot 05fourth
+swipe 500 700 1000 720
+wait 2500
+shot 06third
+tap 340 1820
+wait 2500
+shot 07second
+tap 40 40
+wait 2500
+shot 08catalog
+quit
+#after differ '0[1-5]*.pgm'
+#after ! grep -q "exit 139" ui.log

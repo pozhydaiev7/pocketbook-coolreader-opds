@@ -93,6 +93,10 @@ enum CRPbCommands {
     PB_CMD_VIEW_PICTURE,
     // the citations of all books (pb_quotes.h); param 1: from those of the open book
     PB_CMD_ALL_QUOTES,
+    // What only a touch opened: the pictures of the page one after another (pb_imageview.h), the list of the view of a
+    // page of a PDF or a DjVu (PbPageWindow::showMenu).
+    PB_CMD_PAGE_PICTURE,
+    PB_CMD_PAGE_VIEW,
 
     PB_CMD_NONE
 };
@@ -170,13 +174,16 @@ enum CRPbCommands {
 #define PROP_POCKETBOOK_PAGES_ORIENTATION "cr3.pocketbook.pages.orientation"
 // a dotted line where the screen before ended, after a page turn "by frames" or "as a ribbon"
 #define PROP_POCKETBOOK_PAGES_LAST_LINE "cr3.pocketbook.pages.last.line"
+// The settings, the main menu and the list of the view of a PDF or DjVu page on a screen larger than six inches:
+// 1 a window over the page (the default), 0 the whole screen. (CRMenu::setPanel)
+#define PROP_POCKETBOOK_MENU_WINDOW "cr3.pocketbook.menu.window"
 // PbOpenWith (pb_openwith.h): read from the list of the firmware at every start, written to it when changed
 #define PROP_POCKETBOOK_PDF_OPEN_WITH "cr3.pocketbook.pdf.openwith"
 #define PROP_POCKETBOOK_DJVU_OPEN_WITH "cr3.pocketbook.djvu.openwith"
 
 #define PB_CR3_CACHE_SIZE (0x100000 * 64)
 
-#define CR_PB_VERSION "0.0.9.3-opds-alpha3"
+#define CR_PB_VERSION "0.0.9.3-opds-alpha4"
 #define CR_PB_BUILD_DATE "2026-12-31"
 
 // Two switches for a package handed to a tester by hand and not published (the colour line had
@@ -315,7 +322,14 @@ void pbFirmwareMenuClosed(int index);
 
 // Opens the firmware on-screen keyboard safely from a CR3 menu command (see CRPocketBookKeyboardWindow).
 // The handler gets the entered text, or an empty string/NULL on cancel.
-void pbOpenKeyboard(const char * title, char * buffer, int maxlen, void (*handler)(char *));
+void pbOpenKeyboard(const char * title, char * buffer, int maxlen, void (*handler)(char *), int flags = 0);
+/// The box for the number of a page, from 1, with the number of this page in it. now: over the touch menu,
+/// which has closed itself; otherwise the box waits for the end of the touch that asked for it.
+void pbAskPage(int page, bool now);
+/// the diagonal of the screen
+float pbScreenInches();
+/// a screen that has room for a menu over the page (over six inches)
+bool pbLargeScreen();
 
 // A message of the firmware shown a moment later, over the window the command that asks for it
 // opens or goes back to (shown at once, it was drawn over by that window and gone at once).

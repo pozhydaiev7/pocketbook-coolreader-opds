@@ -36,6 +36,8 @@ protected:
     virtual void draw();
     // a text in a frame; without the frame it is the book, which has the colors of the page
     virtual bool darkAtNight() { return _showFrame; }
+    // (the page of the book turns by taps, it has no bar)
+    virtual int scrollPages() { return _showFrame ? _pages : 1; }
 public:
 
     int getLastNavigationDirection() { return _lastNavigationDirection; }

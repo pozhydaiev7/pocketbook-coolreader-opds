@@ -279,6 +279,10 @@ bool CRRecentBooksMenu::removeItem( int index )
 		_pageUpdate = true;
 		_selectedItem = _items.length() -1;
 	}
-    setCurPage( (_items.length()-1) /  _pageItems );
+    // (the screen stays: it jumped to the last one)
+    if ( _selectedItem >= _items.length() )
+        _selectedItem = _items.length() - 1;
+    _pageUpdate = true;
+    setCurPage( getCurPage() );
     return true;
 }

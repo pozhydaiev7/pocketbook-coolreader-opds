@@ -3,9 +3,12 @@
 # firmware library of fakeink.cpp. Nothing of the machine is changed: the folders of the reader are mounted in a
 # namespace of this run alone.
 #   run.sh <script> [folder with files for /mnt/ext1]     pictures and the log: ~/PBDEV/bench/ui/last-<script name>
-# A script, one command a line: tap X Y | long X Y | swipe X Y X2 Y2 | key N | menu TEXT (a row of a menu of the
-# firmware, "-" closes it) | answer N (the button of a question) | type TEXT (the keyboard) | expect TEXT (a window of
-# the firmware shows it) | wait MS | pause MS (the same, also with UI_FAST=1, which ends a wait when the program is idle) | shot NAME | quit.
+# A script, one command a line: tap X Y | tap NAME (a row by the beginning of its
+# text, #3 the third row, @back, @next, @prev; use it where there is a name: it outlives a change of the look) | long X Y | long NAME | swipe X Y X2 Y2 | pinch X Y FROM TO (two
+# fingers so many pixels apart) | key N | menu TEXT (a row of a menu of the
+# firmware, "-" closes it) | answer N (the button of a question) | type TEXT (the keyboard) | expect TEXT (the open
+# window of the firmware has it; without one: the window of the program has a row or a button of this NAME) | wait MS (of the clock of
+# the program, which jumps over the time with nothing to do: fakeink.cpp) | shot NAME | quit.
 # "#after COMMAND": checked when the program has ended. X and Y are pixels of the screen: UI_SIZE, 1404x1872.
 HERE=$(cd "$(dirname "$0")" && pwd); R=$(cd "$HERE/../../.." && pwd); P=~/PBDEV
 NAME=$(basename "$1" .txt); U=$P/bench/ui; S=$P/SDK_481/arm-obreey-linux-gnueabi/sysroot
@@ -18,7 +21,7 @@ mkdir -p "$U"
 exec 9> "$U/library.lock"; flock 9
 if [ "$HERE/fakeink.cpp" -nt "$U/libinkview.so" ]; then
     $P/SDK_481/bin/arm-obreey-linux-gnueabi-g++ -O1 -w -shared -fPIC -Wl,-soname,libinkview.so -I$S/usr/local/include -I$S/usr/include/freetype2 -I$S/usr/include \
-        "$HERE/fakeink.cpp" -o "$U/libinkview.so" -L$S/usr/lib -lfreetype -lrt || exit 1
+        "$HERE/fakeink.cpp" -o "$U/libinkview.so" -L$S/usr/lib -lfreetype -lrt -ldl -lpthread || exit 1
 fi
 exec 9>&-
 # the storage as the package makes it, the skins and translations of the last build
@@ -32,7 +35,10 @@ PY
 [ -d "$O/ext1/system" ] || mv "$O/ext1/System" "$O/ext1/system" 2>/dev/null
 cp "$(dirname "$APP")"/*.cr3skin "$O/ext1/system/share/cr3/skins/"
 for l in ru uk; do msgfmt -o "$O/ext1/system/share/cr3/i18n/$l.mo" "$R/cr3gui/po/cr3_$l.po" || exit 1; done
+cp "$R"/data/firmware-specific/pro5/system/share/cr3/keymaps/*.ini "$O/ext1/system/share/cr3/keymaps/"    # (those of the sources, not of the package)
 mkdir -p "$O/ext1/system/config/cr3"; printf 'language=%s\n' "${UI_LANG:-ru}" > "$O/ext1/system/config/global.cfg"
+# UI_KEEP_TURN=1: the program keeps an orientation of its own (cr3.pocketbook.orientation=1: turned to the side)
+[ -n "$UI_KEEP_TURN" ] && echo keeporient=1 >> "$O/ext1/system/config/global.cfg"
 printf "${SETTINGS:-}" > "$O/ext1/system/config/cr3/cr3.ini"
 # CRLOG=TRACE (INFO...): the log of the program, after/cr3log.log
 [ -n "$CRLOG" ] && printf 'crengine.log.filename=/mnt/ext1/cr3log.log\ncrengine.log.level=%s\ncrengine.log.autoflush=1\n' "$CRLOG" > "$O/ext1/system/share/cr3/crlog.ini"
@@ -57,6 +63,13 @@ unshare -m bash -c "
 rm -f "$O/ext1.img" "$O/ext2.img"
 # what must be true after the run: the lines "#after COMMAND" of the script, run in the folder of the run
 # (after/ is /mnt/ext1, ext2/ the card, shots/ the pictures)
+# alike A B X: two pictures alike from the column X on (the mark of the row the keys start from stands before it)
+alike() { python3 -I - "$@" <<'PY'
+import sys
+a, b = (open(f, 'rb').read()[-1404 * 1872:] for f in sys.argv[1:3]); x = int(sys.argv[3])
+sys.exit(any(a[y * 1404 + x:(y + 1) * 1404] != b[y * 1404 + x:(y + 1) * 1404] for y in range(1872)))
+PY
+}
 # night: every picture of a run in the night mode is dark, but for the frames of a picture in a book
 dark() { python3 -I - "$@" <<'PY'
 import glob, sys
@@ -86,7 +99,9 @@ w = int(a.split()[1]); sys.exit(a[-(len(a) - 40 - w * 40):] != b[-(len(b) - 40 -
 PY
 }
 ( cd "$O"; grep '^#after ' script | cut -c8- | while read -r line; do if eval "$line" > /dev/null 2>&1; then echo "ok: $line"; else echo "FAIL: $line"; fi; done ) >> "$O/ui.log"
-# the program must be the one of the sources
+# the program must be the one of the sources (suite.sh looks once for all its runs: it takes seconds)
+if [ -z "$UI_SUITE" ]; then
 diff -rq --strip-trailing-cr "$R/cr3gui/src" "$P/sources/cr3-line-master/cr3gui/src" | sed 's/^/WARNING: newer than the program: /' | head -5 | tee -a "$O/ui.log"
 for d in include src; do diff -rq --strip-trailing-cr "$R/crengine/$d" "$P/sources/cr3-line-master/crengine/$d"; done | sed 's/^/WARNING: newer than the program: /' | head -5 | tee -a "$O/ui.log"
+fi
 grep "FAIL\|WARNING\|^exit" "$O/ui.log"; [ -z "$(grep FAIL "$O/ui.log")" ] && grep -q "^exit 0" "$O/ui.log"

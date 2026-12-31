@@ -3843,3 +3843,47 @@ msgstr "Свій для парних і непарних сторінок"
 #: ../src/settings.cpp
 msgid "Line where the last screen ended"
 msgstr "Лінія кінця попереднього екрана"
+
+#: ../src/cr3pocketbook.cpp
+msgid "Fit width"
+msgstr "За шириною"
+
+#: ../src/settings.cpp
+msgid "Menu and settings"
+msgstr "Меню та налаштування"
+
+#: ../src/settings.cpp
+msgid "Over the page"
+msgstr "Поверх сторінки"
+
+#: ../src/settings.cpp
+msgid "On the whole screen"
+msgstr "На весь екран"
+
+#: ../src
+msgid "No favourite folders. A long press of OK on a folder adds it."
+msgstr "Обраних тек немає. Довге натискання OK на теці додає її."
+
+#: ../src
+msgid "Open the folder to copy or move to in panel $1: the menu of a long press of OK opens it."
+msgstr "Відкрийте теку призначення в панелі $1: її відкриває меню довгого натискання OK."
+
+#: ../src
+msgid "Opened first"
+msgstr "Відкривається першим"
+
+#: ../src
+msgid "PDF and DjVu: view of the page"
+msgstr "PDF і DjVu: вигляд сторінки"
+
+#: ../src
+msgid "Pictures of the page"
+msgstr "Картинки сторінки"
+
+#: ../src
+msgid "No pictures on this page"
+msgstr "На цій сторінці немає картинок"
+
+#: ../src
+msgid "File manager"
+msgstr "Файловий менеджер"

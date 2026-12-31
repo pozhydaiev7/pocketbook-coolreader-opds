@@ -6,16 +6,18 @@ tap 702 900
 wait 700
 tap 1310 50
 wait 1200
-tap 500 150
+tap 500 357
 wait 1000
-tap 500 300
+tap 500 497
 wait 1000
 shot 1sizes
-tap 500 600
+tap 500 464
 wait 1000
-tap 40 40
+tap 195 240
 wait 1000
-tap 40 40
+tap 195 240
+wait 1000
+tap 195 240
 wait 14000
 shot 2laidout
 tap 702 900

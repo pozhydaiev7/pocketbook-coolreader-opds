@@ -1,0 +1,83 @@
+# the keys alone: a bookmark set with a name, another one, the list goes to it, renamed and deleted from the menu of a row
+# (the key Home opens it as the long OK does)
+wait 4000
+key 20
+wait 700
+key 20
+wait 700
+key 10
+wait 1200
+menu Перейти к закладке
+wait 1500
+key 18
+wait 700
+shot 01empty
+key 10
+wait 1200
+pause 500
+expect Название
+type Первая
+wait 1500
+key 20
+wait 700
+key 20
+wait 700
+key 20
+wait 700
+shot 02page
+key 10
+wait 1200
+menu Перейти к закладке
+wait 1500
+key 18
+wait 700
+shot 03place
+key 10
+wait 1200
+type Вторая
+wait 1500
+key 10
+wait 1200
+menu Перейти к закладке
+wait 1500
+shot 04here
+key 17
+wait 700
+shot 05first
+key 10
+wait 1200
+shot 06gone
+key 10
+wait 1200
+menu Перейти к закладке
+wait 1500
+key 26
+wait 1200
+expect Удалить
+menu Название
+wait 1500
+type Третья
+wait 1500
+shot 07renamed
+key 18
+wait 700
+key 17
+wait 700
+key 26
+wait 1200
+menu Удалить
+wait 1500
+shot 08deleted
+key 27
+wait 1200
+shot 09book
+quit
+#after ! grep -q "exit 139" ui.log
+#after python3 -I $HERE/keys.py bar 01empty
+#after python3 -I $HERE/keys.py bar 04here 05first
+#after ! same 02page 06gone
+#after same 06gone 09book
+#after ! same 07renamed 08deleted
+#after python3 -I $HERE/keys.py none 06gone 09book
+#after [ "$(grep -c "Третья\|Первая" after/system/state/cr3/.cr3hist)" = 0 ]
+#after grep -q "Вторая" after/system/state/cr3/.cr3hist

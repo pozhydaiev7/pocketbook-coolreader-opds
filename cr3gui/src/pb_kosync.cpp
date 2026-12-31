@@ -942,6 +942,7 @@ void PbKosync::showMenu(CRGUIWindowManager * wm)
     kosync::Account a = account();
     lvRect rc = wm->getScreen()->getRect();
     OpdsMenu * menu = new OpdsMenu(wm, tr("Reading position sync"), rc, false);
+    menu->setPanel(false);  // a screen of the settings
     menu->setupRows(true);
     menu->setCloseCommand(PB_KOSYNC_CMD_CLOSE);
     menu->add(PB_KOSYNC_CMD_CLOSE, lString32(MARK_PREV) + (_fromSettings ? tr("Back to settings") : tr("Back to the book")));
@@ -972,6 +973,7 @@ void PbKosync::showMenu(CRGUIWindowManager * wm)
         menu->add(PB_KOSYNC_CMD_QUEUE, text, tr("Send them now"));
     }
     menu->add(PB_KOSYNC_CMD_LOGOUT, tr("Forget login and password"));
+    menu->keepRow();
     activate(wm, menu);
 }
 

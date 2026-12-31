@@ -144,6 +144,7 @@ void PbFontPick::show(CRGUIWindowManager * wm)
     OpdsMenu * menu = new OpdsMenu(wm, caption, rc, true);
     // Rows of two lines, as high as the rows of the other lists of the program. With rows of
     // one line and a sample two fifths of the screen high the list looked squashed (a tester).
+    menu->setPanel(false);  // a screen of the settings
     int rows = menu->setupRows(true);
     _menu = menu;
     // The rows of the screen: the values, the sample. No row "Back to settings": the arrow at
@@ -162,6 +163,9 @@ void PbFontPick::show(CRGUIWindowManager * wm)
     }
     if (panelRows > rows - 2)
         panelRows = rows - 2;
+    rows = menu->rowsFor((int)_values.size(), panelRows);
+    if (panelRows > rows - 2)
+        panelRows = rows - 2;
     int perScreen = rows - panelRows;
     // another number of values on a screen: the screen with the value of the sample again
     if (perScreen != _perScreen) {
@@ -177,7 +181,6 @@ void PbFontPick::show(CRGUIWindowManager * wm)
     menu->setCloseCommand(PB_FONTPICK_CMD_CLOSE);
     menu->setPageCommands(PB_FONTPICK_CMD_PREV, PB_FONTPICK_CMD_NEXT);
     menu->setScreens(_screen, screens);
-    menu->setSwipeTurnsScreens(true);
 
     int size = menu->titleFont->getSize();
     for (int n = 0; n < perScreen; n++) {
@@ -204,6 +207,7 @@ void PbFontPick::show(CRGUIWindowManager * wm)
         }
         menu->addItem(item);
     }
+    menu->keepRow();
     activate(wm, menu);
 }
 

@@ -296,6 +296,8 @@ void CRGUIWindowManager::updateWindow( CRGUIWindow * window )
     int index = _windows.indexOf( window );
     if ( index < 0 )
         return;
+    if ( _leaving )
+        return;
     beforeDrawing();
     lvRect coverBox;
     if  ( _windows.empty() )
@@ -309,7 +311,9 @@ void CRGUIWindowManager::updateWindow( CRGUIWindow * window )
             continue; // fully covered by top window
         if ( !rc.isEmpty() )
             drawList.add( _windows[i] );
-        if ( coverBox.isEmpty() || rc.isEmpty() || !rc.isRectInside( coverBox ) )
+        // The box grows to a window that holds it. (The other way round a menu over the pages of a PDF kept the box
+        // at the menu: the empty book under those pages was not covered, and was drawn over them.)
+        if ( !rc.isEmpty() && ( coverBox.isEmpty() || rc.isRectInside( coverBox ) ) )
             coverBox = rc;
     }
     while ( !drawList.empty()  ) {
@@ -324,8 +328,36 @@ void CRGUIWindowManager::updateWindow( CRGUIWindow * window )
     _screen->flush( false );
 }
 
+void CRGUIWindowManager::askToLeave()
+{
+    postEvent( new CRGUILeaveEvent() );
+}
+
+void CRGUIWindowManager::leaveToPage()
+{
+    if ( _leaving )
+        return;
+    _leaving = true;
+    // (a screen opened from the settings, the list of the fonts, brings the settings back when it is closed; a window that
+    // does not close ends this)
+    for ( int i=0; i<12; i++ ) {
+        CRGUIWindow * top = getTopVisibleWindow();
+        if ( top == NULL || !top->leavesToPage() )
+            break;
+        postCommand( DCMD_BUTTON_PRESSED, BTN_CLOSE );
+        processPostedEvents();
+    }
+    _leaving = false;
+    CRGUIWindow * top = getTopVisibleWindow();
+    if ( top != NULL )
+        top->setDirty();
+    update( false );
+}
+
 void CRGUIWindowManager::update( bool fullScreenUpdate, bool forceFlushScreen )
 {
+    if ( _leaving )
+        return;
     beforeDrawing();
     lvRect coverBox;
     if  ( _windows.empty() )
@@ -339,12 +371,21 @@ void CRGUIWindowManager::update( bool fullScreenUpdate, bool forceFlushScreen )
             continue; // fully covered by top window
         if ( !rc.isEmpty() )
             drawList.add( _windows[i] );
-        if ( coverBox.isEmpty() || rc.isEmpty() || !rc.isRectInside( coverBox ) )
+        // The box grows to a window that holds it. (The other way round a menu over the pages of a PDF kept the box
+        // at the menu: the empty book under those pages was not covered, and was drawn over them.)
+        if ( !rc.isEmpty() && ( coverBox.isEmpty() || rc.isRectInside( coverBox ) ) )
             coverBox = rc;
     }
+    bool below = false;
     while ( !drawList.empty()  ) {
         CRGUIWindow * w = drawList.pop();
+        if ( below && w->isPanel() ) {
+            // the page under it has just been drawn over it
+            w->drawWhole();
+            w->setDirty();
+        }
         if ( w->isDirty() || fullScreenUpdate ) {
+            below = true;
             if ( w->isVisible() )
                 flushWindowTimed( w );
             _screen->invalidateRect( w->getRect() );
@@ -613,12 +654,22 @@ bool CRGUIWindowBase::getTitleRect( lvRect & rc )
         return false;
     }
     rc.shrinkBy(skin->getBorderWidths());
+    rc.extend( -frameWidth() );
     rc.bottom = rc.top;
     CRRectSkinRef titleSkin = skin->getTitleSkin();
     if ( !titleSkin.isNull() ) {
-        rc.bottom += titleSkin->getMinSize().y;
+        int height = titleSkin->getMinSize().y;
+        if ( hasBackTitle() && height < _wm->pagingBarHeight() )
+            height = _wm->pagingBarHeight();
+        rc.bottom += height;
     }
     return !rc.isEmpty();
+}
+
+bool CRGUIWindowBase::hasBackTitle()
+{
+    CRWindowSkinRef skin = getSkin();
+    return _wm->pagingBarHeight() > 0 && _wm->getScreen()->isTouchSupported() && !skin.isNull() && !skin->getTitleSkin().isNull() && !skin->getCloseButton().isNull();
 }
 
 /// calculates status rectangle for specified window rectangle
@@ -631,6 +682,7 @@ bool CRGUIWindowBase::getStatusRect( lvRect & rc )
         return false;
     }
     rc.shrinkBy(skin->getBorderWidths());
+    rc.extend( -frameWidth() );
     rc.top = rc.bottom;
     lvPoint scrollSize = getMinScrollSize( _page, _pages );
     int h = scrollSize.y;
@@ -643,7 +695,99 @@ bool CRGUIWindowBase::getStatusRect( lvRect & rc )
     if ( scroll && rc.height()<h ) {
         rc.top = rc.bottom - h;
     }
+    const int bar = getPagingBar();
+    if ( bar > 0 && rc.height()<bar )
+        rc.top = rc.bottom - bar;
     return !rc.isEmpty();
+}
+
+// The arrows of the lists stood in the corner of the title beside the battery, 8 x 5 mm to put a finger on
+// (a reader: tricky to hit; the owner: one needs a very small finger). They are parts of a bar at the bottom
+// now, a third of the width each. The program draws it for every skin with arrows in the title, also for one
+// a reader has added; a window whose skin has them elsewhere (tabs, the status line) keeps them.
+bool CRGUIWindowBase::placeOf( const lString32 & name, lvRect & rc, lString32 & names )
+{
+    int begins = -1;
+    bool several = false;
+    const int wanted = name.startsWith( "#" ) ? name.substr( 1 ).atoi() : 0;
+    for ( int i=0; i<_controls.length(); i++ ) {
+        const lString32 one = _controls[i]->name();
+        if ( ( wanted > 0 && _controls[i]->row() == wanted ) || ( !one.empty() && one == name ) ) {
+            rc = _controls[i]->rect();
+            return true;
+        }
+        if ( one.empty() )
+            continue;
+        if ( one.startsWith( name ) ) {
+            several = begins >= 0;
+            begins = i;
+        }
+        names << one << U" | ";
+    }
+    // (the beginning of a name is enough when it is that of one row only)
+    if ( begins < 0 || several )
+        return false;
+    rc = _controls[begins]->rect();
+    return true;
+}
+
+bool CRGUIWindowBase::hasPagingBar()
+{
+    if ( _wm->pagingBarHeight() <= 0 )
+        return false;
+    CRWindowSkinRef skin = getSkin();
+    if ( skin.isNull() )
+        return false;
+    CRScrollSkinRef sskin = skin->getScrollSkin();
+    return !sskin.isNull() && sskin->getLocation()==CRScrollSkin::Title;
+}
+
+int CRGUIWindowBase::getPagingBar()
+{
+    return hasPagingBar() && scrollPages() > 1 ? _wm->pagingBarHeight() : 0;
+}
+
+void CRGUIWindowBase::drawPagingBar( const lvRect & rc )
+{
+    LVDrawBuf & buf = *_wm->getScreen()->getCanvas();
+    LVDrawStateSaver saver( buf );
+    const int line = rc.height()/45 + 1, side = rc.width()*36/100;
+    buf.FillRect( rc.left, rc.top, rc.right, rc.bottom, 0xFFFFFF );
+    buf.FillRect( rc.left, rc.top, rc.right, rc.top + line, 0x000000 );
+    lvRect prev( rc.left, rc.top + line, rc.left + side, rc.bottom );
+    lvRect next( rc.right - side, rc.top + line, rc.right, rc.bottom );
+    const int gap = rc.height()/5;
+    buf.FillRect( prev.right, prev.top + gap, prev.right + line, prev.bottom - gap, 0xAAAAAA );
+    buf.FillRect( next.left - line, next.top + gap, next.left, next.bottom - gap, 0xAAAAAA );
+    _wm->drawPagingArrow( buf, prev, false, isScrollEnabled( false ) ? 0x000000 : 0xAAAAAA, 0xFFFFFF );
+    _wm->drawPagingArrow( buf, next, true, isScrollEnabled( true ) ? 0x000000 : 0xAAAAAA, 0xFFFFFF );
+    if ( !_controlsCreated ) {
+        addControl( new CRPagingControl( this, prev, false ) );
+        addControl( new CRPagingControl( this, next, true ) );
+    }
+    LVFontRef font = getSkin()->getScrollSkin()->getFont();
+    if ( font.isNull() )
+        return;
+    const lString32 label = lString32::itoa( _page < 1 ? 1 : _page ) + U" / " + lString32::itoa( scrollPages() );
+    const int width = font->getTextWidth( label.c_str(), label.length() );
+    buf.SetTextColor( 0x000000 );
+    buf.SetBackgroundColor( 0xFFFFFF );
+    font->DrawTextString( &buf, rc.left + (rc.width() - width)/2, rc.top + line + (rc.height() - line - font->getHeight())/2,
+                          label.c_str(), label.length(), U'?', NULL, false );
+}
+
+/// the frame of a window over the page, inside its rectangle: the night mode inverts it with the window
+void CRGUIWindowBase::drawFrame()
+{
+    const int t = frameWidth();
+    if ( t <= 0 )
+        return;
+    LVDrawBuf & buf = *_wm->getScreen()->getCanvas();
+    const lvRect & rc = _rect;
+    buf.FillRect( rc.left, rc.top, rc.right, rc.top + t, 0x000000 );
+    buf.FillRect( rc.left, rc.bottom - t, rc.right, rc.bottom, 0x000000 );
+    buf.FillRect( rc.left, rc.top, rc.left + t, rc.bottom, 0x000000 );
+    buf.FillRect( rc.right - t, rc.top, rc.right, rc.bottom, 0x000000 );
 }
 
 /// calculates client rectangle for specified window rectangle
@@ -656,6 +800,7 @@ bool CRGUIWindowBase::getClientRect( lvRect & rc )
         return false;
     }
     rc.shrinkBy(skin->getBorderWidths());
+    rc.extend( -frameWidth() );
     rc.bottom = rc.top;
     lvRect titleRect;
     getTitleRect( titleRect );
@@ -741,6 +886,7 @@ bool CRGUIWindowBase::getScrollRect( lvRect & rc )
         return false;
     }
     rc.shrinkBy(skin->getBorderWidths());
+    rc.extend( -frameWidth() );
     CRScrollSkinRef sskin = skin->getScrollSkin();
     if ( sskin.isNull() )
         return false;
@@ -748,6 +894,8 @@ bool CRGUIWindowBase::getScrollRect( lvRect & rc )
     int h = scrollSize.y;
     if ( sskin->getLocation()==CRScrollSkin::Title ) {
         rc.bottom = rc.top;
+        if ( hasPagingBar() )
+            return false;
         CRRectSkinRef titleSkin = skin->getTitleSkin();
         if ( !titleSkin.isNull() ) {
             getTitleRect( rc );
@@ -781,10 +929,6 @@ bool CRGUIWindowBase::onTouch( int x, int y, CRGUITouchEventType evType)
     lvPoint pt = lvPoint(x, y);
     lvRect rc;
     rc = _rect;
-    CRWindowSkinRef skin = getSkin();
-    if ( skin.isNull() ) {
-        rc.shrinkBy(skin->getBorderWidths());
-    }
     if (rc.isPointInside(pt)) {
         CRGUIEvent * event = new CRGUITouchEvent( x, y, evType);
         event->setTargetWindow(this);
@@ -942,6 +1086,14 @@ void CRGUIWindowBase::drawStatusBar()
     lvRect inputRc;
     if ( !getStatusRect( statusRc ) )
         return;
+    if ( getPagingBar() > 0 ) {
+        const lvRect border = skin->getBorderWidths();
+        statusRc.left -= border.left;
+        statusRc.right += border.right;
+        statusRc.bottom += border.bottom;
+        drawPagingBar( statusRc );
+        return;
+    }
     getScrollRect( scrollRc );
     bool showInput = getInputRect( inputRc );
     if ( !statusSkin.isNull() ) {
@@ -979,12 +1131,18 @@ void CRGUIWindowBase::draw()
     }
     CRLog::trace("enter CRGUIWindowBase::draw()");
     LVDrawBuf & buf = *_wm->getScreen()->getCanvas();
+    if ( getPagingBar() != _drawnBar ) {
+        // the list has got another number of screens: the rows and the arrows stand elsewhere
+        _drawnBar = getPagingBar();
+        invalidateControls();
+    }
     CRLog::trace("drawing window skin background at CRGUIWindowBase::draw()");
     skin->draw( buf, _rect );
     CRLog::trace("start drawing at CRGUIWindowBase::draw()");
     drawTitleBar();
     drawStatusBar();
     drawClient();
+    drawFrame();
     _controlsCreated = true;
     CRLog::trace("exit CRGUIWindowBase::draw()");
 }
@@ -1201,7 +1359,10 @@ void CRGUIWindowBase::drawTitleBar()
     batteryRc.bottom -= titleBorders.bottom;
     batteryRc.right -= batteryMargin;
     batteryRc.left = titleRc.right - batteryBox + batteryMargin;
-    _wm->drawBattery( buf, batteryRc );
+    if ( frameWidth() == 0 )
+        _wm->drawBattery( buf, batteryRc );
+    else
+        batteryBox = titleBorders.right;
 
     CRScrollSkinRef sskin = skin->getScrollSkin();
     lvRect scrollRc;
@@ -1211,6 +1372,9 @@ void CRGUIWindowBase::drawTitleBar()
         drawScroll( sskin, scrollRc, false, _page-1, _pages, 1 );
         titleRc.right = scrollRc.left;
     }
+    const bool paging = hasPagingBar();
+    if ( paging )
+        titleRc.right -= batteryBox;
 
     //lvRect b = titleSkin->getBorderWidths();
     buf.SetTextColor( skin->getTextColor() );
@@ -1224,7 +1388,33 @@ void CRGUIWindowBase::drawTitleBar()
         buf.Draw( _icon, titleRc.left + hh/2-w/2, titleRc.top + hh/2 - h/2, w, h );
         imgWidth = w + ITEM_MARGIN;
     }
-    if (_wm->getScreen()->isTouchSupported()) {
+    if ( hasBackTitle() && leavesToPage() ) {
+        const lUInt32 color = titleSkin->getTextColor(), back = ( color & 0xFF ) < 0x80 ? 0xFFFFFF : 0x000000;
+        lvRect leaveRc = titleRc;
+        leaveRc.left = leaveRc.right - hh;
+        titleRc.right = leaveRc.left;
+        _wm->drawLeaveSign( buf, leaveRc, color, back );
+        if ( !_controlsCreated ) {
+            if ( frameWidth() > 0 )
+                leaveRc.right += titleBorders.right;
+            addControl( new CRLeaveControl( this, leaveRc ) );
+        }
+    }
+    if ( hasBackTitle() ) {
+        // the colours of the text of the title: white on black in some skins
+        const lUInt32 color = titleSkin->getTextColor(), back = ( color & 0xFF ) < 0x80 ? 0xFFFFFF : 0x000000;
+        lvRect arrowRc = titleRc;
+        arrowRc.left += imgWidth;
+        arrowRc.right = arrowRc.left + hh;
+        _wm->drawPagingArrow( buf, arrowRc, false, color, back );
+        if ( !_controlsCreated ) {
+            // all of the title is the way back, but for the battery
+            lvRect touchRc = titleRc;
+            touchRc.right = frameWidth() == 0 && !leavesToPage() ? batteryRc.left : titleRc.right;
+            addControl( new CRBackControl( this, touchRc ) );
+        }
+        imgWidth += hh;
+    } else if (_wm->getScreen()->isTouchSupported()) {
         CRButtonSkinRef closeBtnSkin = skin->getCloseButton();
         if (!closeBtnSkin.isNull()) {
             lvRect closeBtnRc = titleRc;
@@ -1247,7 +1437,7 @@ void CRGUIWindowBase::drawTitleBar()
     // a caption longer than its place ends with an ellipsis, it stood against the page counter
     lString32 caption = _caption;
     const int room = textRect.width() - ITEM_MARGIN - hh / 4;
-    if ( scroll && titleSkin->measureText( caption ).x > room ) {
+    if ( ( scroll || paging ) && titleSkin->measureText( caption ).x > room ) {
         while ( caption.length() > 1 && titleSkin->measureText( caption + U"\x2026" ).x > room )
             caption = caption.substr( 0, caption.length() - 1 );
         caption << U"\x2026";
@@ -1419,7 +1609,11 @@ void CRMenuItem::Draw( LVDrawBuf & buf, lvRect & rc, CRRectSkinRef skin, CRRectS
     LVFontRef font = getFont();
     if ( font.isNull() )
         font = skin->getFont();
+    const int valign = skin->getTextVAlign();
+    if ( s2.empty() )
+        skin->setTextVAlign( SKIN_VALIGN_CENTER );
     skin->drawText( buf, textRect, s1, font );
+    skin->setTextVAlign( valign );
     if ( !s2.empty() ) {
         valueSkin->drawText( buf, valueRect, s2 );
     }
@@ -1534,7 +1728,11 @@ void CRMenu::Draw( LVDrawBuf & buf, lvRect & rc, CRRectSkinRef skin, CRRectSkinR
             valueSkin->drawText( buf, textRect, s );
         }
     }
+    const int valign = skin->getTextVAlign();
+    if ( s.empty() )
+        skin->setTextVAlign( SKIN_VALIGN_CENTER );
     skin->drawText( buf, textRect, _label );
+    skin->setTextVAlign( valign );
     if ( !s.empty() ) {
         if ( valueSkin.isNull() ) {
             // old implementation: no value skin
@@ -1675,8 +1873,10 @@ lvPoint CRMenu::getMaxItemSize()
 
 lvPoint CRMenu::getSize()
 {
-    if ( _fullscreen )
-        return lvPoint( _wm->getScreen()->getWidth(), _wm->getScreen()->getHeight() );
+    if ( _fullscreen ) {
+        const lvRect rc = getRootMenu()->_panel ? _rect : _wm->getScreen()->getRect();
+        return lvPoint( rc.width(), rc.height() );
+    }
     lvPoint itemSize = getMaxItemSize();
     int nItems = _items.length();
     int scrollHeight = 0;
@@ -1860,6 +2060,11 @@ void CRMenu::drawClient()
     rc.top += 0; //ITEM_MARGIN;
     //rc.left += ITEM_MARGIN;
     //rc.right -= ITEM_MARGIN;
+    // The mark of a row. A finger goes to a row at once, nothing is chosen before it (the owner), so with a touch
+    // screen only the value that is set has the mark of the skin, in a list of values. The keys go from row to row:
+    // a reader without a touch screen has a black bar beside the row they stand on, easier to see than that mark.
+    const int marked = markedRow();
+    const bool keys = s_cursorFollowsPage && marked < 0;
     LVFontRef numberFont( fontMan->GetFont( MENU_NUMBER_FONT_SIZE, 600, true, css_ff_sans_serif, cs8("Arial")) );
     for ( int index=0; index<_pageItems; index++ ) {
         int i = _topItem + index;
@@ -1867,7 +2072,7 @@ void CRMenu::drawClient()
             break;
         CRMenuItem * item = _items[i];
 
-        bool selected = (i == _selectedItem);
+        bool selected = (i == marked);
 
         rc.bottom = rc.top + itemSize.y;
 		if (!(_pageUpdate || item->isItemDirty())) {
@@ -1898,8 +2103,12 @@ void CRMenu::drawClient()
 
         lvRect itemRc( rc );
 
-        if (!_controlsCreated)
-            addControl(new CRMenuItemControl(this, itemRc, index));
+        if (!_controlsCreated) {
+            // (the line under a row belongs to it: a touch between two rows, 16 pixels of 105, did nothing)
+            lvRect touchRc( itemRc );
+            touchRc.bottom += separatorHeight;
+            addControl(new CRMenuItemControl(this, touchRc, index));
+        }
         if ( showShortcuts ) {
             int shortcutSize = HOTKEY_SIZE;
             if ( shortcutSize < ss->getMinSize().x )
@@ -1920,6 +2129,10 @@ void CRMenu::drawClient()
 
         is->setTextAlign( is->getTextAlign() | SKIN_EXTEND_TAB);
         item->Draw( buf, itemRc, is, valueSkin, selected );
+        if ( keys && i == _selectedItem ) {
+            const int air = rc.height()/10, width = clientRect.width()/110 + 3;
+            buf.FillRect( clientRect.left + 2, rc.top + air, clientRect.left + 2 + width, rc.bottom - air, 0x000000 );
+        }
 
         // draw separator
         if ( separatorHeight>0 && index<_pageItems-1 ) {
@@ -1971,6 +2184,139 @@ void CRGUIWindowManager::drawBattery( LVDrawBuf & buf, const lvRect & rc )
 }
 
 /// closes menu and its submenus
+void CRMenu::closing()
+{
+    if ( _panelTold )
+        _wm->panelShown( false );
+    _panelTold = false;
+}
+
+void CRMenu::setPanel( bool fit )
+{
+    const lvRect screen = _wm->getScreen()->getRect(), rc = _wm->getPanelRect();
+    _panel = rc.width() < screen.width() || rc.height() < screen.height();
+    _panelFit = fit;
+    _toPage = true;
+    if ( _panel )
+        reconfigure( 0 );
+}
+
+lvRect CRMenu::getMenuRect()
+{
+    CRMenu * root = getRootMenu();
+    if ( !root->_panel )
+        return _wm->getScreen()->getRect();
+    // one rectangle for all of them: a list of few values left the menu under it seen around it
+    return root == this ? _wm->getPanelRect() : root->_rect;
+}
+
+void CRMenu::fitRows()
+{
+    bool values = isPanel();
+    for ( int i=0; !values && i<_items.length(); i++ )
+        values = _items[i]->isSubmenu();
+    CRMenuSkinRef skin = getSkin();
+    if ( !values || !_fullscreen || skin.isNull() || skin->getItemSkin().isNull() || skin->getValueSkin().isNull() )
+        return;
+    const LVFontRef label = skin->getItemSkin()->getFont(), value = skin->getValueSkin()->getFont();
+    if ( label.isNull() || value.isNull() )
+        return;
+    lvRect title;
+    getTitleRect( title );
+    const int height = _rect.height() - 2 * frameWidth() - title.height();
+    const int least = ( label->getHeight() + value->getHeight() ) * 108;
+    int rows = height * 100 / least;
+    if ( rows > _pageItems )
+        rows = _pageItems;
+    if ( _items.length() > rows && hasPagingBar() ) {
+        // more than one screen: the bar takes its place too
+        const int beside = ( height - _wm->pagingBarHeight() ) * 100 / least;
+        if ( rows > beside )
+            rows = beside;
+    }
+    if ( rows >= 3 && rows < _pageItems ) {
+        _pageItems = rows;
+        _topItem = _topItem / rows * rows;
+    }
+}
+
+void CRMenu::fitPanel()
+{
+    const int count = _items.length();
+    if ( !_panel || !_panelFit || _menu != NULL || count < 1 || count >= _pageItems )
+        return;
+    lvRect client;
+    getClientRect( client );
+    const int spare = client.height() / _pageItems * ( _pageItems - count );
+    lvRect rc = _rect;
+    rc.top += spare / 2;
+    rc.bottom -= spare - spare / 2;
+    _pageItems = count;
+    setRect( rc );
+}
+
+int CRMenu::frameWidth()
+{
+    if ( !isPanel() )
+        return 0;
+    const lvRect screen = _wm->getScreen()->getRect();
+    return ( screen.width() < screen.height() ? screen.width() : screen.height() ) / 350 + 1;
+}
+
+/// the page under a window of the menu takes no touches
+bool CRMenu::onTouch( int x, int y, CRGUITouchEventType evType )
+{
+    if ( CRGUIWindowBase::onTouch( x, y, evType ) ) {
+        _besideDown = false;
+        return true;
+    }
+    if ( !isPanel() )
+        return false;
+    // Beside the window: a tap goes back to the page, which itself does not see it. Not a palm put down for long, not a
+    // finger that moves, nor the end of the touch that has opened the window.
+    if ( evType == CRTOUCH_DOWN ) {
+        _besideDown = true;
+        _beside = lvPoint( x, y );
+    } else if ( evType == CRTOUCH_DOWN_LONG ) {
+        _besideDown = false;
+    } else if ( evType == CRTOUCH_UP && _besideDown ) {
+        _besideDown = false;
+        const int dx = x - _beside.x, dy = y - _beside.y;
+        if ( ( dx < 0 ? -dx : dx ) + ( dy < 0 ? -dy : dy ) < _wm->getScreen()->getWidth() / 40 )
+            _wm->askToLeave();
+    }
+    return true;
+}
+
+bool CRMenu::swipeTouch( int x, int y, CRGUITouchEventType evType )
+{
+    if ( evType == CRTOUCH_DOWN ) {
+        _swipeStart = lvPoint( x, y );
+        _swipeStarted = true;
+        return false;
+    }
+    if ( evType == CRTOUCH_DOWN_LONG )
+        _swipeStarted = false;
+    if ( evType != CRTOUCH_UP || !_swipeStarted )
+        return false;
+    _swipeStarted = false;
+    if ( scrollPages() <= 1 )
+        return false;
+    const int turn = _wm->listSwipe( x - _swipeStart.x, y - _swipeStart.y );
+    if ( turn == 0 )
+        return false;
+    // what the finger was put on is let go; the way of the arrows, which every list knows
+    CRGUIWindowBase::onTouchEvent( -1, -1, CRTOUCH_MOVE );
+    if ( isScrollEnabled( turn > 0 ) )
+        _wm->postCommand( DCMD_BUTTON_PRESSED, turn > 0 ? BTN_SCROLL_DOWN : BTN_SCROLL_UP );
+    return true;
+}
+
+bool CRMenu::onTouchEvent( int x, int y, CRGUITouchEventType evType )
+{
+    return swipeTouch( x, y, evType ) || CRGUIWindowBase::onTouchEvent( x, y, evType );
+}
+
 void CRMenu::destroyMenu()
 {
     for ( int i=_items.length()-1; i>=0; i-- )
@@ -2012,8 +2358,12 @@ void CRMenu::reconfigure( int flags )
 {
     _skin.Clear();
     getSkin();
+    if ( _unfitItems > 0 )
+        _pageItems = _unfitItems;
     _fullscreen = _fullscreen || _skin->getFullScreen();
     CRGUIWindowBase::reconfigure( flags );
+    if ( _fullscreen && isPanel() )
+        setRect( getMenuRect() );
     int pageItems = _pageItems;
     if ( _skin->getMinItemCount()>0 && pageItems<_skin->getMinItemCount() )
         pageItems = _skin->getMinItemCount();
@@ -2024,6 +2374,9 @@ void CRMenu::reconfigure( int flags )
         _pageItems = pageItems;
         _topItem = _topItem / pageItems * pageItems;
     }
+    _unfitItems = _pageItems;
+    fitRows();
+    fitPanel();
 
     // reconfigure submenus
     LVPtrVector<CRMenuItem> items = getItems();
@@ -2044,6 +2397,12 @@ bool CRMenu::onKeyPressed( int key, int flags )
 /// called if window gets focus
 void CRMenu::activated()
 {
+    // a submenu made before the menu it belongs to was put into a window over the page (setPanel)
+    if ( _menu != NULL && _fullscreen && isPanel() ) {
+        setRect( getMenuRect() );
+        invalidateControls();
+        fitRows();
+    }
     int curItem = getSelectedItemIndex();
     if ( curItem>=0 ) {
         _topItem = curItem / _pageItems * _pageItems;
@@ -2052,6 +2411,10 @@ void CRMenu::activated()
 		_selectedItem = getDefaultSelectionIndex();
     _pageUpdate = true;
     setDirty();
+    if ( _panel && !_panelTold ) {
+        _panelTold = true;
+        _wm->panelShown( true );
+    }
 }
 
 void CRMenu::doCloseMenu(int command, bool highlight, int param)
@@ -2070,6 +2433,17 @@ int CRMenu::getLastOnPage()
 	if (lastOnPage >= (int)_items.length())
 		lastOnPage = (int)_items.length();
 	return lastOnPage;
+}
+
+void CRMenu::cursorToPage()
+{
+    if ( !s_cursorFollowsPage || _selectedItem < 0 || _items.length() < 1 )
+        return;
+    const int last = getLastOnPage();
+    if ( _selectedItem >= _topItem && _selectedItem < last )
+        return;
+    const int row = _topItem + _selectedItem % _pageItems;
+    setCurItem( row < last ? row : last - 1 );
 }
 
 void CRMenu::setCurItem(int nItem)
@@ -2115,6 +2489,11 @@ bool CRMenu::onCommand( int command, int params )
     }
     switch (command) {
 	case MCMD_CANCEL:
+		if ( s_cursorFollowsPage && leavesToPage() ) {
+			// the long press of Back, by keys alone: to the page at once
+			_wm->askToLeave();
+			return true;
+		}
 		closeMenu( 0 );
 		return true;
 	case MCMD_OK:
@@ -2122,19 +2501,23 @@ bool CRMenu::onCommand( int command, int params )
 		return true;
 	case MCMD_SCROLL_FORWARD_LONG:
         setCurPage( getCurPage()+10 );
+        cursorToPage();
         return true;
     case MCMD_SCROLL_BACK_LONG:
 		setCurPage( getCurPage()-10 );
+        cursorToPage();
 		return true;
 	case MCMD_SCROLL_FORWARD:
 		if ( params==0 )
 			params = 1;
         setCurPage( getCurPage()+params );
+        cursorToPage();
         return true;
     case MCMD_SCROLL_BACK:
 		if ( params==0 )
 			params = 1;
         setCurPage( getCurPage()-params );
+        cursorToPage();
         return true;
     case MCMD_NEXT_ITEM:
 		setCurItem(_selectedItem + 1);
@@ -2218,6 +2601,8 @@ bool CRMenu::onItemSelect(int itemId, int param)
 
 const lvRect & CRMenu::getRect()
 {
+    if ( _fullscreen && isPanel() )
+        return _rect;
     lvPoint sz = getSize();
     lvRect rc = _wm->getScreen()->getRect();
     _rect = rc;
@@ -2232,6 +2617,8 @@ void CRMenu::draw()
 	_page = _pages>0 ? _topItem/_pageItems+1 : 0;
 	_caption = _label;
         _icon = getItemIcon();
+    if ( getPagingBar() != _drawnBar )
+        _pageUpdate = true;
 
 	if (_pageUpdate) {
 		CRGUIWindowBase::draw();
@@ -2856,6 +3243,14 @@ void CRToolBar::draw(CRToolBarSkinRef tbskin, LVDrawBuf &buf, const lvRect &rect
                                                               button->getCommand(true)));
             }
             buttonSkin->drawButton( buf, rc2, flags );
+            // the keys choose the buttons: a frame shows the one OK presses, whatever pictures the skin has
+            if ( CRMenu::keysOnly() && isActive() && ( flags & CRButtonSkin::SELECTED ) ) {
+                const int t = rc2.height()/24 + 1;
+                buf.FillRect( rc2.left, rc2.top, rc2.right, rc2.top + t, 0x000000 );
+                buf.FillRect( rc2.left, rc2.bottom - t, rc2.right, rc2.bottom, 0x000000 );
+                buf.FillRect( rc2.left, rc2.top, rc2.left + t, rc2.bottom, 0x000000 );
+                buf.FillRect( rc2.right - t, rc2.top, rc2.right, rc2.bottom, 0x000000 );
+            }
             offsetX = rc2.right - rc.left;
         }
     }

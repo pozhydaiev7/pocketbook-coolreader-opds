@@ -200,7 +200,6 @@
     </title>
     <client>
       <background color="#FFFFFF"/>
-      <background image="sheet-h79.png" pos="0,0" size="0,100%" vtransform="tile" htransform="none"/>
     </client>
     <item id="menu-item">
       <size minvalue="48,48" maxvalue="50%,100%"/>
@@ -209,7 +208,7 @@
     </item>
     <selitem base="#menu-item">
       <size minvalue="14,25" maxvalue="14,25"/>
-      <background image="marker.png" color="#FFFFFF" pos="50,20" size="14,25"/>
+      <background image="marker.png" color="#FFFFFF" pos="6,20" size="14,25"/>
     </selitem>
     <value id="menu-value">
       <size minvalue="48,48" maxvalue="0,0"/>
@@ -218,7 +217,7 @@
     </value>
     <separator id="menu-separator">
       <size minvalue="0,16" maxvalue="0,0"/>
-      <background color="#FFFFFF" image="separator-h16.png" pos="44,0" size="-40,0" vtransform="none" htransform="tile"/>
+      <background color="#FFFFFF" image="separator-h16.png" pos="26,0" size="-26,0" vtransform="none" htransform="tile"/>
     </separator>
     <status>
       <size minvalue="0,0" maxvalue="0,0"/>
@@ -250,7 +249,7 @@
     <!-- the selected row keeps the font of the others, with the marker of the main menu -->
     <selitem base="#bookmarks-item">
       <size minvalue="14,25" maxvalue="14,25"/>
-      <background image="marker.png" color="#FFFFFF" pos="50,20" size="14,25"/>
+      <background image="marker.png" color="#FFFFFF" pos="6,20" size="14,25"/>
     </selitem>
     <value base="#menu-value">
       <text color="#000000" face="Liberation Sans, DejaVu Sans" size="28" bold="false" italic="true" valign="bottom" halign="left"/>
@@ -268,12 +267,11 @@
     <title base="#title-main"/>
     <client>
       <background color="#FFFFFF"/>
-      <background image="sheet-h79.png" pos="0,0" size="0,100%" vtransform="tile" htransform="none"/>
       <text color="#000000" face="Liberation Sans, DejaVu Sans" size="42" bold="false" italic="false" valign="center" halign="left"/>
     </client>
     <item id="touch-toc-item" base="#menu-item">
       <size minvalue="48,48" maxvalue="50%,100%"/>
-      <border widths="60,0,20,0"/>
+      <border widths="26,0,20,0"/>
       <text color="#000000" face="Liberation Sans, DejaVu Sans" size="42" bold="false" italic="false" valign="center" halign="left"/>
     </item>
     <selitem base="#touch-toc-item">
@@ -281,7 +279,7 @@
       <background image="none.png" color="#FFFFFF" pos="44,30" size="1,1"/>
     </selitem>
     <value base="#menu-value">
-      <border widths="60,0,20,0"/>
+      <border widths="26,0,20,0"/>
       <text color="#000000" face="Liberation Sans, DejaVu Sans" size="35" bold="false" italic="true" valign="bottom" halign="right"/>
     </value>
     <separator>

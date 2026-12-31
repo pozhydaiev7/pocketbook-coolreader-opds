@@ -114,8 +114,12 @@ PbImageWindow::PbImageWindow(CRGUIWindowManager * wm)
     : CRGUIWindowBase(wm), _w(0), _h(0), _comps(1), _zoom(0), _cx(0), _cy(0), _turn(0), _touchStarted(false),
       _pinching(false), _pinchStart(0), _pinchNow(0)
 {
+    _key = BTN_IN;
     _fullscreen = true;
-    setAccelerators(main_win->getAccelerators());
+    CRGUIAcceleratorTableRef acc;
+    if (CRMenu::keysOnly())
+        acc = _wm->getAccTables().get("panel");
+    setAccelerators(acc.isNull() ? main_win->getAccelerators() : acc);
 }
 
 bool PbImageWindow::decode(LVImageSourceRef image)
@@ -294,6 +298,7 @@ void PbImageWindow::draw()
         default: pbPanelPicture(canvas, rc, PIC_NONE); break;
         }
     }
+    pbPanelKey(canvas, buttons[_key]);
     // the night mode: the picture stays as it is, the panel is the one of a dark page
     if (pbNightMode()) {
         canvas->InvertRect(_rect.left, picture.bottom, _rect.right, _rect.bottom);
@@ -368,9 +373,15 @@ bool PbImageWindow::onTouch(int x, int y, CRGUITouchEventType evType)
         return true;
     }
     for (int i = 0; i < BTN_COUNT; i++) {
-        if (!buttons[i].isPointInside(lvPoint(x, y)))
-            continue;
-        switch (i) {
+        if (buttons[i].isPointInside(lvPoint(x, y)))
+            return press(i);
+    }
+    return true;
+}
+
+bool PbImageWindow::press(int button)
+{
+        switch (button) {
         case BTN_OUT: zoomBy(1.0f / ZOOM_STEP); break;
         case BTN_IN: zoomBy(ZOOM_STEP); break;
         case BTN_FIT:
@@ -394,8 +405,6 @@ bool PbImageWindow::onTouch(int x, int y, CRGUITouchEventType evType)
         }
         }
         return redraw();
-    }
-    return true;
 }
 
 bool PbImageWindow::onCommand(int command, int params)
@@ -404,6 +413,26 @@ bool PbImageWindow::onCommand(int command, int params)
     lvRect picture;
     std::vector<lvRect> buttons;
     layout(picture, buttons);
+    if (CRMenu::keysOnly()) {
+        // Left and Right choose a button, OK presses it, Up and Down move the picture (below), the keys of the page
+        // turn move it sideways
+        switch (command) {
+        case PB_CMD_LEFT:
+        case PB_CMD_RIGHT:
+            _key = (_key + (command == PB_CMD_RIGHT ? 1 : BTN_COUNT - 1)) % BTN_COUNT;
+            setDirty();
+            return true;
+        case MCMD_OK:
+            return press(_key);
+        case DCMD_PAGEDOWN:
+        case DCMD_PAGEUP:
+            moveBy(command == DCMD_PAGEDOWN ? picture.width() / 3.0f : -picture.width() / 3.0f, 0);
+            setDirty();
+            return true;
+        default:
+            break;
+        }
+    }
     switch (command) {
     // the keys of the page turn enlarge and reduce: a reader without a touch screen has them
     case DCMD_PAGEDOWN:

@@ -1,0 +1,116 @@
+# the keys alone (UI_NO_TOUCH=1): the settings, their groups and lists of values, the second screen; a value switched in
+# place and one chosen in a list are kept by Back; the bar stands beside the row the keys are on
+wait 4000
+key 10
+wait 1200
+menu Настройки
+wait 1500
+shot 01first
+key 18
+wait 700
+shot 02second
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+shot 03display
+key 10
+wait 1200
+shot 04group
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+shot 05row4
+key 10
+wait 1200
+shot 06switched
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+shot 07row8
+key 27
+wait 1200
+shot 08back
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+shot 09row10
+key 20
+wait 700
+shot 10next
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+shot 11last
+key 19
+wait 700
+key 17
+wait 700
+key 17
+wait 700
+shot 12up
+key 17
+wait 700
+key 17
+wait 700
+key 17
+wait 700
+key 17
+wait 700
+key 17
+wait 700
+key 17
+wait 700
+shot 13format
+key 10
+wait 1200
+key 10
+wait 1200
+shot 14list
+key 18
+wait 700
+key 18
+wait 700
+shot 15value
+key 10
+wait 1200
+shot 16chosen
+key 27
+wait 1200
+shot 17settings
+key 27
+wait 1200
+shot 18book
+quit
+#after ! grep -q "exit 139" ui.log
+#after python3 -I $HERE/keys.py bar 01first 02second 03display 09row10
+#after python3 -I $HERE/keys.py bar 04group 05row4 07row8
+#after python3 -I $HERE/keys.py bar 10next 11last
+#after python3 -I $HERE/keys.py bar 14list 15value
+#after python3 -I $HERE/keys.py none 18book
+#after same 03display 08back
+#after ! same 05row4 06switched
+#after ! same 01first 10next
+#after grep -q "^crengine.highlight.bookmarks=0" after/system/config/cr3/cr3.ini

@@ -40,7 +40,6 @@ enum PbPageWindowCommands {
     PB_PAGEVIEW_CMD_MENU,
     PB_PAGEVIEW_CMD_CONTENTS,
     PB_PAGEVIEW_CMD_GOTO,
-    PB_PAGEVIEW_CMD_GOTO_APPLY,   // the number dialog: param is the page from 1
     PB_PAGEVIEW_CMD_SCALE_LIST,
     PB_PAGEVIEW_CMD_LEAFING,
     PB_PAGEVIEW_CMD_ADJUST,
@@ -96,6 +95,17 @@ public:
     /// A file of the reader was moved, renamed or copied: the page, the bookmarks and the frame
     /// kept for it go along. Any file may be given; one that is no PDF or DjVu is passed by.
     static void statePlaced(const lString32 & from, const lString32 & to, bool copy);
+    // The zoom of the pages: the buttons of the touch menu, the actions of a key or a zone, two fingers.
+    enum ZoomStep { ZOOM_OUT, ZOOM_IN, ZOOM_WIDTH, ZOOM_PAGE, ZOOM_CHOSEN };
+    void zoomStep(int step);
+    int zoomPercent() const { return (int)(_zoom * 100 + 0.5f); }
+    bool zoomIs(int step) const
+    {
+        return step == ZOOM_PAGE ? _fit == PB_PAGE_SCALE_PAGE && _zoom < 1.001f
+               : step == ZOOM_WIDTH && fitsWidth() && _zoom < 1.001f;
+    }
+    /// (while the search or the setting of a frame is on, the page is theirs)
+    bool canZoom() const { return !searching() && !_adjust; }
     /// Shows the page (from 0) and remembers it.
     void showPage(int page);
     /// Opens the file and shows its window over the book window; false when it cannot be opened.
@@ -112,10 +122,10 @@ public:
     void keep() { saveState(); }
     /// True when the window has a status line with a clock in it: it is drawn again when the
     /// minute changes (pbClockTimer, cr3pocketbook.cpp).
-    bool showsClock() const
+    bool showsInHead(int shows) const
     {
         return _head != NULL && _pageRc.height() + _findPanel < _rect.height() && _head->getPageheaderPosition() != 0
-               && (_head->getPageHeaderInfo() & PGHDR_CLOCK) != 0;
+               && (_head->getPageHeaderInfo() & shows) != 0;
     }
     // What the touch menu of the reader and the status line show of the file, as of a book:
     /// The page a bookmark is set on and looked for: the page shown; in the ribbon, where two
@@ -185,6 +195,26 @@ private:
     lString8 _stateFile;
     int _page, _frame;
     int _scale, _leafing;
+    // The zoom while the file is open (zoomStep): how many times the scale, and the scale in place of the one
+    // chosen (PbPageScale; -1: the chosen one). Not kept with the file: "Set the frame" is for that.
+    float _zoom;
+    int _fit;
+    bool _pinching;
+    float _pinchStart, _pinchNow;
+    /// True when a page is read by frames whatever the leafing is: the rest of an enlarged page would not be seen.
+    bool enlarged() const { return _zoom > 1.001f || (_leafing == PB_PAGE_LEAF_PAGE && fitsWidth()); }
+    /// (the automatic scale read by frames is as wide as the screen, and keeps its levelling)
+    bool fitsWidth() const { return _fit == PB_PAGE_SCALE_WIDTH || _fit == PB_PAGE_SCALE_CONTENT_WIDTH || _fit == PB_PAGE_SCALE_AUTO; }
+    int scale() const { return _fit >= 0 ? _fit : _scale; }
+    int leafing() const { return enlarged() ? (int)PB_PAGE_LEAF_FRAMES : _leafing; }
+    bool zoomed() const { return _zoom > 1.001f || _fit >= 0; }
+    /// The place (_page, _frame) of the middle of the screen, with this zoom; sets both.
+    void placeWith(float zoom, int fit, int & page, int & frame);
+    /// The point of a page in the middle of the screen; the place (_frame) the layout of now has for it.
+    bool middleOfScreen(int & page, OwnFrame & point);
+    int placeOf(int page, const OwnFrame & point);
+    void setZoom(float zoom, int fit);
+    void dropZoom() { _zoom = 1.0f; _fit = -1; }
     int _commonScale;       // the scale of the settings as the window saw it last (followSettings)
     float _angle[2];        // by the parity of the page index: [0] the first, the third... page
     OwnFrame _own[2];
@@ -271,6 +301,14 @@ private:
     int _findPanel;         // the height of the panel under the page part, 0 without a search
     bool _findPressed;      // the finger went down on the panel
     bool searching() const { return !_find.empty(); }
+    // Without a touch screen: the button of the panel (of the search, of the frame) the keys stand on, and the key
+    // table a panel has while it is on the screen.
+    int _key;
+    void panelKeys();
+    void searchPress(int button);
+    bool adjustPress(int button);
+    void adjustHeadPress(int button);
+    bool adjustKey(int command);
     int searchPanelHeight() const;
     /// MCMD_SEARCH_FINDFIRST: looks for what was typed, from the screen shown on.
     void searchStart(const lString32 & typed);

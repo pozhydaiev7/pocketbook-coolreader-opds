@@ -26,32 +26,34 @@ wait 900
 tap 766 50
 wait 1200
 shot 06view
-tap 500 250
+tap 500 694
 wait 1200
-tap 500 115
+tap 500 754
 wait 2500
 shot 07whole
 tap 702 900
 wait 900
 tap 766 50
 wait 1200
-tap 500 250
+tap 500 694
 wait 1200
-tap 500 230
+tap 500 868
 wait 2500
 shot 08width
 tap 702 900
 wait 900
 tap 766 50
 wait 1200
-tap 500 365
+tap 500 811
 wait 2000
 shot 09leafing
+tap 195 500
+wait 1500
 tap 702 900
 wait 900
 tap 766 50
 wait 1200
-tap 500 600
+tap 500 1045
 wait 9000
 shot 10asbook
 tap 1300 900

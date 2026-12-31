@@ -1,0 +1,28 @@
+# a reader without a touch screen (UI_NO_TOUCH=1), the keys alone: the menu, the settings row by row with the bar
+# beside the row, the next screen of them, a group and back
+wait 4500
+key 10
+wait 1200
+menu Настройки
+wait 1500
+shot 01settings
+key 18
+wait 900
+key 18
+wait 900
+shot 02row3
+key 20
+wait 1200
+shot 03next
+key 19
+wait 1200
+key 10
+wait 1200
+shot 04group
+key 27
+wait 1200
+shot 05back
+quit
+#after differ '0[1-4]*'
+#after cmp shots/02row3.pgm shots/05back.pgm
+#after ! grep -q "exit 139" ui.log

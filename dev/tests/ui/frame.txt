@@ -4,7 +4,7 @@ tap 702 900
 wait 900
 tap 766 50
 wait 1200
-tap 500 480
+tap 500 928
 wait 2000
 shot 01one
 tap 526 1671
@@ -23,7 +23,7 @@ tap 702 900
 wait 900
 tap 766 50
 wait 1200
-tap 500 480
+tap 500 928
 wait 2000
 tap 1170 1404
 wait 1200
@@ -51,7 +51,7 @@ wait 900
 tap 766 50
 wait 1200
 shot 09list
-tap 500 480
+tap 500 928
 wait 2000
 shot 10split
 tap 1170 1404

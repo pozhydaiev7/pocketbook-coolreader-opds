@@ -310,11 +310,10 @@
     </title>
     <client>
       <background color="#FFFFFF"/>
-      <background image="sheet-h79.png" pos="0,0" size="0,100%" htransform="none" vtransform="tile"/>
       <background color="#FFFFFF" pos="-4,0" size="4,100%"/>
     </client>
     <separator>
-      <background color="#FFFFFF" image="separator-h16.png" pos="44,0" size="-40,0" vtransform="none" htransform="tile"/>
+      <background color="#FFFFFF" image="separator-h16.png" pos="26,0" size="-26,0" vtransform="none" htransform="tile"/>
       <size minvalue="0,16" maxvalue="0,0"/>
     </separator>
     <status>
@@ -326,16 +325,16 @@
     <value id="menu-value">
       <size minvalue="48,48" maxvalue="0,0"/>
       <text color="#393939" face="Liberation Sans, DejaVu Sans" size="25" bold="false" italic="true" valign="center" halign="right"/>
-      <border widths="60,0,20,0"/>
+      <border widths="26,0,20,0"/>
     </value>
     <item id="menu-item">
       <size minvalue="48,48" maxvalue="50%,100%"/>
       <text color="#000000" face="Liberation Sans, DejaVu Sans" size="30" bold="false" italic="false" valign="top" halign="left"/>
-      <border widths="60,0,20,0"/>
+      <border widths="26,0,20,0"/>
     </item>
     <selitem base="#menu-item">
       <size minvalue="10,17" maxvalue="10,17"/>
-      <background image="marker.png" color="#FFFFFF" pos="44,15" size="10,17"/>
+      <background image="marker.png" color="#FFFFFF" pos="8,15" size="10,17"/>
     </selitem>
     <scroll base="#titlescroll"/>
     <closebutton normal="arrow_back_623.png">
@@ -393,7 +392,7 @@
     <!-- the selected row keeps the font of the others, with the marker of the main menu -->
     <selitem base="#bookmarks-item">
       <size minvalue="10,17" maxvalue="10,17"/>
-      <background image="marker.png" color="#FFFFFF" pos="44,15" size="10,17"/>
+      <background image="marker.png" color="#FFFFFF" pos="8,15" size="10,17"/>
     </selitem>
   </menu>
   <menu id="bookmarks-rotated" base="#bookmarks" min-item-count="9" max-item-count="9"/>
@@ -418,7 +417,7 @@
     <item id="touch-toc-item">
       <size minvalue="36,36" maxvalue="50%,100%"/>
       <text color="#000000" face="Liberation Sans, DejaVu Sans" size="30" bold="false" italic="false" valign="center" halign="left"/>
-      <border widths="60,0,20,0"/>
+      <border widths="26,0,20,0"/>
     </item>
     <selitem base="#touch-toc-item"/>
   </menu>

@@ -78,6 +78,7 @@ void CRSelNavigationDialog::draw()
             break;
         }
     }
+    pbPanelKey( canvas, buttons[_key] );
     // (the window has no height of its own, see the constructor: the panel is inverted here)
     if ( pbNightMode() )
         canvas->InvertRect( panel.left, panel.top, panel.right, panel.bottom );
@@ -89,6 +90,29 @@ bool CRSelNavigationDialog::redraw()
     setDirty();
     _wm->postEvent( new CRGUIUpdateEvent(false) );
     return true;
+}
+
+void CRSelNavigationDialog::press( int button )
+{
+    // (closing deletes this window: the window manager is taken before)
+    CRGUIWindowManager * wm = _wm;
+    switch ( button ) {
+    case FIND_CLOSE:
+        onCommand( MCMD_CANCEL, 0 );
+        wm->postEvent( new CRGUIUpdateEvent(false) );
+        break;
+    case FIND_TEXT:
+        // another text: the search is left and its keyboard opened
+        onCommand( MCMD_CANCEL, 0 );
+        wm->postCommand( MCMD_SEARCH, 0 );
+        break;
+    case FIND_PREV: moveBy( -1 ); redraw(); break;
+    case FIND_NEXT: moveBy( 1 ); redraw(); break;
+    default:
+        showList();
+        wm->postEvent( new CRGUIUpdateEvent(false) );
+        break;
+    }
 }
 
 void CRSelNavigationDialog::showList()
@@ -106,7 +130,7 @@ void CRSelNavigationDialog::showList()
     if ( _placesMore )
         caption << U"+";
     OpdsMenu * menu = new OpdsMenu( _wm, caption, rc, false );
-    const int rows = menu->setupRows( true );
+    menu->setupRows( true );
     menu->setCloseCommand( PB_SEARCHLIST_CMD_CLOSE );
     const int current = view->getCurPage();
     int first = -1;
@@ -124,6 +148,9 @@ void CRSelNavigationDialog::showList()
     if ( _placesMore )
         menu->addItem( new OpdsItem( menu, PB_SEARCHLIST_CMD_CLOSE,
                                      tr("The first 500 places are shown"), lString32::empty_str ) );
+    const int rows = menu->rowsFor( menu->getItems().length() );
+    if ( first >= 0 && rows > 0 )
+        menu->setFirstRow( first % rows );
     activate( _wm, menu, first > 0 && rows > 0 ? first / rows : 0 );
 }
 
@@ -143,29 +170,11 @@ bool CRSelNavigationDialog::onTouch( int x, int y, CRGUITouchEventType evType )
     const int dx = x - _touchStart.x, dy = y - _touchStart.y;
     const bool tap = (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy) < _wm->getScreen()->getWidth() / 40;
     if ( tap && panel.isPointInside( lvPoint(x, y) ) ) {
-        // (closing deletes this window: the window manager is taken before)
-        CRGUIWindowManager * wm = _wm;
-        for ( int i = 0; i < FIND_COUNT; i++ ) {
-            if ( !buttons[i].isPointInside( lvPoint(x, y) ) )
-                continue;
-            switch ( i ) {
-            case FIND_CLOSE:
-                onCommand( MCMD_CANCEL, 0 );
-                wm->postEvent( new CRGUIUpdateEvent(false) );
-                return true;
-            case FIND_TEXT:
-                // another text: the search is left and its keyboard opened
-                onCommand( MCMD_CANCEL, 0 );
-                wm->postCommand( MCMD_SEARCH, 0 );
-                return true;
-            case FIND_PREV: moveBy( -1 ); return redraw();
-            case FIND_NEXT: moveBy( 1 ); return redraw();
-            default:
-                showList();
-                _wm->postEvent( new CRGUIUpdateEvent(false) );
-                return true;
+        for ( int i = 0; i < FIND_COUNT; i++ )
+            if ( buttons[i].isPointInside( lvPoint(x, y) ) ) {
+                press( i );
+                break;
             }
-        }
         return true;
     }
     // On the page: a tap on its right half or a swipe to the left goes to the next place, the
@@ -230,10 +239,12 @@ CRSelNavigationDialog::CRSelNavigationDialog(  CRGUIWindowManager * wm, CRViewDi
     _placesPages = 0;
     _placesWidth = 0;
     _touchStarted = false;
+    _key = FIND_NEXT;
 #else
     _rect.top = _rect.bottom; // null height
 #endif
-    setAccelerators( _wm->getAccTables().get("dialog") );
+    CRGUIAcceleratorTableRef acc = _wm->getAccTables().get("panel");
+    setAccelerators( acc.isNull() ? _wm->getAccTables().get("dialog") : acc );
     moveBy(0);
 }
 
@@ -261,6 +272,21 @@ bool CRSelNavigationDialog::onCommand( int command, int params )
         setDirty();
         return true;
     }
+    if ( CRMenu::keysOnly() ) {
+        if ( command == PB_CMD_LEFT || command == PB_CMD_RIGHT ) {
+            _key = ( _key + ( command == PB_CMD_RIGHT ? 1 : FIND_COUNT - 1 ) ) % FIND_COUNT;
+            setDirty();
+            return true;
+        }
+        if ( command == MCMD_OK ) {
+            press( _key );
+            return true;
+        }
+    }
+    if ( command == DCMD_PAGEDOWN )
+        command = MCMD_SCROLL_FORWARD;
+    else if ( command == DCMD_PAGEUP )
+        command = MCMD_SCROLL_BACK;
 #endif
     switch ( command ) {
     case MCMD_OK:

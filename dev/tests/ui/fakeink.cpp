@@ -5,7 +5,10 @@
 // described there. What the firmware draws itself (menus, questions) is a plain box here.
 #include <signal.h>
 #include <ucontext.h>
+#include <dlfcn.h>
+#include <pthread.h>
 #include <sys/syscall.h>
+#include <sys/time.h>
 #include <unistd.h>
 #include <inkview.h>
 #include <ft2build.h>
@@ -29,11 +32,17 @@ static std::string shots;
 static iv_handler handler;
 static bool quit;
 
+// The virtual clock. A run of a script was nearly all sleep (2.5 s of work in 31 s): when nothing is to be done now,
+// the clock of the program jumps to the next moment that has something, a timer or the next line of the script. Not
+// while a thread of the program lives: the work of a thread and of the network takes its real time.
+static long long skew;          // ms added to every clock the program reads
+static volatile int workers;    // the threads of the program that are alive
+static long long jumped, held;  // ms jumped over; ms waited for threads
 static long long now()
 {
     struct timespec t;
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return t.tv_sec * 1000LL + t.tv_nsec / 1000000;
+    syscall(SYS_clock_gettime, CLOCK_MONOTONIC, &t);
+    return t.tv_sec * 1000LL + t.tv_nsec / 1000000 + skew;
 }
 static long long started;
 static void say(const char * f, ...)
@@ -233,9 +242,23 @@ static bool runTimers()
 
 static iv_mtinfo touch[5];
 static long long resume;
-static long long waitFrom;              // a "wait" goes on since then; 0: no
 static long long lastUpdate;
 static std::deque<std::string> later;   // the parts of a touch
+
+// The program tells where a row or a button of its window stands: "tap Settings", "tap #3" (the third row), "tap @back",
+// "tap @next", "tap @prev". A change of the look does not break such a line.
+typedef bool (*PlaceOf)(const char *, int *, int *, char *, int);
+static PlaceOf placeOf = NULL;
+extern "C" void cr3EmulatorNames(PlaceOf p) { placeOf = p; }
+
+static bool onScreen(const char * name, int & x, int & y)
+{
+    char names[2000] = "";
+    if (placeOf != NULL && placeOf(name, &x, &y, names, sizeof(names)))
+        return true;
+    say("FAIL: no \"%s\" on the screen, or more than one; there are: %s", name, names);
+    return false;
+}
 
 static void command(const std::string & line)
 {
@@ -250,14 +273,19 @@ static void command(const std::string & line)
         fired.clear();      // (a timer used once by many commands is not one that comes again and again)
     }
     resume = now() + 350;
-    if (w == "wait") { waitFrom = now(); resume = waitFrom + a; return; }
-    if (w == "pause") { resume = now() + a; return; }     // a "wait" that UI_FAST does not cut
+    if (w == "wait" || w == "pause") { resume = now() + a; return; }
     if (w == "shot") { picture(rest); resume = now(); return; }
     if (w == "quit") { post(EVT_EXIT); quit = true; return; }
+    if (w == "longkey") { post(EVT_KEYDOWN, a, 0); post(EVT_KEYREPEAT, a, 1); post(EVT_KEYUP, a, 1); return; }
     if (w == "key") { post(EVT_KEYDOWN, a, 0); post(EVT_KEYUP, a, 0); return; }
     if (w == "tap" || w == "long" || w == "swipe") {
         if (open_ == MESSAGE) { closeWindow(); post(EVT_SHOW); }
         else if (open_ != NONE) { say("FAIL: a touch while a window of the firmware (%d) is open", open_); return; }
+        // (a name may begin with a number: a place is numbers and nothing else)
+        if (strspn(rest, "-0123456789 ") != strlen(rest)) {
+            if (!onScreen(rest, a, b)) return;
+            say("  at %d %d", a, b);
+        }
         char s[96];
         snprintf(s, sizeof(s), ".down %d %d", a, b); later.push_back(s);
         if (w == "long") { later.push_back(".pause 650"); snprintf(s, sizeof(s), ".long %d %d", a, b); later.push_back(s); }
@@ -265,6 +293,21 @@ static void command(const std::string & line)
         if (w == "swipe") snprintf(s, sizeof(s), ".up %d %d", c, d); else snprintf(s, sizeof(s), ".up %d %d", a, b);
         later.push_back(s);
         resume = now();
+        return;
+    }
+    if (w == "pinch") {     // two fingers on both sides of the point, C pixels apart at first, D at the end
+        char s[96];
+        snprintf(s, sizeof(s), ".down %d %d", a - c / 2, b); later.push_back(s);
+        for (int i = 0; i <= 4; i++) { const int half = (c + (d - c) * i / 4) / 2; snprintf(s, sizeof(s), ".two %d %d %d %d", a - half, b, a + half, b); later.push_back(s); }
+        later.push_back(".two 0 0 0 0");
+        snprintf(s, sizeof(s), ".up %d %d", a - d / 2, b); later.push_back(s);
+        resume = now();
+        return;
+    }
+    if (w == ".two") {
+        touch[0].active = touch[1].active = c != 0; touch[0].x = a; touch[0].y = b; touch[1].x = c; touch[1].y = d;
+        if (c != 0) post(EVT_MTSYNC, a, b);
+        resume = now() + 40;
         return;
     }
     if (w == ".pause") { resume = now() + a; return; }
@@ -303,7 +346,12 @@ static void command(const std::string & line)
         if (keysProc) keysProc(keysBuffer);
         return;
     }
-    if (w == "expect") {    // a window of the firmware must be open, with this text
+    if (w == "expect" && open_ == NONE) {   // a row or a button of the program
+        if (onScreen(rest, a, b)) say("ok: \"%s\"", rest);
+        resume = now();
+        return;
+    }
+    if (w == "expect") {    // a window of the firmware is open: it must have this text
         std::string all;
         for (size_t i = 0; i < items.size(); i++) all += items[i].text + "|";
         if (open_ == NONE || all.find(rest) == std::string::npos) say("FAIL: expected \"%s\", there is \"%s\"", rest, open_ == NONE ? "nothing" : flat(all).c_str());
@@ -317,11 +365,21 @@ static void command(const std::string & line)
 static void crashed(int number, siginfo_t * info, void * context)
 {
     const mcontext_t & m = ((ucontext_t *)context)->uc_mcontext;
-    fprintf(stderr, "CRASH at the end: signal %d, address %p, pc %08lx, lr %08lx, stack:", number, info->si_addr, m.arm_pc, m.arm_lr);
+    fprintf(stderr, "CRASH: signal %d, address %p, pc %08lx, lr %08lx, stack:", number, info->si_addr, m.arm_pc, m.arm_lr);
     const unsigned long * sp = (const unsigned long *)m.arm_sp;
-    for (int i = 0, n = 0; i < 400 && n < 24; i++)
+    for (int i = 0, n = 0; i < 6000 && n < 260; i++)
         if (sp[i] > 0x10000 && sp[i] < 0x900000) { fprintf(stderr, " %08lx", sp[i]); n++; }
     fprintf(stderr, "\n");
+}
+
+static void catchCrash()
+{
+    struct sigaction sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_sigaction = crashed;
+    sa.sa_flags = SA_SIGINFO | SA_RESETHAND;
+    sigaction(SIGSEGV, &sa, NULL);
+    sigaction(SIGABRT, &sa, NULL);
 }
 
 static void step()
@@ -340,19 +398,7 @@ static void step()
         if (e.h) e.h(e.type, e.a, e.b);
         return;
     }
-    // UI_FAST=1: a "wait" ends when the program has nothing to do: no event, no timer of its own that comes before the
-    // end of the wait, no message, and the screen as it was for a while. (Work in a thread is not seen: the scripts
-    // of the network are run without it.)
-    static const bool fast = getenv("UI_FAST") != NULL;
-    if (fast && waitFrom != 0 && t < resume && open_ != MESSAGE && t - waitFrom > 150 && t - lastUpdate > 120) {
-        bool idle = true;
-        for (size_t i = 0; i < timers.size(); i++)
-            idle = idle && (timers[i].at > resume || (fired[timers[i].name] > 3 && timers[i].name != "CR3FmScan"));
-        if (idle)
-            resume = t;
-    }
     if (t >= resume && !quit) {
-        waitFrom = 0;
         if (!later.empty()) {
             const std::string l = later.front();
             later.pop_front();
@@ -370,7 +416,19 @@ static void step()
         command(line);
         return;
     }
-    usleep(3000);
+    if (workers == 0 && !quit) {
+        long long next = resume;
+        for (size_t i = 0; i < timers.size(); i++)
+            if (timers[i].at < next) next = timers[i].at;
+        if (open_ == MESSAGE && messageEnd + 1 < next) next = messageEnd + 1;
+        if (next > t) {
+            skew += next - t;
+            jumped += next - t;
+            return;
+        }
+    }
+    held += workers != 0;
+    usleep(1000);
 }
 
 // the program draws while a window of the firmware is open: on the reader it stays open, unseen, and takes
@@ -407,7 +465,9 @@ void OpenScreen() { setup(); if (header_font == NULL) header_font = OpenFont("Li
 icanvas * GetCanvas() { setup(); return &canvas; }
 int ScreenWidth() { setup(); return W; }
 int ScreenHeight() { setup(); return H; }
-int PanelHeight() { return W / 14; }
+int PanelHeight() { return (W < H ? W : H) / 14; }
+// UI_DPI; by itself that of the readers with this many dots: 5, 6, 6, 7 and 7.8 inches
+int get_screen_dpi() { setup(); const int l = W > H ? W : H; return getenv("UI_DPI") ? atoi(getenv("UI_DPI")) : l <= 800 ? 200 : l <= 1024 ? 212 : 300; }
 // UI_DEPTH: the bits a pixel of the screen, 8 by itself
 int GetHardwareDepth() { return getenv("UI_DEPTH") ? atoi(getenv("UI_DEPTH")) : 8; }
 void ClearScreen() { memset(canvas.addr, 255, W * H); }
@@ -510,16 +570,12 @@ void InkViewMain(iv_handler h)
     handler = h;
     post(EVT_INIT); post(EVT_SHOW);
     resume = now() + 1500;
+    step();
+    catchCrash();   // the addresses for addr2line, in program.log
     while (!(quit && events.empty()))
         step();
-    say("the program has left its loop");
-    // a crash after this is not in the log of the program, which is closed by then: the addresses for addr2line
-    struct sigaction sa;
-    memset(&sa, 0, sizeof(sa));
-    sa.sa_sigaction = crashed;
-    sa.sa_flags = SA_SIGINFO | SA_RESETHAND;
-    sigaction(SIGSEGV, &sa, NULL);
-    sigaction(SIGABRT, &sa, NULL);
+    say("the program has left its loop; the clock: %lld ms jumped over, about %lld ms held by threads", jumped, held);
+    catchCrash();   // (the program has put its own handler back)
 }
 void CloseApp() { say("CloseApp"); if (!quit) { quit = true; post(EVT_EXIT); } }
 
@@ -549,7 +605,9 @@ void OpenMenu3x3(const ibitmap * b, const char * t[9], iv_menuhandler p)
     if (b) DrawBitmap((W - b->width) / 2, (H - b->height) / 2, b);
     for (int i = 0; i < 9; i++) { Item k = { i, ITEM_ACTIVE, t[i] ? t[i] : "" }; items.push_back(k); }
     menuProc = p;
-    say("quick menu");
+    std::string all;
+    for (size_t i = 0; i < items.size(); i++) all += items[i].text + "|";
+    say("quick menu: %s", flat(all).c_str());
 }
 static void ask(const char * title, const char * t, const std::string & buttons, iv_dialoghandler p, Kind kind)
 {
@@ -580,7 +638,7 @@ int UpdateProgressbar(const char * t, int percent)
     return 0;
 }
 void CloseProgressbar() { if (open_ == PROGRESS) closeWindow(); }
-void OpenKeyboard(const char * title, char * b, int n, int, iv_keyboardhandler p)
+void OpenKeyboard(const char * title, char * b, int n, int flags, iv_keyboardhandler p)
 {
     items.clear();
     Item i = { 0, ITEM_ACTIVE, title ? title : "" };
@@ -589,7 +647,7 @@ void OpenKeyboard(const char * title, char * b, int n, int, iv_keyboardhandler p
     lines.push_back(title ? title : ""); lines.push_back(b ? b : ""); lines.push_back("[ keyboard ]");
     window(KEYS, lines, H * 2 / 3);
     keysBuffer = b; keysMax = n; keysProc = p;
-    say("keyboard: %s [%s]", title ? title : "", b ? b : "");
+    say("keyboard: %s [%s]%s", title ? title : "", b ? b : "", flags == KBD_NUMERIC ? " digits" : "");
 }
 void OpenCustomKeyboard(const char *, const char * t, char * b, int n, int f, iv_keyboardhandler p) { OpenKeyboard(t, b, n, f, p); }
 void ShowHourglassForce() { say("hourglass"); }
@@ -634,10 +692,27 @@ char * GetCurrentProfile() { return NULL; }
 // UI_BATTERY: percents, with "+" while it is charged
 int GetBatteryPower() { return getenv("UI_BATTERY") ? atoi(getenv("UI_BATTERY")) : 87; }
 int IsCharging() { return getenv("UI_BATTERY") && strchr(getenv("UI_BATTERY"), '+') ? 1 : 0; }
-int GetOrientation() { return 0; }
-void SetOrientation(int) {}
-int GetGlobalOrientation() { return 0; }
-void SetGlobalOrientation(int) {}
+// The turns of the screen: 0 upright, 1 and 2 on a side (90 and 270 degrees), 3 upside down. The canvas gets the other
+// sides, a script taps in the turned picture. (GetGlobalOrientation is not -1: the screen of the reader is held.)
+static int turn_;
+int GetOrientation() { return turn_; }
+void SetOrientation(int n)
+{
+    setup();
+    if (n < 0 || n > 3 || n == turn_)
+        return;
+    const bool side = n == 1 || n == 2, was = turn_ == 1 || turn_ == 2;
+    say("turned %d -> %d", turn_, n);
+    turn_ = n;
+    if (side == was)
+        return;
+    std::swap(W, H);
+    canvas.width = canvas.scanline = W; canvas.height = H; canvas.clipx1 = canvas.clipy1 = 0; canvas.clipx2 = W - 1; canvas.clipy2 = H - 1;
+    memset(canvas.addr, 255, W * H);
+    if (open_ != NONE) { open_ = NONE; under.clear(); }
+}
+int GetGlobalOrientation() { return turn_; }
+void SetGlobalOrientation(int n) { SetOrientation(n); }
 int GetPanelType() { return 0; }
 void SetPanelType(int) {}
 int QueryTouchpanel() { return getenv("UI_NO_TOUCH") ? 0 : 1; }
@@ -668,7 +743,7 @@ void OpenControlPanel(control_panel *) { say("OpenControlPanel"); }
 void OpenMainMenu() { say("OpenMainMenu"); }
 void OpenPlayer() {}
 void TogglePlaying() {}
-void OpenPageSelector(iv_pageselecthandler) { say("OpenPageSelector"); }
+void OpenPageSelector(iv_pageselecthandler) { say("FAIL: OpenPageSelector: this window is gone at once on a reader (issue 4)"); }
 void OpenRotateBox(iv_rotatehandler) { say("OpenRotateBox"); }
 int PageSnapshot() { return 0; }
 void BookReady(const char *) {}
@@ -680,4 +755,39 @@ void CloseDictionary() {}
 int LookupWord(const char *, char **, char **) { return 0; }
 int LookupNext(char **, char **) { return 0; }
 int LookupPrevious(char **, char **) { return 0; }
+}
+
+// The clocks the program reads, and its threads (see "The virtual clock").
+extern "C" {
+int clock_gettime(clockid_t id, struct timespec * t)
+{
+    const int r = syscall(SYS_clock_gettime, id, t);
+    if (r == 0 && (id == CLOCK_MONOTONIC || id == CLOCK_REALTIME)) {
+        long long ns = t->tv_nsec + (skew % 1000) * 1000000LL;
+        t->tv_sec += skew / 1000 + ns / 1000000000LL; t->tv_nsec = ns % 1000000000LL;
+    }
+    return r;
+}
+int gettimeofday(struct timeval * tv, struct timezone * tz)
+{
+    const int r = syscall(SYS_gettimeofday, tv, tz);
+    if (r == 0 && tv != NULL) {
+        long long us = tv->tv_usec + (skew % 1000) * 1000LL;
+        tv->tv_sec += skew / 1000 + us / 1000000LL; tv->tv_usec = us % 1000000LL;
+    }
+    return r;
+}
+time_t time(time_t * p) { struct timeval tv; gettimeofday(&tv, NULL); if (p) *p = tv.tv_sec; return tv.tv_sec; }
+struct Start { void * (*f)(void *); void * a; };
+static void * tramp(void * p) { Start s = *(Start *)p; delete (Start *)p; void * r = s.f(s.a); __sync_fetch_and_sub(&workers, 1); return r; }
+int pthread_create(pthread_t * t, const pthread_attr_t * a, void * (*f)(void *), void * arg)
+{
+    typedef int (*Real)(pthread_t *, const pthread_attr_t *, void * (*)(void *), void *);
+    static Real real = (Real)dlsym(RTLD_NEXT, "pthread_create");
+    Start * s = new Start; s->f = f; s->a = arg;
+    __sync_fetch_and_add(&workers, 1);
+    const int r = real(t, a, tramp, s);
+    if (r != 0) { __sync_fetch_and_sub(&workers, 1); delete s; }
+    return r;
+}
 }

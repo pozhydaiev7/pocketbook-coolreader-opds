@@ -338,10 +338,16 @@ static void pages()
     CK("two frames set are read as they are", own[1].cx == 103);
     own[1].cx = 100; angle[1] = 2;
     CK("turned: separate", !pbPageFramesAlike(own, angle));
+    // the zoom of the pages (issue 4)
+    CK("the steps of the zoom", pbPageZoomStep(1.0f, 1) == 1.25f && pbPageZoomStep(1.25f, 1) == 1.5f && pbPageZoomStep(1.25f, -1) == 1.0f
+       && pbPageZoomStep(5.0f, 1) == 5.0f && pbPageZoomStep(1.0f, -1) == 1.0f);
+    CK("a zoom set by two fingers goes on to the steps", pbPageZoomStep(1.7f, 1) == 2.0f && pbPageZoomStep(1.7f, -1) == 1.5f);
     CK("the page to set a frame on", pbPageOfParity(4, 0, 10) == 4 && pbPageOfParity(4, 1, 10) == 5 && pbPageOfParity(9, 0, 10) == 8
        && pbPageOfParity(0, 1, 1) == -1);
     std::vector<PbPageView> frames(3);
     for (int i = 0; i < 3; i++) { frames[i].cx = 300; frames[i].cy = 200 + 230.0f * i; frames[i].zoom = 4; }
+    CK("the frame nearest to a point", pbPageFrameNearest(frames, frames[2].cx + 1, frames[2].cy) == 2 && pbPageFrameNearest(frames, frames[0].cx, frames[0].cy) == 0
+       && pbPageFrameNearest(std::vector<PbPageView>(), 1, 1) == 0);
     CK("the line: the end of the frame above", pbPageRowSeen(frames, 1, 1000) == 80 && pbPageRowSeen(frames, 0, 1000) == 0);
     frames[1].cy = 200; frames[1].cx = 500;     // two columns, then the next row
     CK("beside it no line, below it one", pbPageRowSeen(frames, 1, 1000) == 0 && pbPageRowSeen(frames, 2, 3000) == 3000 - 1840);

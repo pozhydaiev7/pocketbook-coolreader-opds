@@ -429,6 +429,9 @@ bool CRViewDialog::onCommand( int command, int params )
         }
         if ( PbTocList::isTocListCommand( command ) )
             return PbTocList::instance().onCommand( _wm, command, params );
+        // OK opens the contents of a text that has one (the manual), as a tap in its middle does; Back closes the text
+        if ( command == MCMD_OK && CRMenu::keysOnly() && showContentsList() )
+            return true;
     }
 #endif
     switch ( command ) {
@@ -743,6 +746,9 @@ static const char * getCommandName( int command )
     case PB_CMD_ENTER_STANDBY: return _("Enter standby mode");
     case PB_CMD_ALL_QUOTES: return _("Citations of all books");
     case PB_CMD_PDF_PAGES: return _("PDF and DjVu: book or original");
+    case PB_CMD_PAGE_VIEW: return _("PDF and DjVu: view of the page");
+    case PB_CMD_PAGE_PICTURE: return _("Pictures of the page");
+    case PB_CMD_FILE_MANAGER: return _("File manager");
     #ifdef POCKETBOOK_PRO
     case PB_CMD_TASK_MANAGER: return _("Tasks list");
     #ifndef POCKETBOOK_PRO_PRO2
@@ -883,7 +889,8 @@ void CRViewDialog::setRect( const lvRect & rc )
     _docview->Resize( clientRect.width(), clientRect.height() );
     _docview->checkRender();
     _pages = _docview->getPageCount();
-    if ( !_showFrame && !skin.isNull() )
+    // (a text of several pages has the bar that turns them, and less room for the page)
+    if ( !skin.isNull() )
         getClientRect(clientRect);
     _docview->Resize( clientRect.width(), clientRect.height() );
     setDirty();

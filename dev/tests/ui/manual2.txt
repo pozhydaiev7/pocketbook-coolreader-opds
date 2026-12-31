@@ -10,8 +10,9 @@ wait 900
 shot menu
 tap 358 50
 wait 1200
+expect @back
 shot contents
-tap 40 40
+tap @back
 wait 900
 tap 702 900
 wait 700
@@ -32,14 +33,15 @@ wait 700
 tap 494 50
 wait 1200
 shot bookmarks
-tap 40 40
+tap @back
 wait 900
 long 702 900
 wait 1200
+expect #8
 shot mainmenu
-tap 500 600
+tap #4
 wait 1200
-tap 200 150
+tap #1
 wait 1500
 tap 600 300
 wait 900
@@ -48,23 +50,20 @@ wait 900
 shot cite
 tap 1330 1820
 wait 1500
-long 702 900
-wait 1200
-tap 500 600
-wait 1200
+expect #3
 shot cites
-tap 40 40
+tap @back
 wait 900
 long 702 900
 wait 1200
-tap 500 1200
+tap #8
 wait 1200
 shot keys
-tap 40 40
+tap @back
 wait 900
 long 702 900
 wait 1200
-tap 500 300
+tap #2
 wait 1500
 shot info
 quit

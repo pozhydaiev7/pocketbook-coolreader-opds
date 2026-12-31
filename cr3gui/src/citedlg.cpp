@@ -687,6 +687,14 @@ public:
             break;
         case MCMD_OK:
         {
+#if defined(CR_POCKETBOOK) && defined(POCKETBOOK_PRO)
+            // the keys stand on the cross: OK presses it (it saved the citation)
+            if (CRMenu::keysOnly() && toolbar != NULL
+                    && toolbar->roleOf(toolbar->getCurrentButtonIndex()) == CITE_ROLE_CANCEL) {
+                close();
+                break;
+            }
+#endif
             ldomXRange range;
             selector_.getRange(range);
             // a selection without text is not saved

@@ -12,7 +12,7 @@ What this version has over the CoolReader it comes from:
 
 - **New firmware:** runs on the current firmware of PocketBook, 6.11 included.
 - **New engine,** CREngine 3.2.59: book layout closer to the original, faster page turns and opening. DOCX, ODT and FB3 books are added.
-- **PDF and DjVu:** as in the original, or as an ordinary book in your own font, with the dictionary and search (when the file has text).
+- **PDF and DjVu:** as in the original, or as an ordinary book in your own font, with the dictionary and search (when the file has text). Pages are enlarged from the reading menu.
 - **Night mode for everything:** the menus, the settings and all the other windows are dark together with the page.
 - **File manager** with two panels, covers, favourites and recent books; it copies and moves books together with their reading place.
 - **Network folders:** FTP, WebDAV and shared folders of Windows.
@@ -28,7 +28,8 @@ What this version has over the CoolReader it comes from:
 - **Illustrations on the whole screen:** a long tap on a picture opens it, enlarged up to 8 times, moved with a finger and turned.
 - **Search results as a list:** every place found, with a piece of its text, the chapter and the page.
 - **A renamed book file** opens where the book was left.
-- **Main menu** you can set up for yourself.
+- **Main menu** you can set up for yourself; on screens of 7 inches and more it opens over the page, and so do the settings.
+- **Works without a touch screen too:** every window can be used with the keys alone.
 - **Update from the program:** any version can be chosen, and the previous one comes back if the new one does not start.
 - **Its own icon** on the *Applications* screen.
 

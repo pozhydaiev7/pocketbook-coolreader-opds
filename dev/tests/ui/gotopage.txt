@@ -1,0 +1,34 @@
+# "Go to page" of a tap zone (the first one) and of a long tap (the third one): the box for the number, with the page
+# shown in it; a page typed; the box left without a number; the page turns go on after it (issue 4)
+wait 4500
+tap 1300 900
+wait 1500
+tap 100 300
+pause 900
+shot 01box
+type 12
+wait 2500
+shot 02page12
+long 1300 300
+pause 1200
+type 5
+wait 2500
+shot 03page5
+tap 100 300
+pause 900
+type
+wait 1200
+tap 1300 900
+wait 2000
+shot 04next
+tap 100 300
+pause 900
+shot 05box
+type 6
+wait 1500
+quit
+#after test $(grep -c "keyboard: @Page .* digits" ui.log) = 4
+#after grep -q "keyboard: @Page \[12\]" ui.log
+#after grep -q "keyboard: @Page \[5\]" ui.log
+#after grep -q "keyboard: @Page \[6\]" ui.log
+#after ! grep -q "exit 139" ui.log

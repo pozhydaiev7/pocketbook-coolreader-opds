@@ -1,0 +1,69 @@
+# the keys alone: the search of a book, the place after and before with the arrows, Back leaves it; the dictionary: a word to the
+# side and on another line, its bar of buttons, Back
+wait 4000
+key 20
+wait 700
+shot 01page
+key 26
+wait 1200
+key 10
+wait 1200
+pause 500
+type дом
+wait 1500
+shot 02found
+key 20
+wait 700
+shot 03next
+key 20
+wait 700
+shot 04next
+key 19
+wait 700
+shot 05back
+key 18
+wait 700
+shot 06down
+key 17
+wait 700
+shot 07up
+key 27
+wait 1200
+shot 08left
+key 10
+wait 1200
+menu @Dictionary
+wait 1500
+shot 09word
+key 20
+wait 700
+shot 10side
+key 18
+wait 700
+shot 11line
+key 10
+wait 1200
+shot 12bar
+key 20
+wait 700
+shot 13button
+key 27
+wait 1200
+shot 14page
+key 20
+wait 700
+shot 15turned
+quit
+#after ! grep -q "exit 139" ui.log
+#after ! same 02found 03next
+#after ! same 03next 04next
+#after same 03next 05back
+#after ! same 05back 06down
+#after same 03next 07up
+#after ! same 07up 08left
+#after ! same 09word 10side
+#after ! same 10side 11line
+#after ! same 11line 12bar
+#after ! same 12bar 13button
+#after same 08left 14page
+#after ! same 14page 15turned

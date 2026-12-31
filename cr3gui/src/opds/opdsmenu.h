@@ -132,23 +132,38 @@ private:
 class OpdsMenu : public CRFullScreenMenu
 {
     int _rows;
+    int _rowHeight;     // the least height of a row, and how few of them a screen has (countRows)
+    int _leastRows;
+    bool _barKept;      // the rows are counted beside the bar that turns the screens (rowsFor)
     bool _paged;
     int _prevCommand;
     int _nextCommand;
     int _closeCommand;
     int _screen;   // screen of the list shown, from 0
     int _screens;  // screens of the list; 0: the menu counts its own pages
-    bool _swipes;  // a horizontal swipe turns the screens
     bool _bookTurns; // the screens are turned as the pages of a book, see setBookTurns()
     bool _plain;   // rows without lines between them, see setPlainRows()
     lvPoint _touchStart;
-    bool _touchStarted;
     // the rows of this class among the items (a tap on the mark of a branch is looked for in them)
     std::vector<OpdsItem *> _rowItems;
     friend class OpdsItem;
     // the tap of setBookTurns(): true when it turned a screen or was a page turn at the end
     bool bookTapTurns(int x, int y);
+    int _firstRow;
+    int _chosenRow; // the row a key chose: the menu forgets it when it closes
+    bool _leaving;  // closed by its way back, or for another screen of it
+    bool _keepRow;
+    OpdsItem * rowItem(int index) const;
+    // the next row to choose on the screen, on the side of step (1, -1), round the ends; -1: only text here
+    int rowBeside(int step);
+    int countRows();
 protected:
+    virtual int scrollPages();
+    // (the rows of these lists are counted by countRows: with fewer of them the last ones, the sample of a font, went
+    // to a second screen)
+    virtual void fitRows() { }
+    virtual void fitPanel() { if (_rowsSet) CRFullScreenMenu::fitPanel(); }
+    bool _rowsSet;      // reconfigure() has put _rows in the place of the rows of the skin
     // the page counter of the title shows the screens of the list
     virtual void drawTitleBar();
     // (CRGUIWindowBase::flush inverts the window in the night mode)
@@ -174,7 +189,16 @@ public:
     virtual bool isScrollEnabled(bool down);
     // The row the keys start from is the first one of the screen shown: a list opened on a later
     // screen (activate with a page) had its first row of all chosen, which is not on the screen.
-    virtual int getDefaultSelectionIndex() { return getItems().length() > 0 ? getTopItem() : -1; }
+    // By keys: the row asked for (setFirstRow), or the one chosen last in the same list, when it is only shown again
+    // (a file marked, a font tried); a row of text is stepped over.
+    virtual int getDefaultSelectionIndex();
+    // the row of the screen shown the keys start from
+    void setFirstRow(int row) { _firstRow = row; }
+    // The list is shown again after something done with a row of it (a file marked, a font tried): the keys stay on that
+    // row. Not for a list that is opened anew: its owner knows the difference, so it is asked for.
+    void keepRow() { _keepRow = true; }
+    // the row chosen last in the list of this caption, when it is kept; -1: none
+    int rowKept() const;
     // The arrow at the caption and the Back key post this command (one level up);
     // by default they post the menu id (OPDS_CMD_CLOSE: back to the book).
     void setCloseCommand(int command) { _closeCommand = command; }
@@ -187,13 +211,9 @@ public:
     // there the rows draw the line themselves. Its height in pixels, 0 when the skin draws it
     // or the rows are plain.
     int ownSeparator();
-    // A horizontal swipe turns the screens of the list (setPageCommands), as the arrows of the
-    // title do: for the screens of text, which are read rather than chosen from.
-    void setSwipeTurnsScreens(bool on) { _swipes = on; }
     // The screens of the list (setPageCommands) are turned as the pages of a book are: a tap in a
     // zone of the screen whose action in a book turns a page forward or back, on a row of text or
-    // on the empty part of the list, and a horizontal swipe when the book turns its pages by swipes
-    // (Control settings). A row to choose and the title keep their taps. The screens of the notes
+    // on the empty part of the list (a horizontal swipe turns the screens of every list). A row to choose and the title keep their taps. The screens of the notes
     // of a version (a tester: leaf them by taps on the sides and by swipes; the owner: the controls
     // of the book).
     void setBookTurns(bool on) { _bookTurns = on; }
@@ -206,6 +226,10 @@ public:
     // Number of rows of the given height that fit on the screen (rows drawn by a list of its own:
     // the covers of the file manager).
     int setupRowsOfHeight(int rowHeight);
+    // The rows of a screen for a list of total rows, others of them on every screen beside the list: as
+    // setupRows gave them when all of it fits, else fewer, with the bar that turns the screens under them.
+    // Before the list is cut into screens. A list that leaves this to its menu gets it from activate().
+    int rowsFor(int total, int others = 0);
     virtual void reconfigure(int flags);
     virtual bool onCommand(int command, int params = 0);
 
@@ -218,8 +242,8 @@ public:
 };
 
 // Shows the menu as the top window.
-/// page: the screen of the list shown first, from 0.
-void activate(CRGUIWindowManager * wm, OpdsMenu * menu, int page = 0);
+/// page: the screen of the list shown first, from 0; -1: the first one, or that of the row kept (OpdsMenu::keepRow).
+void activate(CRGUIWindowManager * wm, OpdsMenu * menu, int page = -1);
 
 } // namespace opdsui
 

@@ -196,12 +196,16 @@ pictures of the screen; the head of `run.sh` lists its commands and checks.
     bash dev/tests/ui/suite.sh both                        # all scripts and formats, by day and at night
     bash dev/tests/ui/manual.sh FOLDER                     # the windows for the user manuals, in Russian and Ukrainian;
                                                            # then python -I dev/tests/ui/manual.py put FOLDER
+    bash dev/tests/ui/suite.sh both skins                  # the windows on every skin, upright and turned (skins.py)
     bash dev/tests/ui/suite.sh day crawl                   # every row of the groups of the settings (crawl.py)
+
+The clock of the program is virtual there: it jumps over the time in which nothing is to be done, unless a thread of the
+program lives. The set takes a minute by day, a minute at night, the skins half a minute.
 
 - Results: `~/PBDEV/bench/ui/last-<script>`: `ui.log`, `program.log`, `shots/`, `after/` (the storage after
   the run). `CRLOG=TRACE` keeps the log of the program, `UI_SIZE`, `UI_DEPTH`, `UI_BATTERY`, `UI_NO_TOUCH` describe
   another reader. `PAPER=1`, `QUOTES=1`, `SCAN=1`, `FWLIB=1` add books and a history to the storage (`library.sh`).
-  After a crash at the exit `program.log` has the addresses for `addr2line`.
+  After a crash at the exit `program.log` has the addresses of the stack for `addr2line` (or `nm -C -n`).
 - The menus, questions, messages and the keyboard of the firmware are stand-ins; its fonts, its flicker, the ghosts
   of e-ink and SMB are not covered. After a fix run the scripts it touches; the whole set once, before a package.
 - The pictures are for the eye: look at them when the look of a window was changed.

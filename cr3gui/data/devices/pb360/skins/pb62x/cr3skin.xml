@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <CR3Skin>
-  <toolbar id="cite-toolbar-touch" size="700,100" halign="center" valign="bottom">
+  <toolbar id="cite-toolbar-touch" size="100%,100" halign="center" valign="bottom">
     <size minvalue="0,0" maxvalue="0,0"/>
     <border widths="0,0,0,0"/>
     <button normal="cite_save.png" selected="cite_save_select.png"/>
@@ -13,7 +13,7 @@
   </toolbar>
   <toolbar id="links-toolbar-up" size="500,100" pos="0,0">
     <border widths="10,4,10,4"/>
-    <background color="#000000"/>
+    <background color="#FFFFFF"/>
     <button normal="arrow_left_black.png" disabled="arrow_left_white.png" selected="arrow_left_black_sel.png"/>
     <button normal="arrow_right_black.png" disabled="arrow_right_white.png" selected="arrow_right_black_sel.png"/>
     <button normal="toolbar_move_down.png" selected="toolbar_move_down_sel.png"/>
@@ -103,9 +103,8 @@
   </scroll>
   <window id="dialog">
     <title base="#title-main" size="100%,54">
-      <background color="#000000"/>
-      <background color="#FFFFFF" pos="0,-4" size="100%,2"/>
-      <background color="#FFFFFF" pos="0,-2" size="100%,2"/>
+      <background color="#FFFFFF"/>
+        <background color="#000000" pos="0,-1" size="100%,1"/>
     </title>
     <text color="#000000" face="Liberation Sans, DejaVu Sans" size="20" bold="true" italic="false" valign="center" halign="center"/>
     <background image="cr3_settings_menu.png" color="#AAAAAA"/>
@@ -149,8 +148,8 @@
     <status>
       <border widths="0,0,0,0"/>
       <size minvalue="0,8" maxvalue="0,0"/>
-      <background color="#000000"/>
-      <text color="#FFFFFF" face="Liberation Sans, Arial Unicode MS, DejaVu Sans" size="24" bold="true" italic="false" valign="center" halign="left" wordwrap="true"/>
+      <background color="#FFFFFF"/>
+      <text color="#000000" face="Liberation Sans, Arial Unicode MS, DejaVu Sans" size="24" bold="true" italic="false" valign="center" halign="left" wordwrap="true"/>
     </status>
   </window>
   <window id="dict-rotated" base="#dict"/>
@@ -185,24 +184,23 @@
     <status>
       <border widths="0,0,0,0"/>
       <size minvalue="0,4" maxvalue="0,0"/>
-      <background color="#000000"/>
-      <text color="#FFFFFF" face="Liberation Sans, Arial Unicode MS, DejaVu Sans" size="27" bold="true" italic="false" valign="center" halign="left" wordwrap="true"/>
+      <background color="#FFFFFF"/>
+      <text color="#000000" face="Liberation Sans, Arial Unicode MS, DejaVu Sans" size="27" bold="true" italic="false" valign="center" halign="left" wordwrap="true"/>
     </status>
   </menu>
   <menu id="dict-list-rotated" base="#dict-list" min-item-count="7" max-item-count="7"/>
   <menu id="toc" base="#main">
     <title base="#title-main" size="100%,54">
-      <background color="#000000"/>
-      <background color="#FFFFFF" pos="0,-4" size="100%,2"/>
-      <background color="#FFFFFF" pos="0,-2" size="100%,2"/>
+      <background color="#FFFFFF"/>
+        <background color="#000000" pos="0,-1" size="100%,1"/>
     </title>
     <status>
       <border widths="4,4,4,4"/>
-      <size minvalue="20,51" maxvalue="0,0"/>
-      <background color="#000000"/>
+      <size minvalue="0,0" maxvalue="0,0"/>
+      <background color="#FFFFFF"/>
       <background color="#FFFFFF" pos="0,0" size="100%,2"/>
       <background color="#FFFFFF" pos="0,2" size="100%,2"/>
-      <text color="#FFFFFF" face="Liberation Sans, DejaVu Sans" size="18" bold="true" italic="false" valign="center" halign="right" wordwrap="true"/>
+      <text color="#000000" face="Liberation Sans, DejaVu Sans" size="18" bold="true" italic="false" valign="center" halign="right" wordwrap="true"/>
     </status>
     <client>
       <text color="#000000" face="Liberation Sans, DejaVu Sans" size="20" bold="false" italic="false" valign="center" halign="left"/>
@@ -241,8 +239,9 @@
     </client>
     <title>
       <size minvalue="0,48" maxvalue="0,0"/>
-      <text color="#FFFFFF" face="Liberation Sans, DejaVu Sans" size="26" bold="true" italic="false" valign="center" halign="center"/>
-      <background color="#000000"/>
+      <text color="#000000" face="Liberation Sans, DejaVu Sans" size="26" bold="true" italic="false" valign="center" halign="center"/>
+      <background color="#FFFFFF"/>
+        <background color="#000000" pos="0,-1" size="100%,1"/>
       <border widths="4,4,4,4"/>
       <!--icon image="filename" valign="" halign=""-->
     </title>
@@ -279,9 +278,8 @@
   <window id="about" base="#dialog"></window>
   <window id="tapSettings">
     <title base="#title-main" size="100%,40">
-      <background color="#000000"/>
-      <background color="#FFFFFF" pos="0,-4" size="100%,2"/>
-      <background color="#FFFFFF" pos="0,-2" size="100%,2"/>
+      <background color="#FFFFFF"/>
+        <background color="#000000" pos="0,-1" size="100%,1"/>
     </title>
     <text color="#000000" face="Liberation Sans, DejaVu Sans" size="20" bold="true" italic="false" valign="center" halign="center"/>
     <background image="cr3_settings_menu.png" color="#AAAAAA"/>
@@ -302,41 +300,36 @@
     <!--icon image="filename" valign="" halign=""/-->
     <title id="title-main">
       <size minvalue="0,56" maxvalue="0,56"/>
-      <text color="#FFFFFF" face="Liberation Sans, DejaVu Sans" size="26" bold="true" italic="false" valign="center" halign="left"/>
-      <background color="#000000"/>
-      <background color="#FFFFFF" pos="0,-7" size="100%,2"/>
-      <background color="#FFFFFF" pos="0,-5" size="100%,5"/>
-      <background color="#999999" pos="-4,-5" size="4,5"/>
-      <background color="#FFFFFF" pos="20,-5" size="6,5"/>
+      <text color="#000000" face="Liberation Sans, DejaVu Sans" size="26" bold="true" italic="false" valign="center" halign="left"/>
+      <background color="#FFFFFF"/>
+        <background color="#000000" pos="0,-1" size="100%,1"/>
       <border widths="16,4,16,11"/>
-      <icon image="cr-white.png" valign="center" halign="left"/>
     </title>
     <client>
       <background color="#FFFFFF" />
-      <background image="sheet-h79.png" pos="0,0" size="0,100%" htransform="none" vtransform="tile" />
       <background color="#FFFFFF" pos="-4,0" size="4,100%"/>
     </client>
     <separator>
-      <background color="#FFFFFF" image="separator-h16.png" pos="44,0" size="-60,0" vtransform="none" htransform="tile" />
+      <background color="#FFFFFF" image="separator-h16.png" pos="26,0" size="-26,0" vtransform="none" htransform="tile" />
       <size minvalue="0,16" maxvalue="0,0"/>
     </separator>
     <status>
       <border widths="8,0,8,0"/>
-      <size minvalue="20,51" maxvalue="0,0"/>
-      <background color="#000000"/>
+      <size minvalue="0,0" maxvalue="0,0"/>
+      <background color="#FFFFFF"/>
       <background color="#FFFFFF" pos="0,0" size="100%,2"/>
-      <text color="#FFFFFF" face="Liberation Sans, DejaVu Sans" size="18" bold="true" italic="false" valign="center" halign="left" wordwrap="true"/>
+      <text color="#000000" face="Liberation Sans, DejaVu Sans" size="18" bold="true" italic="false" valign="center" halign="left" wordwrap="true"/>
     </status>
     <value id="menu-value">
       <size minvalue="48,48" maxvalue="0,0"/>
       <text color="#000000" face="Liberation Sans, DejaVu Sans" size="26" bold="false" italic="true" valign="center" halign="right"/>
-      <border widths="50,0,20,0"/>
+      <border widths="26,0,20,0"/>
       <!--icon image="filename" valign="" halign=""-->
     </value>
     <item id="menu-item">
       <size minvalue="48,48" maxvalue="50%,100%"/>
-      <text color="#000000" face="Liberation Sans, DejaVu Sans" size="30" bold="true" italic="false" valign="top" halign="left"/>
-      <border widths="50,0,20,0"/>
+      <text color="#000000" face="Liberation Sans, DejaVu Sans" size="30" bold="false" italic="false" valign="top" halign="left"/>
+      <border widths="26,0,20,0"/>
       <!--icon image="filename" valign="" halign=""-->
     </item>
     <!--item-even>
@@ -352,8 +345,7 @@
       <!--icon image="filename" valign="" halign=""-->
     <!--/shortcut-->
     <selitem base="#menu-item">
-      <background image="marker.png" color="#FFFFFF" pos="36,0" size="10,100%"/>
-      <background image="marker.png" color="#FFFFFF" pos="-18,0" size="10,100%"/>
+      <background image="marker.png" color="#FFFFFF" pos="8,10" size="10,17"/>
     </selitem>
     <!--selshortcut base="#menu-shortcut">
       <text color="#FFFFFF" face="Arial Narrow, Arial, DejaVu Sans Condensed, DejaVu Sans" size="34" bold="true" italic="false" valign="center" halign="center"/>
@@ -415,8 +407,7 @@
     </item>
     <!-- the selected row keeps the font of the others, with the marker of the main menu -->
     <selitem base="#bookmarks-item">
-      <background image="marker.png" color="#FFFFFF" pos="36,0" size="10,100%"/>
-      <background image="marker.png" color="#FFFFFF" pos="-18,0" size="10,100%"/>
+      <background image="marker.png" color="#FFFFFF" pos="8,10" size="10,17"/>
     </selitem>
   </menu>
   <menu id="bookmarks-rotated" base="#bookmarks" min-item-count="8" max-item-count="8" />

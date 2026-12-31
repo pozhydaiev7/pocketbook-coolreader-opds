@@ -4,7 +4,7 @@ shot 1page
 long 702 1200
 wait 1000
 shot 2menu
-tap 500 720
+tap 500 986
 wait 1500
 shot 3books
 tap 40 40

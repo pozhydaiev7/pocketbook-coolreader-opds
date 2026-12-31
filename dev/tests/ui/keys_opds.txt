@@ -1,0 +1,94 @@
+# the keys alone: the list of the catalogs, one added with its card, a catalog, a book of it, its description, the download
+wait 4000
+key 10
+wait 1200
+menu Настройки
+wait 1500
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+key 10
+wait 1200
+shot 01list
+key 18
+wait 700
+shot 02add
+key 10
+wait 1200
+shot 03card
+key 18
+wait 700
+shot 04row2
+key 10
+wait 1200
+pause 500
+type http://127.0.0.1:8766/opds
+wait 1500
+shot 05address
+key 27
+wait 1200
+wait 500
+shot 06list
+key 27
+wait 1200
+wait 500
+key 18
+wait 700
+shot 06row2
+key 10
+wait 1200
+wait 2500
+shot 07catalog
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+shot 08book
+key 10
+wait 1200
+wait 800
+shot 09card
+key 10
+wait 1200
+shot 10about
+key 27
+wait 1200
+shot 11card
+key 18
+wait 700
+shot 12load
+key 10
+wait 1200
+wait 6000
+shot 13opened
+quit
+#after ! grep -q "exit 139" ui.log
+#after python3 -I $HERE/keys.py bar 01list 02add
+#after python3 -I $HERE/keys.py bar 03card 04row2
+#after ! same 04row2 05address
+#after ! same 01list 06list
+#after python3 -I $HERE/keys.py bar 07catalog 08book
+#after python3 -I $HERE/keys.py bar 11card 12load
+#after ! same 09card 10about
+#after same 09card 11card
+#after grep -q "127.0.0.1:8766/opds" after/system/config/cr3/cr3.ini
+#after python3 -I $HERE/keys.py none 13opened

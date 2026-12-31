@@ -264,8 +264,9 @@ void PbStatsView::showBooks(CRGUIWindowManager * wm)
     _mode = MODE_BOOKS;
     lvRect rc = wm->getScreen()->getRect();
     OpdsMenu * menu = new OpdsMenu(wm, tr("All books"), rc, false);
-    int rows = menu->setupRows(true);
+    menu->setupRows(true);
     int total = (int)_bookIndexes.size();
+    int rows = menu->rowsFor(total);
     // a long list is turned with the arrows of the title
     int perScreen = rows;
     if (perScreen < 1)
@@ -299,7 +300,7 @@ void PbStatsView::showReport(CRGUIWindowManager * wm)
     OpdsMenu * menu = new OpdsMenu(wm, _reportCaption, rc, false);
     // a row holds two lines: separator lines of the skin would cut the report every two lines
     menu->setPlainRows();
-    int rows = menu->setupRows(true);
+    menu->setupRows(true);
 
     // two lines in a row; a heading or a book starts a new row
     std::vector<std::pair<int, int> > packed;
@@ -310,7 +311,7 @@ void PbStatsView::showReport(CRGUIWindowManager * wm)
             packed.push_back(std::make_pair(i, -1));
     }
     int total = (int)packed.size();
-    int perScreen = rows;
+    int perScreen = menu->rowsFor(total);
     if (perScreen < 1)
         perScreen = 1;
     int screens = total > 0 ? (total + perScreen - 1) / perScreen : 1;

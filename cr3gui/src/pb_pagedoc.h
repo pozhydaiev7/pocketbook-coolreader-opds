@@ -179,8 +179,9 @@ public:
     /// alone); angle: the turn of the picture; own: the frame of the reader, used by
     /// PB_PAGE_SCALE_OWN when it is set (the frames then go on from it to the end of the content).
     /// PB_PAGE_SCALE_AUTO takes the angle of the page itself in place of angle.
+    /// factor: the page enlarged so many times over what the scale and the leafing show; all its frames then.
     void framesOf(int page, int scale, int leafing, float angle, const PbPageOwnFrame & own,
-                  int width, int height, std::vector<PbPageView> & frames);
+                  int width, int height, std::vector<PbPageView> & frames, float factor = 1.0f);
     /// The strip of a page for a window width pixels wide (height: the window, for the picture
     /// the content is looked for on). The scale tells what is as wide as the window: the page
     /// ("whole page", "page width"), its content ("whole content", "content width", "automatic":
@@ -200,7 +201,7 @@ protected:
     /// PB_PAGE_SCALE_AUTO puts the angle of the page itself into angle. The part of framesOf and
     /// of stripOf that is the same.
     void turnedSpan(int page, const PbPageSize & size, int scale, const PbPageOwnFrame & own, int width, int height,
-                    float & angle, float & qx0, float & qx1, float & qy0, float & qy1);
+                    float & angle, float & qx0, float & qx1, float & qy0, float & qy1, float factor = 1.0f);
     /// The zoom (pixels per page unit) the frames of the page being laid out will be drawn at, at
     /// least; 0: not known. A picture of a page decoded for a smaller frame (the small picture of
     /// the content box) is decoded at once for this zoom, so it is decoded one time.

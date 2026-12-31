@@ -2,15 +2,15 @@
 wait 2000
 tap 1375 1000
 wait 600
-tap 600 460
+tap 600 467
 wait 600
 tap 1375 1000
 wait 600
-tap 600 305
+tap 600 319
 wait 600
-tap 600 225
+tap 600 262
 wait 1200
-tap 600 600
+tap 600 658
 wait 3500
 tap 1300 900
 wait 600
@@ -23,20 +23,20 @@ tap 702 900
 wait 700
 tap 222 50
 wait 1500
-tap 600 475
+tap 600 526
 wait 2500
 tap 702 900
 wait 700
 tap 222 50
 wait 1500
-long 600 600
+long 600 658
 wait 500
 menu Переименовать
 wait 900
 type SOLOVKI.epub
 wait 1500
 shot 2renamed
-tap 600 600
+tap 600 658
 wait 3500
 shot 3again
 quit

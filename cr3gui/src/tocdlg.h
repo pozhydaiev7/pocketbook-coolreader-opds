@@ -29,6 +29,8 @@ class CRTOCDialog : public CRNumberEditDialog
         virtual void draw();
     public:
         CRTOCDialog( CRGUIWindowManager * wm, lString32 title, int resultCmd, int pageCount, LVDocView * docview );
+        // (it counts its rows itself and has a line for the number typed: the arrows stay in the title)
+        virtual bool hasPagingBar() { return false; }
         virtual ~CRTOCDialog()
         {
         }

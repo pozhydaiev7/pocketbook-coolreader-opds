@@ -1938,7 +1938,7 @@ static void pbFramePositions(float lo, float hi, float span, bool many, bool fro
 static const float PB_LEVEL_DEGREES = 15.0f;
 
 void PbPageDoc::turnedSpan(int page, const PbPageSize & size, int scale, const PbPageOwnFrame & own, int width,
-                           int height, float & angle, float & qx0, float & qx1, float & qy0, float & qy1)
+                           int height, float & angle, float & qx0, float & qx1, float & qy0, float & qy1, float factor)
 {
     const float W = (float)width, H = (float)height;
     PbPageBox box(0, 0, size.width, size.height);
@@ -1961,6 +1961,9 @@ void PbPageDoc::turnedSpan(int page, const PbPageSize & size, int scale, const P
             if (own.zoom > _detailZoom)
                 _detailZoom = own.zoom;
         }
+        // (an enlarged page: its picture is decoded once, for the frames it will have)
+        _detailLow *= factor;
+        _detailZoom *= factor;
         if (scale == PB_PAGE_SCALE_AUTO) {
             // every page by itself: its own angle, and its content as it lies turned by it
             PbPageView whole;
@@ -2057,7 +2060,7 @@ bool PbPageDoc::renderStripColor(int page, const PbPageStrip & strip, int from, 
 }
 
 void PbPageDoc::framesOf(int page, int scale, int leafing, float angle, const PbPageOwnFrame & own,
-                         int width, int height, std::vector<PbPageView> & frames)
+                         int width, int height, std::vector<PbPageView> & frames, float factor)
 {
     frames.clear();
     const float W = (float)width, H = (float)height;
@@ -2067,25 +2070,35 @@ void PbPageDoc::framesOf(int page, int scale, int leafing, float angle, const Pb
         return;
     }
     float qx0 = 0, qx1 = 0, qy0 = 0, qy1 = 0;
-    turnedSpan(page, size, scale, own, width, height, angle, qx0, qx1, qy0, qy1);
+    turnedSpan(page, size, scale, own, width, height, angle, qx0, qx1, qy0, qy1, factor);
     const float a = angle * PB_PI / 180.0f;
     const float c = cosf(a), s = sinf(a);
     const float bw = qx1 - qx0 > 1 ? qx1 - qx0 : 1, bh = qy1 - qy0 > 1 ? qy1 - qy0 : 1;
     const bool fromOwn = scale == PB_PAGE_SCALE_OWN && own.set && own.zoom > 0;
     // (the ribbon is laid out by stripOf; asked for frames, it gives those of "by frames")
-    const bool many = leafing != PB_PAGE_LEAF_PAGE;
+    const bool byFrames = leafing != PB_PAGE_LEAF_PAGE;
+    // (the rest of an enlarged page would not be seen; its zoom is counted from what the leafing shows)
+    const bool many = byFrames || factor > 1.0f;
     float zoom;
     if (fromOwn)
         zoom = own.zoom;
     else if (scale == PB_PAGE_SCALE_WIDTH || scale == PB_PAGE_SCALE_CONTENT_WIDTH
-             || (scale == PB_PAGE_SCALE_AUTO && many))
+             || (scale == PB_PAGE_SCALE_AUTO && byFrames))
         // (the levelled content read by frames is as wide as the screen, as "content width" is)
         zoom = W / bw;
     else
         zoom = W / bw < H / bh ? W / bw : H / bh;
+    float firstX = own.cx * c - own.cy * s, firstY = own.cx * s + own.cy * c;
+    if (factor > 1.0f) {
+        // the first frame begins in the corner the frame of the reader begins in, not in its middle
+        const float less = 0.5f / zoom - 0.5f / (zoom * factor);
+        firstX -= W * less;
+        firstY -= H * less;
+        zoom *= factor;
+    }
     std::vector<float> px, py;
-    pbFramePositions(qx0, qx1, W / zoom, many, fromOwn, own.cx * c - own.cy * s, px);
-    pbFramePositions(qy0, qy1, H / zoom, many, fromOwn, own.cx * s + own.cy * c, py);
+    pbFramePositions(qx0, qx1, W / zoom, many, fromOwn, firstX, px);
+    pbFramePositions(qy0, qy1, H / zoom, many, fromOwn, firstY, py);
     for (size_t j = 0; j < py.size(); j++)
         for (size_t i = 0; i < px.size(); i++) {
             PbPageView view;

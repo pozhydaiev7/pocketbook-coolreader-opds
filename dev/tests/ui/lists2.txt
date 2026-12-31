@@ -1,0 +1,73 @@
+# the bar in the other lists: the contents (a chapter of the second screen is opened), the recent books, the manager with
+# a file marked (the bar under its buttons) and without; the gray arrow does nothing (QUOTES=1: a history of 38 books)
+wait 4500
+tap 1300 900
+wait 900
+tap 702 900
+wait 900
+tap 358 50
+wait 1500
+shot 01contents
+tap 1060 1820
+wait 1200
+shot 02contents2
+tap 1060 1820
+wait 1000
+shot 03last
+swipe 500 700 1000 720
+wait 1200
+shot 04contents1
+swipe 1000 700 500 720
+wait 1200
+tap 600 365
+wait 2000
+shot 05chapter
+long 702 1200
+wait 1200
+tap 500 752
+wait 1500
+shot 06recent
+tap 1060 1820
+wait 1200
+shot 07recent2
+tap 340 1820
+wait 1200
+shot 08recent1
+tap 40 40
+wait 1500
+shot 09page
+tap 702 900
+wait 900
+tap 222 50
+wait 2000
+shot 10books
+tap 600 262
+wait 1500
+shot 11folder
+tap 1060 1820
+wait 1200
+shot 12folder2
+tap 340 1820
+wait 1200
+shot 13folder1
+tap 40 196
+wait 900
+shot 14marked
+tap 1060 1820
+wait 1200
+shot 15marked2
+swipe 500 700 1000 720
+wait 1200
+shot 16marked1
+quit
+#after cmp shots/02contents2.pgm shots/03last.pgm
+#after cmp shots/01contents.pgm shots/04contents1.pgm
+#after cmp shots/06recent.pgm shots/08recent1.pgm
+#after same 05chapter 09page
+#after cmp shots/11folder.pgm shots/13folder1.pgm
+#after cmp shots/14marked.pgm shots/16marked1.pgm
+#after ! same 01contents 02contents2
+#after ! same 06recent 07recent2
+#after ! same 11folder 12folder2
+#after ! same 14marked 15marked2
+#after ! grep -q "exit 139" ui.log

@@ -37,6 +37,8 @@ protected:
     int _placesPages, _placesWidth;
     lvPoint _touchStart;
     bool _touchStarted;
+    int _key;       // the button the keys stand on
+    void press( int button );
     void panelRects( lvRect & panel, std::vector<lvRect> & buttons );
     void showList();
     bool redraw();

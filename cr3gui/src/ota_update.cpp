@@ -493,6 +493,8 @@ void PbOta::showMenu(CRGUIWindowManager * wm)
     _mode = MODE_MENU;
     lvRect rc = wm->getScreen()->getRect();
     OpdsMenu * menu = new OpdsMenu(wm, tr("Program update"), rc, false);
+    // a screen of the settings: in the window of the settings
+    menu->setPanel(false);
     menu->setupRows(true);
     menu->setCloseCommand(PB_OTA_CMD_CLOSE);
     menu->add(PB_OTA_CMD_CLOSE, lString32(MARK_PREV) + (_fromSettings ? tr("Back to settings") : tr("Back to the book")));
@@ -526,8 +528,10 @@ void PbOta::showList(CRGUIWindowManager * wm)
     _mode = MODE_LIST;
     lvRect rc = wm->getScreen()->getRect();
     OpdsMenu * menu = new OpdsMenu(wm, tr("Versions"), rc, false);
-    int rows = menu->setupRows(true);
+    menu->setPanel(false);
+    menu->setupRows(true);
     int total = (int)_list.size();
+    int rows = menu->rowsFor(total);
     // a long list is turned with the arrows of the title
     int perScreen = rows;
     if (perScreen < 1)
@@ -614,6 +618,7 @@ void PbOta::showCard(CRGUIWindowManager * wm)
     _mode = MODE_CARD;
     lvRect rc = wm->getScreen()->getRect();
     OpdsMenu * menu = new OpdsMenu(wm, fill("Version $1", u16(_card.version)), rc, false);
+    menu->setPanel(false);
     // a row holds two lines of the notes: separator lines of the skin would cut the text
     menu->setPlainRows();
     // the screens of the notes are leafed as the pages of a book: tap zones and swipes
@@ -669,6 +674,7 @@ void PbOta::showCard(CRGUIWindowManager * wm)
     int total = (int)packed.size();
     // the first screen has two rows of its own: the button that installs and the line about the
     // version; the card of the installed version has the line only
+    rows = menu->rowsFor(total, _cardInfoOnly ? 1 : 2);
     int firstRows = rows - (_cardInfoOnly ? 1 : 2);
     if (firstRows < 1)
         firstRows = 1;

@@ -1,0 +1,99 @@
+# the keys alone: a citation made with the bar of its buttons, left without saving, changed and deleted from the menu of a row
+# (the key Home), the citations of all books, the text of one, the way to it
+wait 4000
+key 20
+wait 700
+key 20
+wait 700
+shot 01page
+key 26
+wait 1200
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+shot 02menu
+key 10
+wait 1200
+shot 03list
+key 10
+wait 1200
+shot 04bar
+key 20
+wait 700
+shot 05button
+key 18
+wait 700
+shot 06longer
+key 27
+wait 1200
+shot 07left
+key 10
+wait 1200
+key 10
+wait 1200
+shot 08saved
+key 26
+wait 1200
+expect Изменить
+menu Изменить
+wait 1500
+key 20
+wait 700
+key 18
+wait 700
+key 10
+wait 1200
+shot 09changed
+key 17
+wait 700
+shot 10all
+key 10
+wait 1200
+shot 11books
+key 18
+wait 700
+shot 12book
+key 10
+wait 1200
+shot 13quotes
+key 10
+wait 1200
+shot 14text
+key 10
+wait 1200
+wait 800
+shot 16there
+key 26
+wait 1200
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+key 10
+wait 1200
+shot 16list
+key 26
+wait 1200
+menu Удалить
+wait 1500
+shot 17deleted
+key 27
+wait 1200
+shot 18page
+quit
+#after ! grep -q "exit 139" ui.log
+#after python3 -I $HERE/keys.py bar 09changed 10all
+#after python3 -I $HERE/keys.py bar 11books 12book
+#after python3 -I $HERE/keys.py bar 14text
+#after ! same 04bar 05button
+#after ! same 05button 06longer
+#after same 03list 07left
+#after ! same 07left 08saved
+#after ! same 08saved 09changed
+#after python3 -I $HERE/keys.py none 01page 16there 18page
+#after [ "$(grep -o 'type="comment"' after/system/state/cr3/.cr3hist | wc -l)" = 0 ]

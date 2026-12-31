@@ -1,0 +1,131 @@
+# the keys alone: the file manager. The first screen, a folder and back up, the second screen of a list, the search, the card of
+# a network folder, a book opened
+wait 3500
+shot 01root
+key 18
+wait 700
+shot 02row2
+key 18
+wait 700
+shot 03row3
+key 17
+wait 700
+key 10
+wait 1200
+shot 04memory
+key 18
+wait 700
+key 18
+wait 700
+shot 05books
+key 10
+wait 1200
+shot 06folder
+key 18
+wait 700
+key 18
+wait 700
+key 10
+wait 1200
+shot 07many
+key 20
+wait 700
+shot 08screen2
+key 18
+wait 700
+shot 09row2
+key 19
+wait 700
+shot 10screen1
+key 27
+wait 1200
+shot 11up
+key 27
+wait 1200
+key 27
+wait 1200
+shot 12root
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+key 10
+wait 1200
+pause 500
+type Книга
+wait 1500
+wait 800
+shot 13found
+key 20
+wait 700
+shot 14found2
+key 27
+wait 1200
+shot 15root
+key 17
+wait 700
+shot 16add
+key 10
+wait 1200
+menu FTP
+wait 1500
+shot 17card
+key 18
+wait 700
+shot 18address
+key 10
+wait 1200
+pause 500
+type ftp://127.0.0.1:1
+wait 1500
+shot 19typed
+key 18
+wait 700
+key 18
+wait 700
+key 10
+wait 1200
+shot 20login
+key 27
+wait 1200
+shot 21server
+key 18
+wait 700
+key 10
+wait 1200
+key 18
+wait 700
+key 18
+wait 700
+key 10
+wait 1200
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+key 10
+wait 1200
+wait 5000
+shot 22opened
+quit
+#after ! grep -q "exit 139" ui.log
+#after python3 -I $HERE/keys.py bar 01root 02row2 03row3 16add
+#after python3 -I $HERE/keys.py bar 04memory 05books
+#after python3 -I $HERE/keys.py bar 08screen2 09row2
+#after ! same 07many 08screen2
+#after python3 -I $HERE/keys.py bar 10screen1
+#after ! same 06folder 11up
+#after python3 -I $HERE/keys.py bar 11up
+#after python3 -I $HERE/keys.py bar 12root
+#after ! same 13found 14found2
+#after python3 -I $HERE/keys.py bar 17card 18address
+#after ! same 18address 19typed
+#after ! same 19typed 20login
+#after ! same 01root 21server
+#after python3 -I $HERE/keys.py none 22opened

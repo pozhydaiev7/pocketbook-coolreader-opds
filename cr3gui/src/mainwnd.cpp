@@ -977,6 +977,8 @@ void V3DocViewWin::showSettingsMenu( int showItem )
     lvRect rc = _wm->getScreen()->getRect();
     CRMenu * mainMenu = new CRSettingsMenu( _wm, _newProps, MCMD_SETTINGS_APPLY, menuFont,
                                            getMenuAccelerators(), rc );
+    // over the page on a large screen (a reader and the owner: the settings took too much of it)
+    mainMenu->setPanel( false );
     _wm->activateWindow( mainMenu );
     // back from a screen opened by an item of the menu: the page of that item
     // (1 is not an item: the parameter of a long press on "Settings" in the main menu).
@@ -1197,8 +1199,9 @@ public:
         // The text goes inside the padding of the skin, as CRRectSkin::drawText puts it for an
         // active row: the call with a color is the one of CRSkinnedItem, which draws from the edge
         // of the rectangle given, and the gray rows began some letters left of the others.
+        // (in the middle of its row, as an active one without a value)
         skin->drawText( buf, skin->getClientRect( textRect ), s1, getFont(), gray, skin->getBackgroundColor(),
-                        skin->getTextAlign() );
+                        ( skin->getTextAlign() & ~SKIN_VALIGN_MASK ) | SKIN_VALIGN_CENTER );
         if ( !s2.empty() )
             valueSkin->drawText( buf, valueSkin->getClientRect( textRect ), s2, LVFontRef(), gray,
                                  valueSkin->getBackgroundColor(), valueSkin->getTextAlign() );
@@ -1306,6 +1309,24 @@ VIEWER_MENU_4ABOUT=About...
 				LVImageSourceRef(),
 				LVFontRef() ) );
 		}
+#ifdef CR_POCKETBOOK
+        // A reader without a touch screen: what a tap or a long tap opens on the others, unless the menu was chosen in
+        // the settings (these actions are in their list).
+        if ( CRMenu::keysOnly() && !mainMenuItemsSet( _props ) ) {
+            int extra[3] = { PB_CMD_FILE_MANAGER, MCMD_GO_LINK, 0 };
+    #ifdef CR3_PAGEDOC
+            extra[2] = PB_CMD_PAGE_PICTURE;
+            if ( pages != NULL ) {
+                extra[1] = PB_CMD_PAGE_VIEW;
+                extra[2] = 0;
+            }
+    #endif
+            for ( int i=0; i<3; i++ )
+                if ( extra[i] != 0 )
+                    menu_win->addItem( new CRMenuItem( menu_win, extra[i], getCommandName( extra[i], 0 ),
+                                                       LVImageSourceRef(), LVFontRef() ) );
+        }
+#endif
 	} else {
 		// default menu
 		menu_win->addItem( new CRMenuItem( menu_win, MCMD_ABOUT,
@@ -1381,6 +1402,8 @@ VIEWER_MENU_4ABOUT=About...
     menu_win->setFullscreen( true );
 
     menu_win->reconfigure(0);
+    // as the settings, and as high as its rows
+    menu_win->setPanel( true );
     _wm->activateWindow( menu_win );
 }
 

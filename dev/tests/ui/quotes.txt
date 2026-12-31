@@ -4,31 +4,31 @@ tap 1300 900
 wait 700
 long 702 1200
 wait 1000
-tap 500 600
+tap 500 907
 wait 1200
 shot 1book
-tap 500 304
+tap 500 319
 wait 1500
 shot 2books
-tap 500 146
+tap 500 160
 wait 1500
 expect quotes.txt
 pause 5500
-tap 500 265
+tap 500 275
 wait 1200
 shot 3quotes
-tap 500 265
+tap 500 275
 wait 1200
 shot 4text
-tap 1290 40
+tap 1060 1820
 wait 1200
 shot 5textend
 tap 40 40
 wait 1200
-tap 500 146
+tap 500 160
 wait 1200
 shot 6first
-tap 500 265
+tap 500 275
 wait 4000
 shot 7place
 quit

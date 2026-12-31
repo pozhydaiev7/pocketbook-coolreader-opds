@@ -1,20 +1,20 @@
-# the compact list (a row is 66 pixels, the first one at 108): panel 2 shows the SD card, panel 1 the folder Books
+# the compact list (a row is 66 pixels, 64 with the buttons at the bottom, the first one at 134): panel 2 shows the SD card, panel 1 the folder Books
 wait 2500
 tap 1375 1000
 wait 700
-tap 600 460
+tap 600 467
 wait 700
 tap 1375 1000
 wait 700
-tap 600 305
+tap 600 319
 wait 700
-tap 600 240
+tap 600 262
 wait 1500
 shot 01books
 # the folder with mixed files and the first book are marked, then copied
-tap 40 306
+tap 40 328
 wait 500
-tap 40 372
+tap 40 385
 wait 500
 shot 02marked
 tap 140 1820
@@ -24,7 +24,7 @@ wait 2000
 shot 03copied
 # a long tap: the menu of a row
 wait 2500
-long 600 306
+long 600 328
 wait 500
 expect Переместить в панель 2
 expect Переименовать
@@ -32,7 +32,7 @@ shot 04menu
 menu -
 pause 900
 # again: the names are taken
-tap 40 306
+tap 40 328
 wait 500
 tap 140 1820
 wait 1500
@@ -43,7 +43,7 @@ wait 1500
 expect Пропущено: 5.
 wait 3000
 # rename, a new folder
-long 600 372
+long 600 394
 wait 500
 menu Переименовать
 wait 1200

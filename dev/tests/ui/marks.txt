@@ -21,14 +21,14 @@ wait 700
 tap 494 50
 wait 1200
 shot 03list
-long 500 100
+long 500 175
 wait 1000
 menu Название закладки
 wait 1000
 type Моя закладка
 wait 1200
 shot 04named
-tap 500 100
+tap 500 175
 wait 1500
 shot 05gone
 tap 200 1700
@@ -39,10 +39,10 @@ wait 1500
 shot 07saved
 long 702 900
 wait 1200
-tap 500 600
+tap 500 907
 wait 1200
 shot 08cites
-long 500 440
+long 500 467
 wait 1000
 menu Удалить цитату
 wait 1200

@@ -157,10 +157,9 @@ void PbQuotes::show(CRGUIWindowManager * wm)
     QuotesMenu * menu = new QuotesMenu(wm, _level == BOOKS ? tr("Citations of all books") : _books[_book].title, rc);
     menu->setCloseCommand(PB_QUOTES_CMD_BACK);
     menu->setPageCommands(PB_QUOTES_CMD_PREV, PB_QUOTES_CMD_NEXT);
-    menu->setSwipeTurnsScreens(true);
     if (_level == TEXT)
         menu->setPlainRows();
-    const int rows = menu->setupRows(true);
+    menu->setupRows(true);
     // The rows of every screen of a level: what can be done. The rest is the list, screen by screen.
     int actions = 0, total = 0;
     std::vector<lString32> lines;
@@ -217,6 +216,7 @@ void PbQuotes::show(CRGUIWindowManager * wm)
         }
         total = ((int)lines.size() + 1) / 2;
     }
+    const int rows = menu->rowsFor(total, actions);
     _perScreen = rows - actions > 1 ? rows - actions : 1;
     const int screens = total > 0 ? (total + _perScreen - 1) / _perScreen : 1;
     int & screen = _screen[_level];

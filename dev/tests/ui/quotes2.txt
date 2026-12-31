@@ -4,37 +4,37 @@ tap 1300 900
 wait 700
 long 702 1200
 wait 1000
-tap 500 600
+tap 500 907
 wait 1200
-tap 500 304
+tap 500 319
 wait 1500
-tap 500 503
+tap 500 513
 wait 1200
 shot 1gone
-tap 500 146
+tap 500 160
 wait 1200
 shot 2gonetext
-tap 500 146
+tap 500 160
 wait 1000
 shot 3same
-tap 500 265
+tap 500 275
 wait 1500
 shot 4left
-tap 500 265
+tap 500 275
 pause 1500
 expect Стёртая книга
 answer 2
 wait 1000
-tap 500 265
+tap 500 275
 pause 1500
 answer 1
 wait 2500
 shot 5books
-tap 500 384
+tap 500 394
 wait 1200
-tap 500 146
+tap 500 160
 wait 1200
-tap 500 265
+tap 500 275
 wait 5000
 shot 6percent
 quit

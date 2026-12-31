@@ -1,0 +1,36 @@
+# (a picture lower than the screen does not move up and down)
+# the keys alone: "Pictures of the page" of the main menu, the buttons of the picture by Left and Right, OK, Up and Down move it, Back
+wait 4000
+shot 01page
+key 26
+wait 1200
+key 17
+wait 700
+shot 02menu
+key 10
+wait 2500
+shot 03picture
+key 10
+wait 1200
+shot 04larger
+key 18
+wait 900
+shot 05moved
+key 20
+wait 700
+key 20
+wait 700
+shot 06button
+key 10
+wait 1200
+shot 07turned
+key 27
+wait 1200
+shot 08page
+quit
+#after ! grep -q "exit 139" ui.log
+#after ! same 02menu 03picture
+#after ! same 03picture 04larger
+#after ! same 05moved 06button
+#after ! same 06button 07turned
+#after same 01page 08page

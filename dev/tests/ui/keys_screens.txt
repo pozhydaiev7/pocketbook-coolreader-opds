@@ -1,0 +1,120 @@
+# the keys alone: the screens of the settings of their own. A font with the sample, the weight, the statistics, the debugging, the
+# Wi-Fi transfer; Back returns to the row of the settings it was opened from
+wait 4000
+key 10
+wait 1200
+menu Настройки
+wait 1500
+key 10
+wait 1200
+shot 01font
+key 10
+wait 1200
+shot 02faces
+key 18
+wait 700
+shot 03second
+key 10
+wait 1200
+shot 04sample
+key 27
+wait 1200
+shot 05back
+key 18
+wait 700
+key 18
+wait 700
+shot 06weight
+key 10
+wait 1200
+key 18
+wait 700
+key 18
+wait 700
+key 10
+wait 1200
+shot 07chosen
+key 27
+wait 1200
+key 27
+wait 1200
+key 20
+wait 700
+shot 08stats
+key 10
+wait 1200
+shot 09periods
+key 18
+wait 700
+shot 10today
+key 10
+wait 1200
+shot 11report
+key 27
+wait 1200
+shot 12periods
+key 27
+wait 1200
+shot 13stats
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+shot 14debug
+key 10
+wait 1200
+shot 15level
+key 18
+wait 700
+shot 16level
+key 10
+wait 1200
+shot 17changed
+key 27
+wait 1200
+shot 18debug
+key 19
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+shot 18wifi
+key 10
+wait 1200
+key 10
+wait 1200
+wait 1500
+shot 19transfer
+key 27
+wait 1200
+wait 500
+shot 20wifi
+key 27
+wait 1200
+key 27
+wait 1200
+wait 1000
+shot 21book
+quit
+#after ! grep -q "exit 139" ui.log
+#after python3 -I $HERE/keys.py bar 02faces 03second
+#after ! same 03second 04sample
+#after ! same 01font 05back
+#after python3 -I $HERE/keys.py bar 05back 06weight
+#after python3 -I $HERE/keys.py bar 09periods 10today
+#after ! same 10today 11report
+#after python3 -I $HERE/keys.py bar 13stats 14debug
+#after python3 -I $HERE/keys.py bar 15level 16level
+#after ! same 16level 17changed
+#after same 14debug 18debug
+#after python3 -I $HERE/keys.py bar 20wifi
+#after python3 -I $HERE/keys.py none 21book
+#after ! grep -q "^font.face.default=Liberation Sans" after/system/config/cr3/cr3.ini
+#after grep -q "^cr3.pocketbook.log.level=ERROR" after/system/config/cr3/cr3.ini

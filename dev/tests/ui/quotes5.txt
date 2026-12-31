@@ -2,36 +2,36 @@
 wait 4000
 long 702 1200
 wait 1000
-tap 500 600
+tap 500 907
 wait 1200
-tap 500 304
+tap 500 319
 wait 1500
-tap 500 265
+tap 500 275
 wait 1200
-tap 500 146
+tap 500 160
 wait 1200
-tap 500 265
+tap 500 275
 wait 5000
 shot 1lab
 long 702 1200
 wait 1000
-tap 500 600
+tap 500 907
 wait 1200
-tap 500 304
+tap 500 319
 wait 1500
-tap 500 384
+tap 500 394
 wait 1200
-tap 500 146
+tap 500 160
 wait 1200
-tap 500 265
+tap 500 275
 wait 5000
 shot 2solovki
 long 702 1200
 wait 1000
-tap 500 450
+tap 500 752
 wait 1200
 shot 3recent
-long 500 160
+long 500 175
 wait 1000
 menu Удалить запись
 wait 1500
@@ -40,9 +40,9 @@ tap 40 40
 wait 1200
 long 702 1200
 wait 1000
-tap 500 600
+tap 500 907
 wait 1200
-tap 500 304
+tap 500 319
 wait 1500
 shot 5books
 quit

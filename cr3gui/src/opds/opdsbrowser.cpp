@@ -616,7 +616,7 @@ void OpdsBrowser::showCard(CRGUIWindowManager * wm)
     bool isDefault = defaultCatalog() == _editCatalog;
     menu->add(OPDS_CMD_CATALOG_DEFAULT,
               lString32(isDefault ? "[x]  " : "[  ]  ") + lString32(_("Default catalog")),
-              lString32(_("The catalog icon of the touch menu opens it")));
+              lString32(CRMenu::keysOnly() ? _("Opened first") : _("The catalog icon of the touch menu opens it")));
     if (!builtIn)
         menu->add(OPDS_CMD_CATALOG_DELETE, lString32(_("Delete catalog")));
     activate(wm, menu);
@@ -757,6 +757,8 @@ void OpdsBrowser::showList(CRGUIWindowManager * wm)
     _rows = menu->setupRows(true);
 
     int total = (int)feed.entries.size();
+    if (total > entriesOnScreen(0) || !feed.nextHref.empty())
+        _rows = menu->rowsFor(_rows + 1);
     while (screen > 0 && firstEntryOfScreen(screen) >= total)
         screen--;
     int first = firstEntryOfScreen(screen);

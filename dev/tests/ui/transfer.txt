@@ -4,9 +4,9 @@ tap 702 900
 wait 600
 tap 1310 50
 wait 1000
-tap 500 1200
+tap 500 1256
 wait 900
-tap 500 150
+tap 500 362
 wait 9000
 shot 1taken
 tap 700 1810

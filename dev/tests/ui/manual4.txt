@@ -11,7 +11,7 @@ tap 428 40
 pause 700
 long 702 900
 pause 900
-tap 500 1050
+tap #7
 pause 2500
 tap 1300 900
 pause 700
@@ -20,24 +20,25 @@ pause 700
 tap 1300 900
 pause 900
 shot manual
-tap 40 40
+tap @back
 pause 900
 tap 702 900
 pause 700
 tap 222 50
 pause 1200
 shot files
-tap 600 162
+tap #2
 pause 2500
 tap 702 900
 pause 700
 tap 222 50
 pause 1200
-tap 600 289
+tap #4
 pause 2500
 long 702 900
 pause 900
-tap 500 450
+tap #3
 pause 900
+expect #1
 shot recent
 quit

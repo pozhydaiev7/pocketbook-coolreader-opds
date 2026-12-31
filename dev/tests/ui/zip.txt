@@ -2,16 +2,16 @@
 wait 2000
 tap 1375 1000
 wait 600
-tap 600 460
+tap 600 467
 wait 600
 tap 1375 1000
 wait 600
-tap 600 305
+tap 600 319
 wait 600
-tap 600 350
+tap 600 394
 wait 1200
 shot 1zips
-tap 600 162
+tap 600 196
 wait 3500
 tap 1300 900
 wait 600
@@ -25,7 +25,7 @@ wait 700
 tap 222 50
 wait 1500
 shot 3list
-tap 600 225
+tap 600 262
 wait 3000
 shot 4epub
 tap 702 900
@@ -33,18 +33,18 @@ wait 700
 tap 222 50
 wait 1500
 shot 5list
-tap 600 287
+tap 600 328
 wait 3000
 shot 6several
 tap 702 900
 wait 700
 tap 222 50
 wait 1500
-long 600 162
+long 600 196
 wait 500
 menu Копировать в панель 2
 wait 3500
-long 600 162
+long 600 196
 wait 500
 menu Переименовать
 wait 900
@@ -53,7 +53,7 @@ wait 1500
 shot 7renamed
 tap 1375 1000
 wait 900
-tap 600 162
+tap 600 196
 wait 3500
 shot 8copy
 quit

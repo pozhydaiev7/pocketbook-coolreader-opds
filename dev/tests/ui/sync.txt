@@ -8,20 +8,22 @@ tap 702 900
 wait 700
 tap 1310 50
 wait 1000
-tap 500 1800
+tap 1060 1628
 wait 1000
-tap 500 300
+tap 500 482
+wait 1200
+tap 500 497
 wait 1200
 shot 01screen
-tap 500 760
+tap 500 932
 wait 4000
 shot 02login
 wait 3000
-tap 500 1000
+tap 500 1166
 wait 4000
 shot 03sent
 wait 3000
-tap 500 1120
+tap 500 1283
 wait 4000
 shot 04taken
 quit

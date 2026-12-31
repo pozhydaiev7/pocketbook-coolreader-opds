@@ -1,0 +1,76 @@
+# the bar that turns the screens: the settings, by its arrows and by a swipe that begins on a row; the gray arrow
+# does nothing; a list of one screen has none; the main menu, the keys (one screen), the manual
+wait 4500
+tap 1300 900
+wait 900
+tap 702 900
+wait 900
+tap 1310 50
+wait 1500
+shot 01settings
+tap 1000 1590
+wait 1200
+shot 02second
+tap 1000 1590
+wait 900
+shot 03last
+swipe 500 700 1000 720
+wait 1200
+shot 04back
+tap 400 1590
+wait 900
+shot 05first
+swipe 1000 700 500 720
+wait 1200
+shot 06swiped
+swipe 500 700 1000 720
+wait 1200
+tap 700 1000
+wait 1200
+shot 07group
+tap 195 225
+wait 1000
+shot 08up
+tap 195 225
+wait 1500
+shot 09page
+long 702 1200
+wait 1200
+shot 10main
+tap 40 100
+wait 900
+shot 11beside
+long 702 1200
+wait 1200
+tap #8
+wait 2500
+shot 12keys
+tap 1150 1820
+wait 1200
+shot 13same
+tap 40 40
+wait 1500
+long 702 1200
+wait 1200
+tap #7
+wait 3000
+shot 14manual
+tap 1060 1820
+wait 1500
+shot 15manual2
+tap 340 1820
+wait 1500
+shot 16manual1
+tap 40 40
+wait 2000
+shot 17page
+quit
+#after alike shots/01settings.pgm shots/04back.pgm 170
+#after alike shots/01settings.pgm shots/05first.pgm 170
+#after cmp shots/02second.pgm shots/03last.pgm
+#after alike shots/02second.pgm shots/06swiped.pgm 170
+#after same 09page 11beside
+#after cmp shots/12keys.pgm shots/13same.pgm
+#after same 09page 17page
+#after ! same 14manual 15manual2
+#after ! grep -q "exit 139" ui.log

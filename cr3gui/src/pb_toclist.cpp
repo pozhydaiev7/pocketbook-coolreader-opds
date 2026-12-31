@@ -108,10 +108,11 @@ void PbTocList::show(CRGUIWindowManager * wm)
     // the contents stand in the place of the page read: dark in the night mode, as the page is
     const bool found = !_filter.empty();
     // (the chapters found have a second line: the part of the book they are in)
-    int rows = menu->setupRows(found);
+    menu->setupRows(found);
     // a row of the list itself: the search, or the way back from it (the row "Back to the
     // book" is not one: the arrow of the title does it, OpdsMenu::add leaves it out)
     const bool findRow = found || (int)_entries.size() > PB_TOC_FIND_FROM;
+    int rows = menu->rowsFor((int)_rows.size(), findRow ? 1 : 0);
     if (findRow && rows > 1)
         rows--;
     menu->setCloseCommand(PB_TOC_LIST_CMD_CLOSE);
@@ -161,6 +162,9 @@ void PbTocList::show(CRGUIWindowManager * wm)
         }
         menu->addItem(item);
     }
+    if (_toggled)
+        menu->keepRow();
+    _toggled = false;
     activate(wm, menu);
 }
 
@@ -215,6 +219,7 @@ bool PbTocList::onCommand(CRGUIWindowManager * wm, int command, int params)
         // the screen stays where it is: the rows under the entry open or close below it
         _tree.toggle(params);
         _tree.rows(_rows);
+        _toggled = true;
         show(wm);
         return true;
     default:

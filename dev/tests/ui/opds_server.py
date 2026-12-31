@@ -1,5 +1,6 @@
 """A small OPDS catalog for the scripts (opds.txt): python3 -I opds_server.py <port> <book.fb2>
-/opds lists a folder, a book, a page that answers 503 and one that answers with HTML."""
+/opds lists a folder, a book, a page that answers 503 and one that answers with HTML;
+/parts gives 90 books in three parts (a link "next")."""
 import http.server, sys, time
 port, book = int(sys.argv[1]), open(sys.argv[2], 'rb').read()
 HEAD = '<?xml version="1.0" encoding="utf-8"?><feed xmlns="http://www.w3.org/2005/Atom"><title>%s</title><link rel="search" type="application/atom+xml" href="/search?q={searchTerms}"/>'
@@ -12,10 +13,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
         path = self.path.split('?')[0]
         code, kind = 200, 'application/atom+xml'
         if path == '/opds':
-            body = HEAD % 'Проверка' + folder('Новинки', '/new') + BOOK + folder('Сервер перегружен', '/busy') + folder('Не каталог', '/html') + '</feed>'
+            body = HEAD % 'Проверка' + folder('Новинки', '/new') + BOOK + folder('Сервер перегружен', '/busy') + folder('Не каталог', '/html') + folder('По частям', '/parts') + '</feed>'
         elif path in ('/new', '/search'):
             time.sleep(2)
             body = HEAD % 'Новинки' + ''.join(BOOK.replace('b1', 'n%d' % i).replace('Книга каталога', 'Новая книга %d' % i) for i in range(40)) + '</feed>'
+        elif path == '/parts':
+            n = int((self.path + '=1').split('=')[1])
+            body = HEAD % 'По частям' + ('<link rel="next" type="application/atom+xml;profile=opds-catalog" href="/parts?page=%d"/>' % (n + 1) if n < 3 else '')
+            body += ''.join(BOOK.replace('b1', 'p%d' % i).replace('Книга каталога', 'Книга части %d, номер %d' % (n, i)) for i in range(30 * n - 29, 30 * n + 1)) + '</feed>'
         elif path == '/busy':
             code, kind, body = 503, 'text/html', '<html><body><h1>Error 503 Backend fetch failed</h1></body></html>'
         elif path == '/html':

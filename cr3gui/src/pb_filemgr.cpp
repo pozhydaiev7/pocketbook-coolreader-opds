@@ -602,6 +602,11 @@ void FmMenu::drawBar(LVDrawBuf & buf)
 bool FmMenu::onTouchEvent(int x, int y, CRGUITouchEventType evType)
 {
     int row = 0;
+    if (swipeTouch(x, y, evType)) {
+        // a swipe turns the list wherever it begins, on a cover or on the strip too
+        _down = AREA_NONE;
+        return true;
+    }
     if (evType == CRTOUCH_DOWN) {
         _down = areaOf(x, y, row);
         _downRow = row;
@@ -2509,13 +2514,15 @@ void PbFileManager::showList(CRGUIWindowManager * wm, bool whole)
         menu->coverWidth = cover * 2 / 3;
         rowHeight = cover + 2 * pad;
     }
-    _rows = menu->setupRowsOfHeight(rowHeight);
+    menu->setupRowsOfHeight(rowHeight);
     const int total = (int)_entries.size();
+    _rows = menu->rowsFor(total);
     // the screen of the row asked for (one level up: the folder come from)
     if (!_focus.empty()) {
         for (int i = 0; i < total; i++)
             if (_entries[i].path == _focus) {
                 _screen = i / _rows;
+                menu->setFirstRow(i % _rows);
                 break;
             }
         _focus.clear();
@@ -2556,7 +2563,8 @@ void PbFileManager::showList(CRGUIWindowManager * wm, bool whole)
         if (!_emptyText.empty())
             empty->first.text = u32(_emptyText);
         else if (_place == PLACE_FAVORITES)
-            empty->first.text = tr("No favourite folders. A long tap on a folder adds it.");
+            empty->first.text = tr(CRMenu::keysOnly() ? "No favourite folders. A long press of OK on a folder adds it."
+                                                      : "No favourite folders. A long tap on a folder adds it.");
         else if (_place == PLACE_REMOTE)
             empty->first.text = tr("The folder is empty.");
         else if (_place == PLACE_SEARCH)
@@ -2569,6 +2577,7 @@ void PbFileManager::showList(CRGUIWindowManager * wm, bool whole)
     const bool force = forceFullUpdates;
     if (whole)
         forceFullUpdates = true;
+    menu->keepRow();
     activate(wm, menu);
     forceFullUpdates = force;
     _shown = true;
@@ -3048,7 +3057,8 @@ void PbFileManager::startJob(int kind, int index)
         return;
     const bool remote = _place == PLACE_REMOTE, toRemote = _other.place == PLACE_REMOTE;
     if (what != PbFileJob::REMOVE && _other.place != PLACE_FOLDER && !toRemote) {
-        lString32 text = tr("Open the folder to copy or move to in panel $1: the strip at the right edge.");
+        lString32 text = tr(CRMenu::keysOnly() ? "Open the folder to copy or move to in panel $1: the menu of a long press of OK opens it."
+                                                  : "Open the folder to copy or move to in panel $1: the strip at the right edge.");
         text.replaceParam(1, fmPanelNumber(1 - _panel));
         notify(ICON_INFORMATION, text, 5000);
         return;

@@ -23,9 +23,15 @@ wait 700
 tap 494 50
 wait 1500
 shot 05bookmark
+tap 40 40
+wait 1000
 tap 702 900
 wait 700
 long 494 50
+wait 1500
+tap 702 900
+wait 700
+tap 494 50
 wait 1500
 shot 06bookmarks
 tap 40 40

@@ -3867,3 +3867,47 @@ msgstr "Свой для чётных и нечётных страниц"
 #: ../src/settings.cpp
 msgid "Line where the last screen ended"
 msgstr "Линия конца прошлого экрана"
+
+#: ../src/cr3pocketbook.cpp
+msgid "Fit width"
+msgstr "По ширине"
+
+#: ../src/settings.cpp
+msgid "Menu and settings"
+msgstr "Меню и настройки"
+
+#: ../src/settings.cpp
+msgid "Over the page"
+msgstr "Поверх страницы"
+
+#: ../src/settings.cpp
+msgid "On the whole screen"
+msgstr "На весь экран"
+
+#: ../src
+msgid "No favourite folders. A long press of OK on a folder adds it."
+msgstr "Избранных папок нет. Долгое нажатие OK на папке добавляет её."
+
+#: ../src
+msgid "Open the folder to copy or move to in panel $1: the menu of a long press of OK opens it."
+msgstr "Откройте папку назначения в панели $1: её открывает меню долгого нажатия OK."
+
+#: ../src
+msgid "Opened first"
+msgstr "Открывается первым"
+
+#: ../src
+msgid "PDF and DjVu: view of the page"
+msgstr "PDF и DjVu: вид страницы"
+
+#: ../src
+msgid "Pictures of the page"
+msgstr "Картинки страницы"
+
+#: ../src
+msgid "No pictures on this page"
+msgstr "На этой странице нет картинок"
+
+#: ../src
+msgid "File manager"
+msgstr "Файловый менеджер"

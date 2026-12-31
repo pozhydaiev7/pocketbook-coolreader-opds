@@ -4,30 +4,30 @@ tap 702 900
 wait 600
 tap 1310 50
 wait 1000
-tap 500 900
+tap 500 998
 wait 800
 shot 06control
-tap 40 40
+tap 195 240
 wait 700
-tap 500 1050
+tap 500 1127
 wait 800
 shot 07files
-tap 40 40
+tap 195 240
 wait 700
-tap 500 1200
+tap 500 1256
 wait 800
 shot 08wifi
-tap 40 40
+tap 195 240
 wait 700
-tap 500 1350
+tap 500 1385
 wait 800
 shot 09pdf
-tap 40 40
+tap 195 240
 wait 700
-tap 500 1500
+tap 500 1512
 wait 800
 shot 10dict
-tap 40 40
+tap 195 240
 wait 700
 quit
 #after ! grep -q "exit 139" ui.log

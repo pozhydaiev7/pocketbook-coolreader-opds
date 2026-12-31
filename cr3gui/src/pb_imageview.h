@@ -40,6 +40,8 @@ private:
     void zoomBy(float factor);
     void moveBy(float dx, float dy);
     bool redraw();
+    bool press(int button);
+    int _key;           // the button the keys stand on
 
     std::vector<unsigned char> _pixels;     // the picture decoded: gray or R, G, B
     int _w, _h, _comps;

@@ -1,0 +1,55 @@
+# the settings and the main menu over the page on a large screen: a group, a screen of its own (the font), a touch
+# beside the window goes back to the page, which does not turn; the cross does it from any depth, and what was changed is kept
+wait 5000
+tap 1300 900
+wait 1200
+shot 01page
+long 702 1200
+wait 1200
+shot 02main
+tap 702 1800
+wait 1500
+shot 03beside
+long 702 1200
+wait 1200
+tap @back
+wait 1200
+shot 04closed
+tap 702 900
+wait 1200
+tap 1310 50
+wait 1500
+shot 05settings
+tap 700 846
+wait 1200
+shot 06display
+tap 195 225
+wait 1200
+tap 700 326
+wait 1200
+shot 07font
+tap 700 326
+wait 2500
+shot 08face
+tap Georgia
+wait 2500
+shot 09fontagain
+tap @close
+wait 2500
+shot 10closed
+tap 702 900
+wait 1200
+tap 1310 50
+wait 1500
+tap #5
+wait 1200
+tap 1300 1800
+wait 1500
+shot 11again
+quit
+#after same 01page 03beside
+#after same 01page 04closed
+#after ! same 01page 10closed
+#after same 10closed 11again
+#after grep -q "font.face.default=Georgia" after/system/config/cr3/cr3.ini
+#after ! grep -q "exit 139" ui.log

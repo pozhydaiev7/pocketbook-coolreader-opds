@@ -6,50 +6,52 @@ tap 702 900
 wait 900
 tap 1310 50
 wait 1200
+expect @next
 shot settings
-tap 500 150
+tap #1
 wait 900
 shot font
-tap 500 300
+tap #2
 wait 1500
+expect @back
 shot fontsize
-tap 40 40
+tap @back
 wait 1200
-tap 40 40
+tap @back
 wait 1100
-tap 500 300
+tap #2
 wait 900
 shot format
-tap 40 40
+tap @back
 wait 1100
-tap 500 450
+tap #3
 wait 900
 shot styles
-tap 40 40
+tap @back
 wait 1100
-tap 500 600
+tap #4
 wait 900
 shot page_settings
-tap 500 450
+tap #3
 wait 900
 shot margins
-tap 40 40
+tap @back
 wait 900
-tap 40 40
+tap @back
 wait 1100
-tap 500 750
+tap #5
 wait 900
 shot display
-tap 40 40
+tap @back
 wait 1100
-tap 500 900
+tap #6
 wait 900
 shot control
-tap 500 300
+tap #2
 wait 900
 shot tapzones
-tap 40 40
+tap @back
 wait 900
-tap 40 40
+tap @back
 wait 1100
 quit

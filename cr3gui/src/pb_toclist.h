@@ -63,10 +63,11 @@ private:
     PbTocTree _tree;
     std::vector<int> _rows;  // the entries seen
     int _current;  // entry of the current page
+    bool _toggled;  // a branch was opened or closed: the same screen again
     int _screen;
     int _perScreen;
     lString32 _filter;  // the part of a name looked for, lower case; empty: the whole contents
-    PbTocList() : _touch(false), _currentPage(0), _current(0), _screen(0), _perScreen(1) {}
+    PbTocList() : _touch(false), _currentPage(0), _current(0), _toggled(false), _screen(0), _perScreen(1) {}
     void findRows();
     void show(CRGUIWindowManager * wm);
 };

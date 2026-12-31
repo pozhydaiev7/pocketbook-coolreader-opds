@@ -98,9 +98,9 @@ lString32 menuSkinName(CRGUIWindowManager * wm)
 // ------------------------------------------------------------ OpdsMenu
 
 OpdsMenu::OpdsMenu(CRGUIWindowManager * wm, const lString32 & caption, lvRect & rc, bool paged)
-    : CRFullScreenMenu(wm, OPDS_CMD_CLOSE, caption, 8, rc), _rows(0), _paged(paged),
+    : CRFullScreenMenu(wm, OPDS_CMD_CLOSE, caption, 8, rc), _rows(0), _rowHeight(0), _leastRows(4), _barKept(false), _paged(paged),
       _prevCommand(OPDS_CMD_PREV), _nextCommand(OPDS_CMD_NEXT), _closeCommand(OPDS_CMD_CLOSE),
-      _screen(0), _screens(0), _swipes(false), _bookTurns(false), _plain(false), _touchStarted(false)
+      _screen(0), _screens(0), _bookTurns(false), _plain(false), _firstRow(-1), _chosenRow(-1), _leaving(false), _keepRow(false), _rowsSet(false)
 {
     if (!fontAntiAliasingActivated())
         forcePartialBwUpdates = true;
@@ -113,9 +113,68 @@ OpdsMenu::OpdsMenu(CRGUIWindowManager * wm, const lString32 & caption, lvRect & 
     bodyFont = fontMan->GetFont(pbScaledSize(24), 400, false, css_ff_sans_serif, lString8("Liberation Sans"));
 }
 
+// The list closed last and the row its keys stood on.
+static struct { lString32 caption; int close; int row; } listKept;
+
 OpdsMenu::~OpdsMenu()
 {
     forcePartialBwUpdates = false;
+    // (not _caption: a menu has it from its first drawing on)
+    listKept.caption = _leaving ? lString32::empty_str : _label;
+    listKept.close = _closeCommand;
+    listKept.row = _chosenRow >= 0 ? _chosenRow : _selectedItem;
+}
+
+int OpdsMenu::rowKept() const
+{
+    return keysOnly() && _keepRow && !_label.empty() && listKept.caption == _label && listKept.close == _closeCommand ? listKept.row : -1;
+}
+
+OpdsItem * OpdsMenu::rowItem(int index) const
+{
+    for (size_t k = 0; index >= 0 && index < _items.length() && k < _rowItems.size(); k++)
+        if ((CRMenuItem *)_rowItems[k] == _items[index])
+            return _rowItems[k];
+    return NULL;
+}
+
+int OpdsMenu::rowBeside(int step)
+{
+    const int top = getTopItem(), count = getLastOnPage() - top;
+    int at = _selectedItem - top;
+    if (at < 0 || at >= count)
+        at = step > 0 ? -1 : count;
+    for (int k = 0; k < count; k++) {
+        at += step;
+        if (at >= count)
+            at = 0;
+        else if (at < 0)
+            at = count - 1;
+        const OpdsItem * item = rowItem(top + at);
+        if (item == NULL || !item->isText())
+            return top + at;
+    }
+    return -1;
+}
+
+int OpdsMenu::getDefaultSelectionIndex()
+{
+    if (_items.length() < 1)
+        return -1;
+    const int top = getTopItem(), last = getLastOnPage();
+    if (!keysOnly())
+        return top;
+    int row = _firstRow >= 0 ? top + _firstRow : rowKept();
+    if (row < top)
+        row = top;
+    if (row >= last)
+        row = last - 1;
+    const OpdsItem * item = rowItem(row);
+    if (item != NULL && item->isText()) {
+        _selectedItem = row;
+        row = rowBeside(1);
+    }
+    return row < 0 ? top : row;
 }
 
 void OpdsMenu::setPageCommands(int prevCommand, int nextCommand)
@@ -195,7 +254,7 @@ void OpdsMenu::fitCaption()
     LVFontRef font = skin->getTitleSkin()->getFont();
     if (font.isNull())
         return;
-    int avail = _wm->getScreen()->getWidth() * 60 / 100;
+    int avail = _rect.width() * 60 / 100;
     if (!skin->getCloseButton().isNull())
         avail -= skin->getCloseButton()->getMinSize().x;
     _label = fitText(font, _label, avail);
@@ -203,48 +262,87 @@ void OpdsMenu::fitCaption()
 
 int OpdsMenu::setupRows(bool twoLines)
 {
+    _leastRows = 4;
+    _rowHeight = titleFont->getHeight() + titleFont->getHeight() / 3 * 2 + (twoLines ? subFont->getHeight() : 0);
+    _barKept = false;
     reconfigure(0);
     fitCaption();
+    return countRows();
+}
+
+int OpdsMenu::countRows()
+{
+    // the rows share the height of the list: a row is never lower than asked
     lvRect client;
     getClientRect(client);
-    int pad = titleFont->getHeight() / 3;
-    int rowHeight = titleFont->getHeight() + pad * 2 + (twoLines ? subFont->getHeight() : 0);
-    _rows = rowHeight > 0 ? client.height() / rowHeight : 8;
-    if (_rows < 4)
-        _rows = 4;
+    _rows = _rowHeight > 0 ? client.height() / _rowHeight : 8;
+    if (_rows < _leastRows)
+        _rows = _leastRows;
     if (_rows > 30)
         _rows = 30;
     _pageItems = _rows;
     return _rows;
+}
+
+int OpdsMenu::rowsFor(int total, int others)
+{
+    if (!_barKept && total + others > _rows) {
+        _barKept = true;
+        countRows();
+    }
+    return _rows;
+}
+
+int OpdsMenu::scrollPages()
+{
+    const int pages = _paged && _screens > 0 ? _screens : CRFullScreenMenu::scrollPages();
+    // (rowsFor: the screens are not made yet)
+    return _barKept && pages < 2 ? 2 : pages;
 }
 
 int OpdsMenu::setupRowsOfHeight(int rowHeight)
 {
+    _leastRows = 2;
+    _rowHeight = rowHeight;
+    _barKept = false;
     reconfigure(0);
     fitCaption();
-    lvRect client;
-    getClientRect(client);
-    // the rows share the height of the list: a row is never lower than asked
-    _rows = rowHeight > 0 ? client.height() / rowHeight : 8;
-    if (_rows < 2)
-        _rows = 2;
-    if (_rows > 30)
-        _rows = 30;
-    _pageItems = _rows;
-    return _rows;
+    return countRows();
 }
 
 void OpdsMenu::reconfigure(int flags)
 {
+    // (the skin has its own number of rows for a menu)
+    _rowsSet = false;
     CRFullScreenMenu::reconfigure(flags);
-    if (_rows > 0)
+    _rowsSet = true;
+    if (_rows > 0) {
+        // Another size of the screen: the rows are counted anew, with the bar when they need it now. A list its owner has
+        // cut into screens, or filled up for a panel, keeps the rows it was made by.
+        bool made = _screens != 0;
+        for (size_t k = 0; k < _rowItems.size(); k++)
+            made = made || _rowItems[k]->panel != NULL;
+        if (flags != 0 && _rowHeight > 0 && !made) {
+            _barKept = false;
+            countRows();
+            rowsFor(_items.length());
+            _topItem = _topItem / _rows * _rows;
+        }
         _pageItems = _rows;
+        if (isPanel()) {
+            setRect(getMenuRect());
+            fitPanel();
+        }
+    }
 }
 
 bool OpdsMenu::onCommand(int command, int params)
 {
+    if (command == MCMD_SELECT || command == MCMD_SELECT_LONG)
+        _chosenRow = _selectedItem;
     // the arrow at the caption and the Back key: one level up
     if ((command == DCMD_BUTTON_PRESSED || command == DCMD_BUTTON_PRESSED_LONG) && params == BTN_CLOSE) {
+        _leaving = true;
         closeMenu(_closeCommand);
         return true;
     }
@@ -256,29 +354,76 @@ bool OpdsMenu::onCommand(int command, int params)
         command = params == BTN_SCROLL_DOWN ? MCMD_NEXT_PAGE : MCMD_PREV_PAGE;
         params = 1;
     }
-    if (command == MCMD_CANCEL && _closeCommand != getId()) {
-        closeMenu(_closeCommand);
-        return true;
+    // (the key Back is MCMD_OK in the menus: the settings are applied by it)
+    if (command == MCMD_CANCEL && keysOnly() && leavesToPage())
+        return CRFullScreenMenu::onCommand(command, params);
+    if (command == MCMD_CANCEL || command == MCMD_OK) {
+        _leaving = true;
+        if (_closeCommand != getId()) {
+            closeMenu(_closeCommand);
+            return true;
+        }
+    }
+    if (command == MCMD_NEXT_ITEM || command == MCMD_PREV_ITEM) {
+        // The keys go over the rows to choose. (Standing on a row of text they drew it anew over the panel that lies
+        // there: the address and the code of the Wi-Fi transfer, the sample of a font.) A screen of text alone is turned.
+        const bool down = command == MCMD_NEXT_ITEM;
+        const int row = rowBeside(down ? 1 : -1);
+        if (row >= 0) {
+            setCurItem(row);
+            return true;
+        }
+        if (!isScrollEnabled(down))
+            return true;
+        command = down ? MCMD_NEXT_PAGE : MCMD_PREV_PAGE;
+        params = 1;
+    }
+    if (command == MCMD_SELECT_LONG) {
+        // a branch of the contents: the mark before it has only a tap
+        const OpdsItem * item = rowItem(_selectedItem);
+        if (item != NULL && item->toggleCommand != 0 && item->branch > 0) {
+            closeMenu(item->toggleCommand, item->toggleParam);
+            return true;
+        }
     }
     if (_paged) {
         // Page keys of the reader flip the screens of the list.
         if ((command == MCMD_SCROLL_FORWARD || command == MCMD_NEXT_PAGE) && _nextCommand != 0) {
+            _leaving = true;
             closeMenu(_nextCommand);
             return true;
         }
         if ((command == MCMD_SCROLL_BACK || command == MCMD_PREV_PAGE) && _prevCommand != 0) {
+            _leaving = true;
             closeMenu(_prevCommand);
             return true;
         }
     }
-    return CRFullScreenMenu::onCommand(command, params);
+    if (command == MCMD_PREV_PAGE && getTopItem() == 0) {
+        // the first screen: one level up too (CRMenu closed the list with the id of the menu: the Wi-Fi transfer went on
+        // with its screen gone)
+        _leaving = true;
+        closeMenu(_closeCommand);
+        return true;
+    }
+    const bool turned = command == MCMD_NEXT_PAGE || command == MCMD_PREV_PAGE || command == MCMD_SCROLL_FORWARD
+                        || command == MCMD_SCROLL_BACK;
+    const bool done = CRFullScreenMenu::onCommand(command, params);
+    if (turned && keysOnly()) {
+        // (the list is still here: none of these closes it now)
+        const OpdsItem * item = rowItem(_selectedItem);
+        const int row = item != NULL && item->isText() ? rowBeside(1) : -1;
+        if (row >= 0)
+            setCurItem(row);
+    }
+    return done;
 }
 
-// A horizontal swipe turns the screens of the list, when the list asks for it. The command goes
-// the way of the page keys (onCommand), so the list is closed by its own command handler and
-// not inside the handling of the touch. Anything else is a tap on a row or on the title.
 bool OpdsMenu::onTouchEvent(int x, int y, CRGUITouchEventType evType)
 {
+    // a swipe first: it may end on a mark
+    if (swipeTouch(x, y, evType))
+        return true;
     // a tap on the mark of a branch opens or closes it; a tap on the rest of the row goes to it
     if (evType == CRTOUCH_UP) {
         lvPoint pt(x, y);
@@ -292,29 +437,11 @@ bool OpdsMenu::onTouchEvent(int x, int y, CRGUITouchEventType evType)
                 }
             }
     }
-    if ((_swipes || _bookTurns) && _paged) {
-        if (evType == CRTOUCH_DOWN) {
+    if (_bookTurns && _paged) {
+        if (evType == CRTOUCH_DOWN)
             _touchStart = lvPoint(x, y);
-            _touchStarted = true;
-        } else if (evType == CRTOUCH_UP && _touchStarted) {
-            _touchStarted = false;
-            int dx = x - _touchStart.x;
-            int dy = y - _touchStart.y;
-            int adx = dx < 0 ? -dx : dx;
-            int ady = dy < 0 ? -dy : dy;
-            if (adx >= _wm->getScreen()->getWidth() * MIN_PAGE_TURN_SWIPE_WIDTH && adx > ady) {
-                // to the left: the next screen, as a page of a book is turned; with the controls
-                // of the book, only when the book turns its pages by swipes
-                bool next = dx < 0;
-                bool swipes = !_bookTurns || main_win == NULL
-                              || main_win->getProps()->getIntDef(PROP_CTRL_PAGE_TURN_SWIPES, 1) == 1;
-                if (swipes && isScrollEnabled(next))
-                    _wm->postCommand(next ? MCMD_NEXT_PAGE : MCMD_PREV_PAGE, 1);
-                return true;
-            }
-            if (_bookTurns && bookTapTurns(x, y))
-                return true;
-        }
+        else if (evType == CRTOUCH_UP && bookTapTurns(x, y))
+            return true;
     }
     return CRFullScreenMenu::onTouchEvent(x, y, evType);
 }
@@ -554,6 +681,9 @@ void OpdsItem::drawLine(LVDrawBuf & buf, const InfoLine & line, const lvRect & r
 
 void activate(CRGUIWindowManager * wm, OpdsMenu * menu, int page)
 {
+    const int rows = menu->rowsFor(menu->getItems().length());
+    if (page < 0 && rows > 0 && menu->rowKept() >= rows)
+        page = menu->rowKept() / rows;
     menu->reconfigure(0);
     menu->setCurPage(page > 0 ? page : 0);
     wm->activateWindow(menu);

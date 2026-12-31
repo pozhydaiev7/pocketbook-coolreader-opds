@@ -15,30 +15,30 @@ shot 2page
 long 702 1200
 wait 1200
 shot 3menu
-tap 500 720
+tap 500 986
 wait 1200
-tap 500 304
+tap 500 319
 wait 1500
 shot 4books
-tap 500 384
+tap 500 394
 wait 1200
-tap 500 146
+tap 500 160
 wait 1200
-tap 500 265
+tap 500 275
 wait 5000
 shot 5other
 long 702 1200
 wait 1200
-tap 500 600
+tap 500 907
 wait 1200
-tap 500 304
+tap 500 319
 wait 1500
-tap 500 384
+tap 500 394
 wait 1200
 shot 6quotes
-tap 500 146
+tap 500 160
 wait 1200
-tap 500 265
+tap 500 275
 wait 6000
 shot 7back
 long 702 1200

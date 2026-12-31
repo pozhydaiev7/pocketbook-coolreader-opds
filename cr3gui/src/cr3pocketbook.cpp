@@ -56,7 +56,9 @@
 #include "pb_lightswipe.h"
 #include "pb_color.h"
 #include "pb_vfpguard.h"
+#include "pb_linepic.h"
 #include <stdarg.h>
+#include <algorithm>
 #include <vector>
 
 #ifdef PB_DB_STATE_SUPPORTED
@@ -1029,7 +1031,9 @@ static long long pbQuitAt = 0;
 #endif
 
 
-char key_buffer[KEY_BUFFER_LEN];
+// (one byte more for the end of the text: the keyboards are told KEY_BUFFER_LEN characters, and the zero after a text
+// was written into the variable that follows)
+char key_buffer[KEY_BUFFER_LEN + 1];
 
 #include <cri18n.h>
 
@@ -1149,6 +1153,8 @@ private:
     int _directScanline;
     int _directOrientation;
     int _shiftState;             // shiftCanvasUp(): 0 not checked yet, 1 direct, -1 firmware calls
+    bool _wholeNext, _fullNext;  // askWhole()
+    bool _fullAsked;             // the update being made is the full one of askWhole(), whatever the counter says
     // the frame of the program was cleared when it left the screen: see blankFrame()
     bool _frameBlank;
     // A colour screen (m_bpp 32, pb_color.h)
@@ -1190,6 +1196,9 @@ public:
         _shiftState = 0;
         _frameBlank = false;
         _frameSent = false;
+        _wholeNext = false;
+        _fullNext = false;
+        _fullAsked = false;
         _areaHasColor = false;
         _panelHasColor = false;
         _adjustTold = false;
@@ -1231,6 +1240,12 @@ public:
         _frameBlank = true;
     }
     bool frameBlank() const { return _frameBlank; }
+    /// The canvas is the frame now: a page drawn anew under the touch menu, which is drawn over it next.
+    void canvasIsFrame()
+    {
+        _canvas->DrawTo( _front.get(), 0, 0, 0, NULL );
+        _updateRect.clear();
+    }
     /// The frame sent to the screen last, into the memory of the firmware again, whole; nothing
     /// is sent to the screen. The touch menu is drawn over it (CRPocketBookQuickMenuWindow::DrawAgain).
     void frameAgain()
@@ -1245,6 +1260,16 @@ public:
         _frameBlank = false;
     }
     bool frameSent() const { return _frameSent; }
+    /// The next flush sends all of the frame, not the rows that differ from the one before: what was drawn
+    /// past the program (the touch menu) is still on the screen beside a window over the page. full: with
+    /// the update that takes the traces away.
+    void askWhole(bool full)
+    {
+        // (a window that comes in the place of one just closed: the next state of the same list. All of the screen is sent
+        // anyway, and the full update asked for by the closing flashed at every step: at every font tried)
+        _wholeNext = true;
+        _fullNext = full;
+    }
     virtual bool setSize( int dx, int dy )
     {
         const bool changed = CRGUIScreenBase::setSize( dx, dy );
@@ -1307,6 +1332,37 @@ public:
 };
 
 CRPocketBookScreen * CRPocketBookScreen::instance = NULL;
+
+/// The dots of the screen in an inch, as the firmware tells it (looked up at run time: a firmware without
+/// the function must still start the program), else by the number of the dots.
+static void pbChargeWatchArm();
+
+static int pbScreenDpi()
+{
+    static int dpi = 0;
+    if (dpi == 0) {
+        void * lib = dlopen("libinkview.so", RTLD_LAZY);
+        int (*getDpi)() = NULL;
+        if (lib != NULL)
+            *(void **)(&getDpi) = dlsym(lib, "get_screen_dpi");
+        dpi = getDpi != NULL ? getDpi() : 0;
+        if (dpi < 100 || dpi > 600)
+            dpi = max(ScreenWidth(), ScreenHeight()) >= 1400 ? 300 : max(ScreenWidth(), ScreenHeight()) > 800 ? 212 : 200;
+        CRLog::info("screen: %d x %d, %d dots in an inch, %.1f inches", ScreenWidth(), ScreenHeight(), dpi, pbScreenInches());
+    }
+    return dpi;
+}
+
+float pbScreenInches()
+{
+    const float w = ScreenWidth(), h = ScreenHeight();
+    return sqrtf(w * w + h * h) / pbScreenDpi();
+}
+
+bool pbLargeScreen()
+{
+    return pbScreenInches() > 6.5f;
+}
 
 static const struct {
     char const *pbAction;
@@ -1453,6 +1509,59 @@ public:
 
     virtual bool nightMode() { return pbNightMode(); }
 
+    // The bar that turns the screens of a list: as high as a finger is wide, by the size of the screen in
+    // millimetres. A screen of five inches has a little less. Without a touch screen it is as high as its
+    // text: the arrows tell that the keys Left and Right turn the screens.
+    virtual int pagingBarHeight()
+    {
+        if (!_screen->isTouchSupported())
+            return pbScaledSize(40);
+        return (int)(pbScreenDpi() * (pbScreenInches() < 5.6f ? 7.5f : 9.0f) / 25.4f + 0.5f);
+    }
+
+    virtual void drawPagingArrow( LVDrawBuf & buf, const lvRect & rc, bool next, lUInt32 color, lUInt32 back )
+    {
+        const int size = rc.height() * 85 / 100;
+        picDraw(buf, rc, next ? PIC_NEXT : PIC_PREV, size, color, back, size / 14.0f);
+    }
+
+    virtual void drawLeaveSign( LVDrawBuf & buf, const lvRect & rc, lUInt32 color, lUInt32 back )
+    {
+        const int size = rc.height() * 74 / 100;
+        picDraw(buf, rc, PIC_NONE, size, color, back, size / 14.0f);
+    }
+
+    /// The gesture that turns the pages of a book, when it is on in the settings (Control settings)
+    virtual int listSwipe( int dx, int dy )
+    {
+        const int ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy;
+        if (ax < ScreenWidth() * MIN_PAGE_TURN_SWIPE_WIDTH || ax <= ay)
+            return 0;
+        if (main_win != NULL && main_win->getProps()->getIntDef(PROP_CTRL_PAGE_TURN_SWIPES, 1) != 1)
+            return 0;
+        return dx < 0 ? 1 : -1;
+    }
+
+    /// A window over the page: four fifths of the screen, larger on a larger one (the owner: a window of
+    /// one size would be lost in the middle of twelve inches).
+    virtual lvRect getPanelRect()
+    {
+        lvRect rc = _screen->getRect();
+        if (!pbLargeScreen() || main_win == NULL || main_win->getProps()->getIntDef(PROP_POCKETBOOK_MENU_WINDOW, 1) == 0)
+            return rc;
+        const int dx = rc.width() / 10 & ~3, dy = rc.height() / 10;
+        return lvRect(rc.left + dx, rc.top + dy, rc.right - dx, rc.bottom - dy);
+    }
+
+    virtual void panelShown( bool shown )
+    {
+        // (the tap zones are such a window over that of the settings: the page is left to the last one)
+        static int count = 0;
+        count += shown ? 1 : count > 0 ? -1 : 0;
+        if (CRPocketBookScreen::instance != NULL && count == (shown ? 1 : 0))
+            CRPocketBookScreen::instance->askWhole(!shown);
+    }
+
     /// The sign of a long work (pb_busy.h) in place of the picture of the skin.
     virtual void showWaitIcon( lString32 filename, int progressPercent = -1 )
     {
@@ -1492,6 +1601,8 @@ public:
         long long perfT0 = pbPerfNow();
         charging = IsCharging() > 0; // TODO: find out values returned by the IsCharging() function.
         percent = GetBatteryPower(); // It seems that the GetBatteryPower() returns what needed here
+        if (charging)
+            pbChargeWatchArm();
         pbPerf.battery += pbPerfNow() - perfT0;
         return true;
     }
@@ -1552,6 +1663,8 @@ public:
 #endif
     void preparePage();
     void clockTick();
+    /// the status line of the page alone is drawn again; false: a command runs, it is to be tried again
+    bool statusLineAgain();
 };
 
 CRPocketBookWindowManager * CRPocketBookWindowManager::instance = NULL;
@@ -1633,6 +1746,8 @@ static bool pbPaperPagesShown()
     return main_win->getDocView()->publisherPagesShown();
 }
 
+void goToPageKeyboardHandler(char *s);
+
 static void pageTyped(int page)
 {
     if (pbPaperPagesShown()) {
@@ -1644,6 +1759,29 @@ static void pageTyped(int page)
         page = found < 0 ? 1 : found + 1;
     }
     pageSelector(page);
+}
+
+// "Go to page" of a tap zone or of a key opened the page selector of the firmware: a small empty frame that was
+// gone at once (a reader, issue 4). The number of a page in the touch menu opened this box, which worked.
+// The window under the selector was closed by the first event after the tap, and the page was drawn anew over
+// it; the keyboard waits for the end of the tap (CRPocketBookKeyboardWindow). The selector is used no more.
+void pbAskPage(int page, bool now)
+{
+    // (not the text of the search, which has a buffer of its own)
+    static char number[16];
+    lString32 text = lString32::itoa(page);
+    if (pbPaperPagesShown()) {
+        // (the keyboard has digits only: a page "xii" is not put into it)
+        int digits = 0;
+        text = main_win->getDocView()->getPublisherPage(page - 1);
+        if (!text.atoi(digits))
+            text.clear();
+    }
+    snprintf(number, sizeof(number), "%s", UnicodeToUtf8(text).c_str());
+    if (now)
+        OpenKeyboard(const_cast<char *>("@Page"), number, sizeof(number) - 1, KBD_NUMERIC, goToPageKeyboardHandler);
+    else
+        pbOpenKeyboard("@Page", number, sizeof(number) - 1, goToPageKeyboardHandler, KBD_NUMERIC);
 }
 
 void goToPageKeyboardHandler(char *s)
@@ -2363,18 +2501,30 @@ static bool pbFirmwareDialogOn()
 }
 
 // The window whose status line shows the clock now: the page of the book or the pages of a PDF
-// or a DjVu, with nothing over it; NULL otherwise
-static CRGUIWindow * pbClockWindow()
+// or a DjVu, with nothing over it; NULL otherwise. shows: or the battery (PGHDR_BATTERY).
+static bool pbPlaceOf(const char * name, int * x, int * y, char * names, int size)
+{
+    CRGUIWindow * top = CRPocketBookWindowManager::instance == NULL ? NULL : CRPocketBookWindowManager::instance->getTopVisibleWindow();
+    lvRect rc;
+    lString32 all;
+    const bool found = top != NULL && top->placeOf(Utf8ToUnicode(lString8(name)), rc, all);
+    *x = (rc.left + rc.right) / 2;
+    *y = (rc.top + rc.bottom) / 2;
+    snprintf(names, size, "%s", UnicodeToUtf8(all).c_str());
+    return found;
+}
+
+static CRGUIWindow * pbClockWindow(int shows = PGHDR_CLOCK)
 {
     if (main_win == NULL || CRPocketBookWindowManager::instance == NULL || isTouchMenuVisible || pbFirmwareDialogOn())
         return NULL;
     CRGUIWindow * top = CRPocketBookWindowManager::instance->getTopVisibleWindow();
 #ifdef CR3_PAGEDOC
     if (PbPageWindow::instance != NULL && top == PbPageWindow::instance)
-        return PbPageWindow::instance->showsClock() ? top : NULL;
+        return PbPageWindow::instance->showsInHead(shows) ? top : NULL;
 #endif
     LVDocView * view = main_win->getDocView();
-    if (top == main_win && view->getPageheaderPosition() != 0 && (view->getPageHeaderInfo() & PGHDR_CLOCK) != 0)
+    if (top == main_win && view->getPageheaderPosition() != 0 && (view->getPageHeaderInfo() & shows) != 0)
         return top;
     return NULL;
 }
@@ -2411,6 +2561,43 @@ static void pbClockCancel()
         pbClockDue = 0;
         ClearTimer(pbClockTimer);
     }
+}
+
+// The sign of charging in the status line. The firmware sends no event when the cable is taken out, and the line was
+// drawn again with the minute of its clock only, without a clock not before a tap (the owner: "the battery is not
+// always drawn again when I unplug it"). While the sign is on the screen the charging is asked for every three
+// seconds, by a timer that does not wake the reader; a reader that is not charged is asked nothing.
+#define PB_CHARGE_WATCH_MS 3000
+
+static void pbChargeWatchTimer()
+{
+    // (from the background and from the standby the program comes back with the page drawn anew)
+    if (exiting || isStandByMode || pbBackgroundAt != 0 || CRPocketBookWindowManager::instance == NULL)
+        return;
+    if (IsCharging() > 0 || !CRPocketBookWindowManager::instance->statusLineAgain())
+        pbChargeWatchArm();
+    else
+        CRLog::info("battery: the charging has ended, the status line is drawn again");
+}
+
+static void pbChargeWatchArm()
+{
+    SetWeakTimer("ChargeWatch", pbChargeWatchTimer, PB_CHARGE_WATCH_MS);
+}
+
+bool CRPocketBookWindowManager::statusLineAgain()
+{
+    if (m_incommand || !_events.empty())
+        return false;
+    // (under a window or the menu the page is drawn when that is closed)
+    CRGUIWindow * window = pbClockWindow(PGHDR_BATTERY);
+    if (window == NULL || pbKeyLocked() == 1)
+        return true;
+    window->setDirty();
+    pbClockTick = true;
+    update(false);
+    pbClockTick = false;
+    return true;
 }
 
 void CRPocketBookWindowManager::clockTick()
@@ -2476,6 +2663,20 @@ void CRPocketBookScreen::flush( bool full )
 {
     PbStatsAfterFlush statsAfterFlush;
     long long perfT0 = pbPerfNow();
+    full = full || _fullNext;
+    _fullAsked = _fullNext;
+    if ( _wholeNext && !full ) {
+        _wholeNext = false;
+        // (the page beside the window has grays)
+        _update_gray = true;
+        if (!_front.isNull())
+            _canvas->DrawTo( _front.get(), 0, 0, 0, NULL );
+        pbPerf.compare += pbPerfNow() - perfT0;
+        update( getRect(), false );
+        _updateRect.clear();
+        return;
+    }
+    _wholeNext = _fullNext = false;
     if ( _updateRect.isEmpty() && !full && !getTurboUpdateEnabled() ) {
         CRLog::trace("CRGUIScreenBase::flush() - update rectangle is empty");
         return;
@@ -2495,9 +2696,9 @@ void CRPocketBookScreen::flush( bool full )
                     if (m_bpp == 2) {
                         for (int i = 0; !_update_gray && i < sz; i++) {
                             if (line1[i] != line2[i]) {
-                                for (int j = 0; !_update_gray && j < 3; j++) {
+                                for (int j = 0; !_update_gray && j < 4; j++) {
                                     lUInt8 color1 = (line1[i] >> (j << 1)) & 0x3;
-                                    lUInt8 color2 = (line1[i] >> (j << 1)) & 0x3;
+                                    lUInt8 color2 = (line2[i] >> (j << 1)) & 0x3;
                                     _update_gray = color1 != color2 && (color1 == 1 || color1 == 2);
                                 }
                                 if (_update_gray)
@@ -2686,6 +2887,9 @@ void CRPocketBookScreen::update( const lvRect & rc2, bool full )
         full = true;
     else if (!_forceSoft)
         full = false;
+    if (_fullAsked && !forcePartialUpdates)
+        full = true;
+    _fullAsked = false;
 
     long long perfT0 = pbPerfNow();
     long long perfT1;
@@ -2916,6 +3120,11 @@ private:
     int icon_space;
 
     // Touch bottom
+    // over the pages of a PDF or DjVu a row with the zoom stands above the page numbers, a part of bottomH
+    enum { ZOOM_BUTTONS = 5 };
+    int zoomH;
+    lvRect zoomRects[ZOOM_BUTTONS];
+    int zoomDown;
     int bottomH;
     int bottomY;
     int barW;
@@ -2938,7 +3147,7 @@ public:
 
     CRPocketBookQuickMenuWindow( CRGUIWindowManager * wm, ibitmap *menu_bitmap, const char **strings)
         : CRPocketBookInkViewWindow( wm ), _menuBitmap(menu_bitmap), _strings(strings),
-          icon_width(0), icon_height(0), icon_space(0), bottomH(0), bottomY(0), barW(0), barX1(0), barX2(0), barY(0),
+          icon_width(0), icon_height(0), icon_space(0), zoomH(0), zoomDown(-1), bottomH(0), bottomY(0), barW(0), barX1(0), barX2(0), barY(0),
           textW(0), textH(0), textX(0), textY(0), tapX(0), tapW(0), draggingPage(false) {
             instance = this;
         }
@@ -2969,8 +3178,10 @@ public:
             finger1.start.x = x;
             finger1.start.y = y;
 
+            zoomDown = zoomButtonAt(x, y);
+
             // BOTTOM Page Bar
-            if( y >= bottomY + (int)(bottomH/2) && y < bottomY+bottomH ) {
+            if( y >= bottomY + zoomH + (int)((bottomH-zoomH)/2) && y < bottomY+bottomH ) {
                 CRLog::trace("CRPocketBookQuickMenuWindow::onTouch(): bottom page bar");
                 draggingPage = true;
                 TM_lastDragPage = -1;
@@ -3064,24 +3275,23 @@ public:
                 return true;
             }
 
+            // the zoom of the pages: the menu stays, the page under it is drawn anew
+            if( zoomH > 0 && y >= bottomY && y < bottomY+zoomH ) {
+                const int button = zoomButtonAt(x, y);
+                if( button >= 0 && button == zoomDown )
+                    ZoomTapped(button);
+                return true;
+            }
+
             // Go to page (progress text)
-            if( y >= bottomY && y < bottomY+(int)(bottomH/2) ) {
+            if( y >= bottomY && y < bottomY+zoomH+(int)((bottomH-zoomH)/2) ) {
                 CRLog::trace("CRPocketBookQuickMenuWindow::onTouch(): Bottom");
 
                 if( x >= tapX-20 && x <= tapX+tapW+20 ) {
                     CRLog::trace("CRPocketBookQuickMenuWindow::onTouch(): progress text");
-                    lString32 pageTmp = lString32::itoa(TM_lastDragPage);
-                    if (pbPaperPagesShown()) {
-                        // (the keyboard has digits only: a page "xii" is not put into it)
-                        int number = 0;
-                        pageTmp = main_win->getDocView()->getPublisherPage(TM_lastDragPage - 1);
-                        if (!pageTmp.atoi(number))
-                            pageTmp.clear();
-                    }
-                    strcpy( key_buffer, UnicodeToUtf8(pageTmp).c_str() );
+                    const int shown = TM_lastDragPage;
                     SelfCloseNoUpdate();
-                    CRLog::trace("CRPocketBookQuickMenuWindow::onTouch(): OpenKeyboard(..., KBD_NUMERIC)");
-                    OpenKeyboard(const_cast<char *>("@Page"), key_buffer, KEY_BUFFER_LEN, KBD_NUMERIC, goToPageKeyboardHandler);
+                    pbAskPage(shown, true);
                     return true;
                 }
                 return true;
@@ -3282,6 +3492,70 @@ public:
         }
     }
 
+    int zoomButtonAt(int x, int y) {
+        for( int i = 0; zoomH > 0 && i < ZOOM_BUTTONS; i++ )
+            if( zoomRects[i].isPointInside(lvPoint(x, y)) )
+                return i;
+        return -1;
+    }
+
+    // The row of the zoom: minus, the percent (a tap: the scale chosen for the pages again), plus, the width, the page.
+    void DrawZoom() {
+#ifdef CR3_PAGEDOC
+        PbPageWindow * pages = PbPageWindow::instance;
+        if( zoomH <= 0 || pages == NULL )
+            return;
+        static const int from[ZOOM_BUTTONS] = { 3, 14, 31, 45, 72 }, to[ZOOM_BUTTONS] = { 14, 31, 42, 70, 97 };
+        const int gap = zoomH/8, W = ScreenWidth(), t = W/700+1, middle = bottomY+zoomH/2;
+        for( int i = 0; i < ZOOM_BUTTONS; i++ ) {
+            const lvRect rc(W*from[i]/100, bottomY+gap, W*to[i]/100+(i < 2 ? t : 0), bottomY+zoomH-gap);
+            zoomRects[i] = rc;
+            // the frame of what is on the screen is thicker
+            const bool now = (i == 3 && pages->zoomIs(PbPageWindow::ZOOM_WIDTH)) || (i == 4 && pages->zoomIs(PbPageWindow::ZOOM_PAGE));
+            const int k = now ? t*2 : t;
+            FillArea(rc.left, rc.top, rc.width(), k, 0x00000000);
+            FillArea(rc.left, rc.bottom-k, rc.width(), k, 0x00000000);
+            FillArea(rc.left, rc.top, k, rc.height(), 0x00000000);
+            FillArea(rc.right-k, rc.top, k, rc.height(), 0x00000000);
+            if( i == 0 || i == 2 ) {
+                // (gray: no step further)
+                const int percent = pages->zoomPercent(), color = (i == 0 ? percent > 100 : percent < 500) ? 0x00000000 : 0x00AAAAAA;
+                const int side = zoomH*3/10, w = t*2, x = (rc.left+rc.right)/2;
+                FillArea(x-side/2, middle-w/2, side, w, color);
+                if( i == 2 )
+                    FillArea(x-w/2, middle-side/2, w, side, color);
+                continue;
+            }
+            lString8 label;
+            if( i == 1 )
+                label = lString8::itoa(pages->zoomPercent()) + " %";
+            else
+                label = i == 3 ? _("Fit width") : _("Whole page");
+            SetFont(forcePartialBwUpdates || !fontAntiAliasingActivated() ? pbCrFont : pbCrFontAA, 0x00000000);
+            DrawString(rc.left+(rc.width()-StringWidth(label.c_str()))/2, middle-pbCrFontSize*6/10, label.c_str());
+        }
+#endif
+    }
+
+    void ZoomTapped(int button) {
+#ifdef CR3_PAGEDOC
+        static const int steps[ZOOM_BUTTONS] = { PbPageWindow::ZOOM_OUT, PbPageWindow::ZOOM_CHOSEN, PbPageWindow::ZOOM_IN,
+                                                 PbPageWindow::ZOOM_WIDTH, PbPageWindow::ZOOM_PAGE };
+        PbPageWindow * pages = PbPageWindow::instance;
+        if( pages == NULL )
+            return;
+        pages->zoomStep(steps[button]);
+        if( !pages->isDirty() )
+            return;
+        // the page goes to the canvas and not to the screen: the menu over it is sent with it at once
+        CRPocketBookWindowManager::instance->beforeDrawing();
+        pages->flush();
+        CRPocketBookScreen::instance->canvasIsFrame();
+        CRPocketBookScreen::instance->frameAgain();
+        OpenTouchMenu(true);
+#endif
+    }
+
     virtual void DrawBottom(bool updateScreen, int page, int px) {
         CRLog::trace("CRPocketBookQuickMenuWindow::DrawBottom(%d, %d, %d)", updateScreen?1:0, page, px);
 
@@ -3293,8 +3567,13 @@ public:
         pageCount = tmPageCount();
 
         // Draw bottom background
-        FillArea(0, bottomY-1, ScreenWidth(), bottomH+1, 0x00FFFFFF);
-        FillArea(0, bottomY, ScreenWidth(), 1, 0x00000000);
+        // (the row of the zoom stays as it is while the bar is dragged)
+        const int kept = px > -1 ? zoomH : 0;
+        FillArea(0, bottomY-1+kept, ScreenWidth(), bottomH+1-kept, 0x00FFFFFF);
+        if( kept == 0 ) {
+            FillArea(0, bottomY, ScreenWidth(), 1, 0x00000000);
+            DrawZoom();
+        }
 
         // Draw bar
         FillArea(barX1, barY, barW, 1, 0x00000000);
@@ -3498,7 +3777,12 @@ public:
         // Offset the background
         CRLog::trace("CRPocketBookQuickMenuWindow::OpenTouchMenu(): Offset the background");
         // DrawBottom() fills the rows from bottomY - 1 to the system panel right after the shift
-        int menuBottomFrom = ScreenHeight() - PanelHeight() - (PanelHeight() * 2 + 1) - 1;
+        zoomH = 0;
+#ifdef CR3_PAGEDOC
+        if (PbPageWindow::instance != NULL && PbPageWindow::instance->canZoom())
+            zoomH = PanelHeight();
+#endif
+        int menuBottomFrom = ScreenHeight() - PanelHeight() - (PanelHeight() * 2 + 1) - 1 - zoomH;
         if (!CRPocketBookScreen::instance->shiftCanvasUp(PanelHeight(), menuBottomFrom)) {
             ibitmap * bkg = BitmapFromScreen(0, PanelHeight(), ScreenWidth(), ScreenHeight()-PanelHeight());
             DrawBitmap(0, 0, bkg);
@@ -3523,15 +3807,15 @@ public:
         }
         icon_space = (ScreenWidth() - icon_width * TM_NB_ICONS) / (TM_NB_ICONS + 1);
 
-        bottomH = icon_height*2+1;
+        bottomH = icon_height*2+1 + zoomH;
         bottomY = ScreenHeight()-PanelHeight()-bottomH;
 
         barW = (int)(ScreenWidth()*0.9);
         barX1 = (int)(ScreenWidth()*0.05);
         barX2 = barX1 + barW;
-        barY = bottomY + bottomH - (int)(bottomH/4);
+        barY = bottomY + bottomH - (int)((bottomH-zoomH)/4);
         textH = pbCrFontSize;
-        textY = bottomY+round((PanelHeight()-textH)/2);
+        textY = bottomY+zoomH+round((PanelHeight()-textH)/2);
 
         // Draw
         CRLog::trace("CRPocketBookQuickMenuWindow::OpenTouchMenu(): Draw");
@@ -3642,17 +3926,6 @@ static void pbScreenAnew()
     CRPocketBookWindowManager::instance->update(true);
 }
 
-class CRPocketBookPageSelectorWindow : public CRPocketBookInkViewWindow
-{
-public:
-    CRPocketBookPageSelectorWindow( CRGUIWindowManager * wm )
-        : CRPocketBookInkViewWindow( wm )   {}
-    virtual void showWindow()
-    {
-        OpenPageSelector(pageTyped);
-    }
-};
-
 class CRPocketBookRotateWindow : public CRPocketBookInkViewWindow
 {
 public:
@@ -3664,17 +3937,6 @@ public:
     }
 };
 
-class CRPocketBookSearchWindow : public CRPocketBookInkViewWindow
-{
-public:
-    CRPocketBookSearchWindow( CRGUIWindowManager * wm)
-        : CRPocketBookInkViewWindow( wm )	{}
-    virtual void showWindow()
-    {
-        OpenKeyboard(const_cast<char *>("@Search"), key_buffer, KEY_BUFFER_LEN, 0, searchHandler);
-    }
-};
-
 // Placeholder window for an on-screen keyboard opened from a CR3 menu (OPDS search, catalog address).
 // It keeps CR3 from repainting over the keyboard, swallows the rest of the tap that opened it, and
 // opens the keyboard a moment later, when that tap has been fully processed.
@@ -3683,6 +3945,7 @@ class CRPocketBookKeyboardWindow : public CRPocketBookInkViewWindow
     const char * _title;
     char * _buffer;
     int _maxlen;
+    int _flags;
     void (*_handler)(char *);
     bool _opened;
     static CRPocketBookKeyboardWindow * _pending;
@@ -3693,12 +3956,12 @@ class CRPocketBookKeyboardWindow : public CRPocketBookInkViewWindow
             return;
         CRLog::info("Opening keyboard: %s", _pending->_title);
         _pending->_opened = true;
-        OpenKeyboard(_pending->_title, _pending->_buffer, _pending->_maxlen, 0, _pending->_handler);
+        OpenKeyboard(_pending->_title, _pending->_buffer, _pending->_maxlen, _pending->_flags, _pending->_handler);
     }
 public:
     CRPocketBookKeyboardWindow( CRGUIWindowManager * wm, const char * title, char * buffer, int maxlen,
-                                void (*handler)(char *) )
-        : CRPocketBookInkViewWindow( wm ), _title(title), _buffer(buffer), _maxlen(maxlen), _handler(handler),
+                                void (*handler)(char *), int flags )
+        : CRPocketBookInkViewWindow( wm ), _title(title), _buffer(buffer), _maxlen(maxlen), _flags(flags), _handler(handler),
           _opened(false) {}
     virtual ~CRPocketBookKeyboardWindow()
     {
@@ -3731,6 +3994,8 @@ public:
             _wm->closeWindow( this );
             return true;
         }
+        if (command == MCMD_GO_PAGE_APPLY || command == GCMD_PASS_TO_PARENT)
+            _pending = NULL;
         return CRPocketBookInkViewWindow::onCommand(command, params);
     }
     virtual bool onTouch( int x, int y, CRGUITouchEventType evType )
@@ -3783,10 +4048,10 @@ int pbNetConnect()
     return rc;
 }
 
-void pbOpenKeyboard(const char * title, char * buffer, int maxlen, void (*handler)(char *))
+void pbOpenKeyboard(const char * title, char * buffer, int maxlen, void (*handler)(char *), int flags)
 {
     CRPocketBookWindowManager::instance->activateWindow(
-        new CRPocketBookKeyboardWindow(CRPocketBookWindowManager::instance, title, buffer, maxlen, handler));
+        new CRPocketBookKeyboardWindow(CRPocketBookWindowManager::instance, title, buffer, maxlen, handler, flags));
 }
 
 // The name of a bookmark of a book being typed (PB_CMD_BOOKMARK_NAME, PB_CMD_BOOKMARK_NEW): the
@@ -3927,6 +4192,8 @@ private:
     int _fontScale;
 protected:
     virtual void drawTitleBar() { _parent->drawTitleBar(); }
+    // the word whose article is shown
+    virtual int markedRow() { return _selectedItem; }
 public:
     CRPbDictionaryMenu(CRGUIWindowManager * wm, CRPbDictionaryView *parent);
     virtual const lvRect & getRect() { return _rect; }
@@ -4290,6 +4557,36 @@ public:
 #ifdef CR3_PAGEDOC
 // A long tap on a picture that is a link: the picture on the whole screen, or the link.
 static LVImageSourceRef pbPictureAsked;
+
+// The action "Pictures of the page": a reader without a touch screen has no long tap to put on a picture. The first
+// picture of the page, and the next one each time after it.
+static void pbOpenPagePicture(CRGUIWindowManager * wm, LVDocView * view)
+{
+    static int lastPage = -1, lastShown = -1;
+    std::vector<LVImageSourceRef> pictures;
+    std::vector<ldomNode *> nodes;
+    // (a picture worth a window is a twelfth of the width or more on one side: no smaller step is needed)
+    const int step = ScreenWidth() / 14;
+    for (int y = step / 2; y < view->GetHeight(); y += step)
+        for (int x = step / 2; x < view->GetWidth(); x += step) {
+            LVImageSourceRef picture = view->getImageByPoint(lvPoint(x, y));
+            if (!PbImageWindow::worthShowing(picture, ScreenWidth()))
+                continue;
+            ldomXPointer at = view->getNodeByPoint(lvPoint(x, y));
+            if (at.isNull() || std::find(nodes.begin(), nodes.end(), at.getNode()) != nodes.end())
+                continue;
+            nodes.push_back(at.getNode());
+            pictures.push_back(picture);
+        }
+    if (pictures.empty()) {
+        Message(ICON_INFORMATION, const_cast<char *>("CoolReader"), const_cast<char *>(_("No pictures on this page")), 2000);
+        return;
+    }
+    const int page = view->getCurPage();
+    lastShown = page == lastPage ? (lastShown + 1) % (int)pictures.size() : 0;
+    lastPage = page;
+    PbImageWindow::open(wm, pictures[lastShown]);
+}
 static imenu picture_linkMenu[] = {
     {ITEM_ACTIVE, PB_CMD_VIEW_PICTURE, NULL, NULL},
     {ITEM_ACTIVE, MCMD_GO_LINK, NULL, NULL},
@@ -4952,6 +5249,17 @@ public:
             return true;
         }
 #endif
+#ifdef CR3_PAGEDOC
+        if (command == PB_CMD_PAGE_PICTURE) {
+            pbOpenPagePicture(_wm, _docview);
+            return true;
+        }
+        if (command == PB_CMD_PAGE_VIEW) {
+            if (PbPageWindow::instance != NULL)
+                PbPageWindow::instance->onCommand(PB_PAGEVIEW_CMD_MENU, 0);
+            return true;
+        }
+#endif
         if (command == PB_CMD_FILE_MANAGER) {
             if (params == 1)
                 PbFileManager::instance().openAtStart(_wm);
@@ -5054,11 +5362,8 @@ public:
             return true;
 #endif
         case MCMD_SEARCH:
-            {
-                _searchPattern.clear();
-                CRPocketBookSearchWindow *wnd = new CRPocketBookSearchWindow(_wm);
-                _wm->activateWindow(wnd);
-            }
+            _searchPattern.clear();
+            pbOpenKeyboard("@Search", key_buffer, KEY_BUFFER_LEN, searchHandler);
             return true;
         case MCMD_SEARCH_FINDFIRST:
             _searchPattern += Utf8ToUnicode(key_buffer);
@@ -5075,10 +5380,7 @@ public:
             _wm->update(false);
             return true;
         case MCMD_GO_PAGE:
-            {
-                CRPocketBookPageSelectorWindow *wnd = new CRPocketBookPageSelectorWindow(_wm);
-                _wm->activateWindow(wnd);
-            }
+            pbAskPage(_docview->getCurPage() + 1, false);
             return true;
         case MCMD_GO_PAGE_APPLY:
             if (params <= 0)
@@ -8298,6 +8600,17 @@ protected:
 
 static void loadPocketBookKeyMaps(CRGUIWindowManager & winman)
 {
+    // the panels of buttons (keymaps.ini, [panel]): a key map of the user, or one made before them, has no such table
+    static const int panelKeys[] = {
+        KEY_OK, 0, MCMD_OK, 0,              KEY_BACK, 0, MCMD_CANCEL, 0,        KEY_MENU, 0, MCMD_CANCEL, 0,
+        KEY_LEFT, 0, PB_CMD_LEFT, 0,        KEY_RIGHT, 0, PB_CMD_RIGHT, 0,
+        KEY_UP, 0, MCMD_SCROLL_BACK, 0,     KEY_DOWN, 0, MCMD_SCROLL_FORWARD, 0,
+        KEY_PREV, 0, DCMD_PAGEUP, 0,        KEY_NEXT, 0, DCMD_PAGEDOWN, 0,
+        0
+    };
+    if (winman.getAccTables().get("panel").isNull())
+        winman.getAccTables().add("panel", panelKeys);
+
     CRGUIAcceleratorTable pbTable;
     int commandId, commandParam;
 
@@ -8674,6 +8987,12 @@ int InitDoc(const char *exename, char *fileName)
         CRPocketBookWindowManager * wm = new CRPocketBookWindowManager(ScreenWidth(), ScreenHeight(), bpp);
         // touch screen: the mark of the current value does not move with the pages of a list
         CRMenu::setCursorFollowsPage(QueryTouchpanel() == 0);
+        // the library of the emulator (dev/tests/ui) asks where a row of the screen stands; that of a reader has no such
+        // function, and nothing is done
+        void (*cr3EmulatorNames)(bool (*)(const char *, int *, int *, char *, int)) = NULL;
+        *(void **)(&cr3EmulatorNames) = dlsym(RTLD_DEFAULT, "cr3EmulatorNames");
+        if (cr3EmulatorNames != NULL)
+            cr3EmulatorNames(pbPlaceOf);
 
         CRPbIniFile devices;
         if ( devices.loadFromFile(USERDATA"/share/cr3/devices.ini") ) {
@@ -8878,6 +9197,7 @@ int InitDoc(const char *exename, char *fileName)
             pages->setIntDef(PROP_POCKETBOOK_PAGES_LAST_LINE, 0);
         }
 #endif
+        main_win->getProps()->setIntDef(PROP_POCKETBOOK_MENU_WINDOW, 1);
         {
             // The first start of the program on this reader puts it first for its kinds of files
             // (pb_openwith.h); the firmware is told that its list has changed.

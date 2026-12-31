@@ -1,0 +1,112 @@
+# the keys alone with the long press of OK (longkey N): the main menu, and
+# the menu of a row of the file manager: marked, copied to the other panel, renamed, deleted, a new folder
+wait 3500
+key 18
+wait 700
+key 10
+wait 1200
+key 18
+wait 700
+key 18
+wait 700
+key 10
+wait 1200
+shot 01folder
+longkey 10
+wait 1200
+expect Панель 2
+menu Панель 2
+wait 1500
+key 18
+wait 700
+key 18
+wait 700
+key 10
+wait 1200
+shot 02card
+longkey 10
+wait 1200
+menu Панель 1
+wait 1500
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+longkey 10
+wait 1200
+expect Отметить
+menu Отметить
+wait 1500
+shot 03marked
+key 18
+wait 700
+longkey 10
+wait 1200
+menu Отметить
+wait 1500
+shot 04two
+longkey 10
+wait 1200
+expect отмеченное (2)
+menu Копировать
+wait 1500
+wait 1500
+shot 05copied
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+longkey 10
+wait 1200
+menu Переименовать
+wait 1500
+pause 500
+type novoe.epub
+wait 1500
+shot 06renamed
+longkey 10
+wait 1200
+menu Удалить
+wait 1500
+pause 800
+answer 1
+wait 1500
+wait 1500
+shot 07deleted
+longkey 10
+wait 1200
+menu Новая папка
+wait 1500
+pause 500
+type Моя
+wait 1500
+shot 08folder
+key 27
+wait 1200
+key 27
+wait 1200
+key 27
+wait 1200
+longkey 10
+wait 1200
+shot 09mainmenu
+quit
+#after ! grep -q "exit 139" ui.log
+#after python3 -I $HERE/keys.py bar 01folder
+#after ! same 01folder 03marked
+#after ! same 03marked 04two
+#after ! same 06renamed 07deleted
+#after [ "$(ls ext2 | wc -l)" -ge 2 ]
+#after [ -d "after/Books/Моя" ]
+#after [ ! -e after/Books/novoe.epub ]
+#after python3 -I $HERE/keys.py bar 09mainmenu

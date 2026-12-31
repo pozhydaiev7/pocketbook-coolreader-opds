@@ -4,30 +4,30 @@ tap 702 900
 wait 600
 tap 1310 50
 wait 1000
-tap 500 150
+tap 500 357
 wait 800
 shot 01font
-tap 40 40
+tap 195 240
 wait 700
-tap 500 300
+tap 500 482
 wait 800
 shot 02format
-tap 40 40
+tap 195 240
 wait 700
-tap 500 450
+tap 500 611
 wait 800
 shot 03styles
-tap 40 40
+tap 195 240
 wait 700
-tap 500 600
+tap 500 740
 wait 800
 shot 04page
-tap 40 40
+tap 195 240
 wait 700
-tap 500 750
+tap 500 869
 wait 800
 shot 05display
-tap 40 40
+tap 195 240
 wait 700
 quit
 #after ! grep -q "exit 139" ui.log

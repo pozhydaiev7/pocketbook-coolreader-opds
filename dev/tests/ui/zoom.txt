@@ -1,0 +1,47 @@
+# the zoom of a PDF: the row of the touch menu, page turns over the enlarged page, the width, the chosen scale again,
+# two fingers, the frame set from an enlarged page
+wait 5000
+tap 1300 900
+wait 2500
+shot 01page
+tap 702 900
+wait 1200
+shot 02menu
+tap 510 1518
+wait 2500
+shot 03plus
+tap 510 1518
+wait 2500
+tap 510 1518
+wait 2500
+shot 04plus3
+tap 702 700
+wait 2000
+shot 05enlarged
+tap 1300 900
+wait 2500
+shot 06next
+tap 1300 900
+wait 2500
+shot 07next
+tap 702 900
+wait 1200
+tap 800 1518
+wait 2500
+shot 08width
+tap 1180 1518
+wait 2500
+shot 09whole
+tap 300 1518
+wait 2500
+shot 10chosen
+tap 702 700
+wait 1500
+pinch 700 900 300 600
+wait 2500
+shot 11pinch
+pinch 700 900 600 200
+wait 2500
+shot 12back
+quit
+#after ! grep -q "exit 139" ui.log

@@ -9,10 +9,10 @@ wait 700
 tap 1310 50
 wait 1500
 shot 01settings
-tap 1310 40
+tap 1060 1628
 wait 1000
 shot 02settings
-tap 40 40
+tap 195 240
 wait 1200
 shot 03
 long 702 900

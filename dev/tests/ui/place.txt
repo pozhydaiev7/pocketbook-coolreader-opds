@@ -2,15 +2,15 @@
 wait 2500
 tap 1375 1000
 wait 700
-tap 600 460
+tap 600 467
 wait 700
 tap 1375 1000
 wait 700
-tap 600 305
+tap 600 319
 wait 700
-tap 600 240
+tap 600 262
 wait 1500
-tap 600 600
+tap 600 658
 wait 3500
 tap 1300 900
 wait 600
@@ -27,19 +27,19 @@ shot 2menu
 tap 222 50
 wait 2500
 # the open book cannot be moved
-long 600 600
+long 600 658
 wait 600
 shot 3openbook
 menu -
 # (a tap right after a menu that was closed beside it belongs to the menu)
 pause 900
-tap 600 475
+tap 600 526
 wait 2500
 tap 702 900
 wait 900
 tap 222 50
 wait 1500
-long 600 600
+long 600 658
 wait 600
 menu Переместить в панель 2
 wait 1500
@@ -48,7 +48,7 @@ wait 2500
 tap 1375 1000
 wait 1500
 shot 4sd
-tap 600 162
+tap 600 196
 wait 3500
 shot 5again
 quit

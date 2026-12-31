@@ -1,5 +1,78 @@
 # Changelog
 
+## 0.0.9.3-opds-alpha4 — 2026-12-31
+
+Issue 4 of the repository, and what the owner saw on the way. Checked in the emulator (all scripts by day and at night, the
+eight skins upright and turned, every window by keys alone) and by `pagebench zoom`; installed on InkPad 4; the traces on the screen, the speed
+and two fingers over a PDF are what only a reader shows.
+
+- **"Go to page" of a tap zone showed a small empty frame that was gone at once** (issue 4; `pbAskPage`). The action opened the
+  page selector of the firmware (`OpenPageSelector`) from a placeholder window that the first event after the tap closed, and
+  the page was drawn over the selector. It opens the box for the number now, as the page number of the touch menu does, through
+  `CRPocketBookKeyboardWindow`, which waits for the end of the tap. The same over the pages of a PDF. Inferred from the code: the
+  selector of the firmware is not in the emulator.
+- **A bar at the bottom turns the screens of a list** (issue 4: "very small arrows that are tricky to hit"). The arrows stood in
+  the corner of the title, 8 x 5 mm for a finger. The bar is 9 mm high (7.5 mm on a screen under 5.6 inches, by
+  `get_screen_dpi`), a third of the width for each arrow, the number of the screen between them; a list of one screen has none.
+  Drawn by the program (`CRGUIWindowBase::drawPagingBar`, `getPagingBar`) for every skin with its scroll in the title, so skins
+  added by a reader have it too; the dictionary and the panels keep their arrows. Lists that are cut into screens by their owner
+  ask `OpdsMenu::rowsFor` for the rows with and without the bar. The layout asks `scrollPages()`, not `_pages`, which is known
+  after the first drawing only. A reader without a touch screen has the bar too, a thin one.
+- **A swipe turns the screens of every list** (`CRMenu::swipeTouch`, `listSwipe`), when "Page turn swipes" is on. The lists of
+  the font and of the citations had it. A tap on the gray arrow closed the menu: `CRScrollButtonControl::isEnabled` was not the
+  function of the base class, a `const` was missing.
+- **The settings, the main menu and the list of the view of a PDF page are a window over the page** on a screen over 6.5 inches
+  (`CRMenu::setPanel`, `getPanelRect`: four fifths of both sides). *Display settings → Menu and settings* gives the whole screen
+  back. Submenus take the rectangle of the menu they belong to; the screens opened from the settings (font, sync, update,
+  debugging) ask for it themselves. The page takes no touches. After the touch menu all of the screen is sent (`askWhole`): the
+  rows beside the window had not changed for the program. Closing makes one full update. Fewer rows a screen, so that a value does
+  not run into its label (`fitRows`).
+  - What is covered by a window was counted wrong (`CRGUIWindowManager::update`): over the pages of a PDF the empty book under
+    them was drawn beside the menu.
+- **Zoom of PDF and DjVu pages** (issue 4; `PbPageWindow::zoomStep`): a row in the touch menu with minus, the percent, plus, *Fit
+  width* and *Whole page*; the menu stays, the page is drawn anew under it. The actions *Increase / Decrease font size* and two
+  fingers do the same. The zoom is a factor over the scale chosen (1 to 5), until the file is closed: neither the scale of every
+  file nor the frame of the odd and the even pages changes. An enlarged page is read by frames whatever the leafing is, the
+  percent of "Automatic" is counted from what the leafing shows. "Set the frame" begins from the enlarged page and keeps it.
+- **The arrows were not seen on readers of five inches** (`pb62x`, `default`): their titles were black, and the line icons of
+  alpha1 drew the arrows black. The black title and the black strip at the bottom of these two skins of 2015 are gone, they look
+  as the others do.
+- **The way back is all of the title** (the owner: its arrow was as small as those of the screens). The arrow is drawn by the
+  program, the title is as high as the bar at the bottom (`hasBackTitle`, `CRBackControl`).
+- **The keys of a reader without a touch screen did nothing in the menus.** The key table of the package
+  (`data/firmware-specific/pro5`, from the community build the fork began with) had Up, Down, OK, Left, Right and Back of `[menu]`
+  commented out, also those of `[cite]` and Back of `[dialog]`; the table of the sources, which is not packed, had them. Back in
+  the lists of the program goes one level up, as the arrow of the title.
+- **The picture of a notebook at the left of the menus is gone** (six skins, `sheet-h79.png`), and with a touch screen the mark of
+  the row "chosen": a finger goes to a row at once. In a list of values the one that is set keeps its mark. Without a touch screen
+  a black bar stands beside the row of the keys, also in the file manager and the catalogs, which showed nothing.
+- **A way back to the page at once** (the owner): a cross at the right of the title of the settings, the main menu and the list of
+  the view of a PDF page, from any depth; on a large screen a tap beside the window does the same. `leaveToPage` closes the
+  windows one after another as the arrow of the title does, without drawing them: what was changed is kept. The page does not see
+  the tap. By keys alone: the long press of Back, which threw the changes away.
+- **A touch on the line between two rows did nothing** (16 pixels of 105).
+- **The battery after the cable is taken out** (the owner): the status line was drawn again with the minute of its clock, without
+  a clock not before a tap. The firmware sends no event for it. While the sign of charging is on the screen the charging is asked
+  for every 3 s by a weak timer (`pbChargeWatchTimer`), after that the line is drawn once and nothing is asked.
+- **Every window by keys alone.** An audit without touches found sixteen faults. The panels at the bottom of a page (the search
+  of a book and of a PDF, "Set the frame", a picture) had buttons for a finger only: Left and Right choose one now, a frame shows
+  it, OK presses it (the key table `[panel]`, `pbPanelKey`). The file manager, the links, the pictures of the page and the view of
+  a PDF page are rows of the main menu there, and actions for everybody (`PB_CMD_PAGE_PICTURE`, `PB_CMD_PAGE_VIEW`). A long OK
+  opens a branch of the contents, OK opens the contents of the manual. The bar beside the row stays where it was when a list is
+  shown again (`OpdsMenu::rowKept`), goes with a screen turned by Next and Prev, and steps over rows of text: it erased the
+  address of the Wi-Fi transfer. Left on the first screen of that window left the transfer running unseen. OK on the cross of the
+  citation saved the citation. The key Menu threw the changed settings away. Next and Prev were swapped in `[dialog]`.
+- **A text typed into the search overwrote the variable after its buffer** (`key_buffer`, one byte): in this build it was the
+  language of the interface, and the list of the places found crashed. The buffer was short by the zero at the end since the
+  first versions. Found by the emulator.
+- **A record deleted from the recent books** threw the list to its last screen.
+- **Small gray changes on a screen of four grays** went out in black and white: the line was compared with itself (since the first
+  versions; also with *Gray buffer depth* set to 2 by hand).
+- The next arrow of the bar is gray on the last page of a text.
+- **The emulator has a clock of its own** (`fakeink.cpp`, "The virtual clock"; the idea is of the review): it jumps over the time
+  in which the program has nothing to do. A script took 31 s with 2.5 s of work, and takes 2. The whole set, day and night, all
+  skins, 268 runs: two and a half minutes. A run that left no result counted as passed, and does not any more.
+
 ## 0.0.9.3-opds-alpha3 — 2026-12-31
 
 Issue 3 of the repository. Checked in the emulator (`dev/tests/ui`: `quotes` to `quotes5`, `frame`, `overlap`) and by

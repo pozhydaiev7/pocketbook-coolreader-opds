@@ -170,7 +170,7 @@ void CRBookmarkMenu::activated()
 int CRBookmarkMenu::getDefaultSelectionIndex()
 {
 	if ( _goToMode )
-		return -1;
+		return keysOnly() && _items.length() > 0 ? 0 : -1;
     CRFileHistRecord * bookmarks = _docview->getCurrentFileHistRecord();
     for ( int i=0; i<_items.length(); i++ ) {
         CRBookmark * bm = bookmarks->getShortcutBookmark(i);

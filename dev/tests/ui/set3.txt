@@ -4,23 +4,21 @@ tap 702 900
 wait 600
 tap 1310 50
 wait 1000
-tap 500 1650
+tap 1060 1628
+wait 900
+tap 500 357
 wait 800
 wait 800
 shot 11opds
 tap 40 40
 wait 1200
 shot 12back
-tap 1310 40
-wait 800
-tap 500 300
+tap 500 740
 wait 800
 shot 13open
-tap 40 40
-wait 700
-tap 1310 40
-wait 700
-tap 500 750
+tap 195 240
+wait 900
+tap 500 1127
 wait 800
 wait 600
 shot 14debug

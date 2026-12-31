@@ -5,28 +5,28 @@ wait 700
 long 702 1200
 wait 1000
 shot 00menu
-tap 500 300
+tap 500 597
 wait 800
 shot 01info
 tap 40 40
 wait 800
 long 702 1200
 wait 1000
-tap 500 450
+tap 500 752
 wait 800
 shot 02recent
 tap 40 40
 wait 800
 long 702 1200
 wait 1000
-tap 500 600
+tap 500 907
 wait 800
 shot 03cites
 tap 40 40
 wait 800
 long 702 1200
 wait 1000
-tap 500 1200
+tap 500 1526
 wait 800
 shot 04keys
 quit

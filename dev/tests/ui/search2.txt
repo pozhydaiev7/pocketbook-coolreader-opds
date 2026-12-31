@@ -1,6 +1,6 @@
 # a PDF is found by the title and the author the library of the firmware has, also after its row was shown (FWLIB=1)
 wait 2500
-tap 600 444
+tap 600 467
 wait 1200
 type гоббс левиафан
 wait 2500

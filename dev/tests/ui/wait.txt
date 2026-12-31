@@ -8,10 +8,10 @@ wait 700
 tap 902 50
 wait 1500
 shot 2list
-tap 400 100
+tap 400 175
 wait 8000
 shot 2catalog
-tap 400 100
+tap 400 175
 wait 2500
 shot 2during
 wait 5000

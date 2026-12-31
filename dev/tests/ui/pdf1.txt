@@ -6,7 +6,7 @@ tap 702 900
 wait 900
 tap 766 50
 wait 1200
-tap 500 480
+tap 500 928
 wait 2500
 shot 03adjust
 tap 1250 1820
@@ -17,12 +17,12 @@ wait 900
 shot 04menu
 tap 766 50
 wait 1200
-tap 500 115
+tap 500 581
 wait 1200
 type people
 wait 4000
 shot 05found
-tap 1250 1820
+tap 918 1820
 wait 9000
 shot 06list
 tap 500 300

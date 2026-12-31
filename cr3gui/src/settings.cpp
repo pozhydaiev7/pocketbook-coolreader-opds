@@ -96,6 +96,9 @@
 #define CR3_ACTION_SAVE_HISTORY "SAVE_HISTORY"
 #define CR3_ACTION_SAVE_TO_CACHE "SAVE_TO_CACHE"
 #define CR3_ACTION_PB_PDF_PAGES "PB_PDF_PAGES"
+#define CR3_ACTION_PB_PAGE_VIEW "PB_PAGE_VIEW"
+#define CR3_ACTION_PB_PAGE_PICTURE "PB_PAGE_PICTURE"
+#define CR3_ACTION_PB_FILE_MANAGER "PB_FILE_MANAGER"
 
 extern lString32 pbSkinFileName;
 extern bool useDeveloperFeatures;
@@ -141,7 +144,10 @@ static const action_def_t availableActions[] = {
     // a PDF or a DjVu: from the book to its pages and back (a tester: the long press of "Menu"
     // was the only way, and the PB700 Era has no such key)
     { CR3_ACTION_PB_PDF_PAGES, PB_CMD_PDF_PAGES, 0 },
+    { CR3_ACTION_PB_PAGE_VIEW, PB_CMD_PAGE_VIEW, 0 },
+    { CR3_ACTION_PB_PAGE_PICTURE, PB_CMD_PAGE_PICTURE, 0 },
 #endif
+    { CR3_ACTION_PB_FILE_MANAGER, PB_CMD_FILE_MANAGER, 0 },
     { CR3_ACTION_QUICK_MENU, PB_QUICK_MENU, 0 },
     { CR3_ACTION_PB_MAIN_MENU, PB_CMD_MAIN_MENU, 0 },
     { CR3_ACTION_PB_CONTENTS, PB_CMD_CONTENTS, 0 },
@@ -412,6 +418,9 @@ public:
     {
         setSkinName(lString32("#tapSettings"));
         setAccelerators(parentMenu->getAccelerators());
+        // (no item of the settings menu: it is told that it stands in the same window)
+        if (parentMenu->isPanel())
+            setPanel(false);
         _actionsMenu = new CRActionsMenu(this, _props, rc);
         for ( int i=0; availableActions[i].action_id; i++ ) {
 
@@ -560,26 +569,27 @@ void CRTapZoneSettings::drawClient()
         x0 = rc.left;
         x1 = x0 + rc.width() * _props->getIntDef(PROP_TAP_ZONE_WIDTH_1, 33) / 100;
         x2 = x1 + rc.width() * _props->getIntDef(PROP_TAP_ZONE_WIDTH_2, 33) / 100;
-        x3 = rc.width();
+        // (the window does not begin in the corner of the screen)
+        x3 = rc.right;
         int y = rc.top;
         int y1 = y + rc.height() * _props->getIntDef(PROP_TAP_ZONE_HEIGHT_1, 33) / 100;
         int y2 = y1 + rc.height() * _props->getIntDef(PROP_TAP_ZONE_HEIGHT_2, 33) / 100;
-        if ( x1 > x0 && x1 < rc.width() )
+        if ( x1 > x0 && x1 < rc.right )
             buf.FillRect(x1, rc.top, x1+1, rc.bottom, cl);
-        if ( x2 > x1 && x2 < rc.width() )
+        if ( x2 > x1 && x2 < rc.right )
             buf.FillRect(x2, rc.top, x2+1, rc.bottom, cl);
         if ( y1 > y ) {
-            if ( y1 < rc.height() )
+            if ( y1 < rc.bottom )
                 buf.FillRect(rc.left, y1, rc.right, y1+1, cl);
             drawTapZonesRow(buf, clientSkin, 0, y, y1);
         }
         if ( y2 > y1 ) {
-            if ( y2 < rc.height())
+            if ( y2 < rc.bottom )
                 buf.FillRect(rc.left, y2, rc.right, y2+1, cl);
             drawTapZonesRow(buf, clientSkin, 1, y1, y2);
         }
-        if (y2 < rc.height()) {
-            drawTapZonesRow(buf, clientSkin, 2, y2, rc.height());
+        if (y2 < rc.bottom) {
+            drawTapZonesRow(buf, clientSkin, 2, y2, rc.bottom);
         }
     } else {
         buf.FillRect(rc, 0xFFFFFF);
@@ -1639,6 +1649,11 @@ CRSettingsMenu::CRSettingsMenu( CRGUIWindowManager * wm, CRPropRef newProps, int
         {_("As a ribbon"), "2"},
         {NULL, NULL}
     };
+    item_def_t menu_window_options[] = {
+        {_("Over the page"), "1"},
+        {_("On the whole screen"), "0"},
+        {NULL, NULL}
+    };
     item_def_t page_number_options[] = {
         {_("Off"), "0"},
         {_("On"), "1"},
@@ -2153,6 +2168,9 @@ CRSettingsMenu::CRSettingsMenu( CRGUIWindowManager * wm, CRPropRef newProps, int
     }
 #endif
 #ifdef CR_POCKETBOOK
+    if( pbLargeScreen() )
+        createSettingsMenuItem(displaySettingsMenu, mm_menuWindow, _("Menu and settings"),
+                               "cr3_option_display", valueFont, PROP_POCKETBOOK_MENU_WINDOW, menu_window_options);
     // both lists of the contents, the touch one and the plain one: the first level and the
     // branch of the page read, or every level (pb_toctree.h)
     createSettingsMenuItem(displaySettingsMenu, mm_tocCollapsed, _("Contents: levels closed"),

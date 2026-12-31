@@ -1,0 +1,134 @@
+# the keys alone: the pages, the size of the font, the contents, a page by its number, the main menu, the information, the manual,
+# the functions of the keys, the recent books
+wait 5000
+key 20
+wait 700
+shot 01page2
+key 19
+wait 700
+shot 02page1
+key 25
+wait 700
+shot 03next
+key 24
+wait 700
+shot 04before
+key 20
+wait 700
+key 20
+wait 700
+key 20
+wait 700
+shot 05page
+key 17
+wait 700
+shot 06larger
+key 18
+wait 700
+shot 07again
+key 10
+wait 1200
+menu @Contents
+wait 1500
+shot 08contents
+key 18
+wait 700
+key 18
+wait 700
+shot 09down
+key 20
+wait 700
+shot 10screen2
+key 19
+wait 700
+key 18
+wait 700
+shot 11row
+key 10
+wait 1200
+wait 800
+shot 12chapter
+key 10
+wait 1200
+menu Перейти на страницу
+wait 1500
+type 100
+wait 1500
+shot 13page100
+key 26
+wait 1200
+shot 14menu
+key 18
+wait 700
+shot 15second
+key 10
+wait 1200
+shot 16info
+key 20
+wait 700
+shot 17info2
+key 27
+wait 1200
+shot 18page100
+key 26
+wait 1200
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+key 10
+wait 1200
+wait 1500
+shot 19manual
+key 20
+wait 700
+shot 20manual2
+key 27
+wait 1200
+key 26
+wait 1200
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+shot 21last
+key 10
+wait 1200
+shot 22keys
+key 27
+wait 1200
+shot 23page100
+quit
+#after ! grep -q "exit 139" ui.log
+#after same 01page2 03next
+#after same 02page1 04before
+#after ! same 05page 06larger
+#after python3 -I $HERE/keys.py bar 08contents 09down
+#after python3 -I $HERE/keys.py bar 14menu 15second 21last
+#after differ "0[89]*"
+#after ! same 08contents 10screen2
+#after ! same 07again 12chapter
+#after ! same 12chapter 13page100
+#after ! same 16info 17info2
+#after ! same 19manual 20manual2
+#after same 13page100 18page100
+#after same 13page100 23page100
+#after python3 -I $HERE/keys.py none 13page100 23page100

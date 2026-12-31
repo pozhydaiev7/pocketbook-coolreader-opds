@@ -600,6 +600,73 @@ static int colorMode(int argc, char ** argv)
     return 0;
 }
 
+// zoom FILE PAGE: the page enlarged by the buttons of the touch menu (PbPageWindow::zoomStep): the frames of every scale
+// and step together show all that the frames of the scale itself show, and none is left between two of them; the time
+// a frame takes, and the memory after the largest.
+static int zoomed(const char * file, int page)
+{
+    const int w = 1404, h = 1838;
+    std::string error;
+    PbPageDoc * doc = PbPageDoc::open(file, &error);
+    if (doc == NULL || page < 0 || page >= doc->pageCount())
+        return 2;
+    PbPageBox box;
+    PbPageSize size;
+    doc->pageSize(page, size);
+    box = PbPageBox(0, 0, size.width, size.height);
+    doc->contentBox(page, box);
+    PbPageOwnFrame own;
+    own.cx = (box.x0 + box.x1) * 0.5f;
+    own.cy = (box.y0 + box.y1) * 0.45f;
+    own.zoom = PbPageDoc::viewOfBox(box, 0, w, h).zoom * 1.3f;
+    own.set = true;
+    static const float factors[] = { 1.25f, 2.0f, 5.0f };
+    int bad = 0;
+    std::vector<unsigned char> buffer((size_t)w * h);
+    for (int scale = 0; scale < PB_PAGE_SCALE_COUNT; scale++) {
+        std::vector<PbPageView> base;
+        doc->framesOf(page, scale, PB_PAGE_LEAF_PAGE, 0, own, w, h, base);
+        const PbPageView & v = base[0];
+        const float c = cosf(v.angle * 3.14159265f / 180), s = sinf(v.angle * 3.14159265f / 180);
+        const float x0 = v.cx * c - v.cy * s - w * 0.5f / v.zoom, y0 = v.cx * s + v.cy * c - h * 0.5f / v.zoom;
+        for (int k = 0; k < 3; k++) {
+            std::vector<PbPageView> frames;
+            doc->framesOf(page, scale, PB_PAGE_LEAF_PAGE, 0, own, w, h, frames, factors[k]);
+            // points of what the scale shows, those that lie on the content: each is on some frame
+            int missed = 0;
+            for (int gy = 1; gy < 20; gy++)
+                for (int gx = 1; gx < 20; gx++) {
+                    const float qx = x0 + w / v.zoom * gx / 20, qy = y0 + h / v.zoom * gy / 20;
+                    const float px = qx * c + qy * s, py = -qx * s + qy * c;
+                    if (px < box.x0 || px > box.x1 || py < box.y0 || py > box.y1)
+                        continue;
+                    bool seen = false;
+                    for (size_t i = 0; i < frames.size() && !seen; i++) {
+                        float bx = 0, by = 0;
+                        PbPageDoc::toBuffer(frames[i], w, h, px, py, bx, by);
+                        seen = bx >= -1 && bx <= w + 1 && by >= -1 && by <= h + 1;
+                    }
+                    missed += !seen;
+                }
+            const bool ok = missed == 0 && !frames.empty() && fabsf(frames[0].zoom / v.zoom - factors[k]) < 0.01f;
+            bad += !ok;
+            const double t0 = now_ms();
+            doc->render(page, frames[frames.size() / 2], &buffer[0], w, h, w);
+            printf("%s scale %d x%.2f: %d frames, %d points missed, a frame drawn in %.0f ms\n", ok ? "ok  " : "FAIL", scale,
+                   factors[k], (int)frames.size(), missed, now_ms() - t0);
+        }
+    }
+    FILE * f = fopen("/proc/self/status", "r");
+    char line[200];
+    while (f != NULL && fgets(line, sizeof(line), f) != NULL)
+        if (strncmp(line, "VmHWM", 5) == 0)
+            printf("%s", line);
+    if (f != NULL)
+        fclose(f);
+    delete doc;
+    return bad != 0;
+}
+
 int main(int argc, char ** argv)
 {
     if (argc > 1 && strcmp(argv[1], "color") == 0)
@@ -612,6 +679,8 @@ int main(int argc, char ** argv)
         return levelMode(argc, argv);
     if (argc > 1 && strcmp(argv[1], "turns") == 0)
         return turnsMode(argc, argv);
+    if (argc > 3 && strcmp(argv[1], "zoom") == 0)
+        return zoomed(argv[2], atoi(argv[3]) - 1);
     if (argc > 1 && strcmp(argv[1], "cost") == 0)
         return costMode(argc, argv);
     if (argc < 6) {

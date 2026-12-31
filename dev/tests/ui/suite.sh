@@ -1,15 +1,18 @@
 #!/bin/bash
-# suite.sh day|night|both [part...]: the scripts of this folder on the program of the last build, twelve at a time
-# (AT_ONCE=n; a run waits for the pauses of its script most of the time: twelve take two or three cores).
-# parts: windows, features, files, formats, screens (all of them without a part), crawl (every row of the groups of the
-# settings, crawl.py; about six minutes for day or night). A line for every run; the pictures: ~/PBDEV/bench/ui/last-<name>/shots.
+# suite.sh day|night|both [part...]: the scripts of this folder on the program of the last build, 16 at a time
+# (AT_ONCE=n; a run works all the time, the clock jumps over its waits: more at once is not faster on 16 cores).
+# parts: windows, features, files, formats, screens, keys (a reader without a touch screen); all of them without a
+# part. Besides: crawl (every row of the groups of the settings, crawl.py), skins (the windows on every skin, upright and turned, skins.py). A line for every run; the pictures: ~/PBDEV/bench/ui/last-<name>/shots.
 # Books: ~/PBDEV/bench/books. For the formats also books of your own there: alice.mobi, alice-kf8.mobi, alice.html
 # (gutenberg.org, book 11), mc.pdf (any PDF with a text and pictures); a book that is not there is left out.
-D=$(cd "$(dirname "$0")" && pwd); R=$(cd "$D/../../.." && pwd); B=~/PBDEV/bench/books; W=/tmp/ui-suite; mkdir -p $W
+D=$(cd "$(dirname "$0")" && pwd); R=$(cd "$D/../../.." && pwd); B=~/PBDEV/bench/books; W=${UI_WORK:-/tmp/ui-suite}; mkdir -p $W
+PORT=${UI_PORT:-8766}    # that of the catalog, the next one that of the positions; UI_WORK, UI_PORT: for two suites at a time
 mode=${1:-day}; shift
 # ONLY=name: the runs whose name begins so
-parts=${*:-windows features files formats screens}
-export D B W R
+parts=${*:-windows features files formats screens keys}
+export D B W R UI_SUITE=1
+P0=~/PBDEV/sources/cr3-line-master
+for d in cr3gui/src crengine/include crengine/src; do diff -rq --strip-trailing-cr "$R/$d" "$P0/$d"; done | sed 's/^/WARNING: newer than the program: /' | head -5
 NIGHT='background.color.default=0x000000\nfont.color.default=0xFFFFFF\n'; export NIGHT
 library() {
     bash $D/library.sh
@@ -23,7 +26,13 @@ one() {
     [ -n "$book" ] && [ -n "${book##diag-*}" ] && [ "$book" != paper.epub ] && [ "$book" != scan.pdf ] && [ ! -f "$B/$book" ] && { echo "$n: no book $book"; return; }
     [ -n "$vars" ] && export $vars
     if [ "$script" = nocontents ]; then     # book.txt for a book without contents: that step is left out
-        sed '/^tap 358 50/,/^shot 08chapter/c tap 1300 700\nwait 1200' $D/book.txt | grep -v "07contents 08chapter" > $W/$n.txt; script=$W/$n.txt
+        sed '/^tap 358 50/,/^shot 08chapter/c tap 1300 700\nwait 1200' $D/book.txt | sed 's/^type a$/type DRINK/' | grep -v "07contents 08chapter" > $W/$n.txt; script=$W/$n.txt
+    fi
+    if [ "$script" = topbook ]; then        # book.txt for a book whose place found is low on the page: the panel of the search is at the top
+        sed 's/ 1820$/ 50/' $D/book.txt > $W/$n.txt; script=$W/$n.txt
+    fi
+    if [ "$script" = scanpages ]; then      # pages.txt for a file that cannot be read as a book: its list has one row less, that step is left out
+        sed '/^tap 500 1045/,/^shot 11book2/c tap 195 500\nwait 1200' $D/pages.txt | sed 's/^tap 500 694$/tap 500 751/; s/^tap 500 811$/tap 500 868/' > $W/$n.txt; script=$W/$n.txt
     fi
     [ -f "$script" ] || script=$D/$script.txt
     [ "$script" = $W/$n.txt ] || cp "$script" $W/$n.txt
@@ -31,6 +40,9 @@ one() {
     SETTINGS="app.skin.file=${SKIN:-pb740fw5}\n$extra" bash $D/run.sh $W/$n.txt > $W/$n.out 2>&1
     L=~/PBDEV/bench/ui/last-$n/ui.log
     echo "$n: $(grep -c '^ *[0-9]* *ok' $L) ok, $(grep '^exit' $L)"; grep "FAIL" $L
+    # a run that ended well leaves its pictures and logs; the storages (270 MB a run) stay after a failure only
+    grep -q "^exit 0" $L && ! grep -q "FAIL" $L && ( cd ~/PBDEV/bench/ui/last-$n/ && rm -rf ext1 ext2 after )
+    true
 }
 export -f library one
 { for part in $parts; do case $part in
@@ -43,8 +55,11 @@ features)
     P='cr3.pocketbook.pages.newfile=0\ncr3.pocketbook.pages.text=0\n'; L="${P}cr3.pocketbook.pages.scale=3\ncr3.pocketbook.pages.last.line=1\n"
     echo "quotes3|quotes3|scan.pdf|$P|SCAN=1 QUOTES=1"; echo "frame|frame|scan.pdf|$P|SCAN=1"
     echo "overlap|overlap|scan.pdf|${L}cr3.pocketbook.pages.leafing=1\n|SCAN=1"; echo "ribbon|overlap|scan.pdf|${L}cr3.pocketbook.pages.leafing=2\n|SCAN=1"
-    echo 'opds|opds|cr3-test-pictures.epub|cr3.pocketbook.opds.default=0\ncr3.pocketbook.opds.catalog.0.url=http://127.0.0.1:8766/opds\n|'
-    echo 'sync|sync|solovki.epub|cr3.pocketbook.kosync.server=http://127.0.0.1:8767\ncr3.pocketbook.kosync.user=tester\ncr3.pocketbook.kosync.key=0123456789abcdef0123456789abcdef\ncr3.pocketbook.kosync.enabled=1\n|';;
+    C="cr3.pocketbook.opds.default=0\ncr3.pocketbook.opds.catalog.0.url=http://127.0.0.1:$PORT/opds\n"; Z='app.tapzone.action.tap.1=GO_PAGE\napp.tapzone.action.tap.long.3=GO_PAGE\n'
+    echo "opds|opds|cr3-test-pictures.epub|$C|"; echo "parts|parts|cr3-test-pictures.epub|$C|"
+    echo "lists|lists|lab.fb2||"; echo "lists2|lists2|cr3-test-pictures.epub|cr3.pocketbook.files.simple=2\n|QUOTES=1"; echo "window|window|lab.fb2||"
+    echo "gotopage|gotopage|lab.fb2|$Z|"; echo "gotopage-pdf|gotopage|mc.pdf|${Z}cr3.pocketbook.pages.newfile=0\n|"; echo "zoom|zoom|mc.pdf|cr3.pocketbook.pages.newfile=0\n|"
+    echo 'sync|sync|solovki.epub|cr3.pocketbook.kosync.server=http://127.0.0.1:'$((PORT + 1))'\ncr3.pocketbook.kosync.user=tester\ncr3.pocketbook.kosync.key=0123456789abcdef0123456789abcdef\ncr3.pocketbook.kosync.enabled=1\n|';;
 files)
     F='cr3.pocketbook.files.start=2\ncr3.pocketbook.files.simple=2\n'
     for s in place remove manager review1; do echo "$s|$s||${F}cr3.pocketbook.files.all=1\n|SD=1"; done
@@ -52,13 +67,20 @@ files)
     echo "search2|search2||${F}|CRLOG=INFO FWLIB=1"
     echo "zip|zip||${F}cr3.pocketbook.files.scan=0\ncr3.pocketbook.files.sort=0\n|SD=1";;
 formats)
-    echo "f-fb2|book|lab.fb2||"; echo "f-epub|book|pg1342.epub||"; echo "f-mobi|nocontents|alice.mobi||"; echo "f-kf8|book|alice-kf8.mobi||"
+    echo "f-fb2|book|lab.fb2||"; echo "f-epub|topbook|pg1342.epub||"; echo "f-mobi|nocontents|alice.mobi||"; echo "f-kf8|book|alice-kf8.mobi||"
     echo "f-html|book|alice.html||"; echo "f-pdfbook|book|diag-elements.pdf||"; echo "f-djvubook|book|diag-elements.djvu||"
-    echo "f-djvu|pages|diag-scan-photo.djvu||"; echo "f-scan|pages|diag-scan-bw.djvu||"
+    echo "f-djvu|scanpages|diag-scan-photo.djvu||"; echo "f-scan|scanpages|diag-scan-bw.djvu||"
     echo 'f-pdf|pages|mc.pdf|cr3.pocketbook.pages.newfile=0\n|'; echo 'pdf1|pdf1|mc.pdf|cr3.pocketbook.pages.newfile=0\n|';;
 screens)
-    C='cr3.pocketbook.opds.default=0\ncr3.pocketbook.opds.catalog.0.url=http://127.0.0.1:8766/opds\n'
+    C="cr3.pocketbook.opds.default=0\ncr3.pocketbook.opds.catalog.0.url=http://127.0.0.1:$PORT/opds\n"
     for d in 2 4 8 32; do echo "wait$d|wait|long.fb2|$C|UI_DEPTH=$d UI_FRAMES=1"; done; echo "layout|layout|long.fb2||UI_FRAMES=1";;
+keys)
+    K='UI_NO_TOUCH=1 UI_SIZE=758x1024 SKIN=pb626fw5'; KM='cr3.pocketbook.mainmenu.item.1=SEARCH\n'
+    for s in set opds screens quote; do echo "keys_$s|keys_$s|lab.fb2||$K"; done; echo "keys_search|keys_search|lab.fb2|$KM|$K"
+    for s in book marks; do echo "keys_$s|keys_$s|pg1342.epub||$K"; done; echo "keys_picture|keys_picture|cr3-test-pictures.epub||$K"
+    echo "keys_pdf|keys_pdf|mc.pdf|cr3.pocketbook.pages.newfile=0\n$KM|$K"; echo "keys_panels|keys_panels|mc.pdf|cr3.pocketbook.pages.newfile=0\n|$K"
+    for s in files long; do echo "keys_$s|keys_$s||cr3.pocketbook.files.start=2\ncr3.pocketbook.files.simple=2\n|$K SD=1"; done;;
+skins) python3 -I $D/skins.py $W/skins; cat $W/skins/list;;
 crawl) python3 -I $D/crawl.py $W/crawl > /dev/null; for f in $W/crawl/c-*.txt; do echo "$(basename $f .txt)|$f|cr3-test-pictures.epub||"; done;;
 esac; done; } | grep "^${ONLY:-}" > $W/list
 [ -f $B/long.fb2 ] || python3 -I - $B/lab.fb2 $B/long.fb2 <<'PY'
@@ -66,9 +88,21 @@ import re, sys     # a book of seven thousand pages: the text of lab.fb2 seventy
 t = open(sys.argv[1], 'rb').read(); i = t.index(b'>', t.index(b'<body')) + 1; j = t.index(b'</body>')
 b = re.sub(rb' id="[^"]*"', b'', t[i:j]); open(sys.argv[2], 'wb').write(t[:j] + b[b.find(b'<section'):] * 70 + t[j:])
 PY
-python3 -I $D/opds_server.py 8766 $B/lab.fb2 & S1=$!; python3 -I $D/kosync_server.py 8767 > $W/kosync.log & S2=$!
+python3 -I $D/opds_server.py $PORT $B/lab.fb2 & S1=$!; python3 -I $D/kosync_server.py $((PORT + 1)) > $W/kosync.log & S2=$!
 trap 'kill $S1 $S2 2> /dev/null' EXIT
 [ $mode != night ] && cat $W/list > $W/runs || : > $W/runs
 [ $mode != day ] && while IFS='|' read -r n s b e v; do echo "$n-n|$s|$b|$NIGHT${e/user=tester/user=tester-n}|$v"; done < $W/list >> $W/runs
-xargs -d '\n' -P ${AT_ONCE:-12} -I{} bash -c 'one "$1"' _ {} < $W/runs | tee $W/result
-echo "$(wc -l < $W/runs) runs, $(grep -c ': .*exit 0' $W/result) ended well, $(grep -c FAIL $W/result) failed checks"
+pass() { xargs -d '\n' -P $1 -I{} bash -c 'one "$1"' _ {} < $2 | tee $3; }
+# the names of the runs ($2) that did not end well by their output ($1): no line with "exit 0", or lines "FAIL" under theirs
+bad() { awk 'NR == FNR { split($0, a, "|"); all[a[1]]; next } /: .*exit |: no book/ { n = $1; sub(/:$/, "", n); if (/exit 0|no book/) delete all[n] }
+    /FAIL/ { all[n] } END { for (n in all) print n }' $2 $1 | sort; }
+pass ${AT_ONCE:-16} $W/runs $W/result
+# (what failed is repeated; a run that passes only then is named too: it hides a fault of the script or of the program)
+bad $W/result $W/runs > $W/again; : > $W/result2; : > $W/runs2
+if [ -s $W/again ]; then
+    echo "--- $(wc -l < $W/again) failed, once more, 6 at a time: $(paste -sd' ' $W/again)"
+    awk -F'|' 'NR == FNR { a[$1]; next } $1 in a' $W/again $W/runs > $W/runs2; pass 6 $W/runs2 $W/result2
+fi
+bad $W/result2 $W/runs2 > $W/failed
+echo "$(wc -l < $W/runs) runs, $(wc -l < $W/again) failed the first time ($(paste -sd' ' $W/again)), $(wc -l < $W/failed) twice$([ -s $W/failed ] && echo ": $(paste -sd' ' $W/failed)")"
+[ ! -s $W/failed ]

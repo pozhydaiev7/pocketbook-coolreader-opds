@@ -1,0 +1,133 @@
+# the keys alone, a PDF as its pages: leafing, zoom, the bookmarks, the search with the arrows up and down, the scale in the
+# settings, the book of its text and back
+wait 7000
+key 20
+wait 700
+shot 01page2
+key 20
+wait 700
+key 19
+wait 700
+shot 02page2
+key 17
+wait 700
+key 17
+wait 700
+shot 03larger
+key 18
+wait 700
+key 18
+wait 700
+shot 04again
+key 10
+wait 1200
+menu Перейти к закладке
+wait 1500
+shot 05place
+key 10
+wait 1200
+pause 500
+type Один
+wait 1500
+key 20
+wait 700
+key 10
+wait 1200
+menu Перейти к закладке
+wait 1500
+shot 06empty
+key 17
+wait 700
+shot 07mark
+key 10
+wait 1200
+wait 800
+shot 08page2
+key 26
+wait 1200
+key 18
+wait 700
+key 10
+wait 1200
+pause 500
+type the
+wait 1500
+wait 800
+shot 09found
+key 18
+wait 700
+shot 10next
+key 17
+wait 700
+shot 11back
+key 27
+wait 1200
+shot 12left
+key 10
+wait 1200
+menu Настройки
+wait 1500
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+key 18
+wait 700
+key 10
+wait 1200
+key 18
+wait 700
+shot 13scale
+key 10
+wait 1200
+key 18
+wait 700
+shot 14list
+key 17
+wait 700
+key 10
+wait 1200
+key 27
+wait 1200
+key 27
+wait 1200
+wait 1000
+key 26
+wait 1200
+shot 15menu
+key 10
+wait 1200
+wait 6000
+shot 16book
+key 26
+wait 1200
+shot 17menu
+key 10
+wait 1200
+wait 5000
+shot 18pages
+quit
+#after ! grep -q "exit 139" ui.log
+#after ! same 01page2 03larger
+#after python3 -I $HERE/keys.py bar 06empty 07mark
+#after python3 -I $HERE/keys.py bar 05place
+#after same 04again 08page2
+#after ! same 09found 10next
+#after same 09found 11back
+#after python3 -I $HERE/keys.py bar 13scale
+#after python3 -I $HERE/keys.py bar 14list
+#after python3 -I $HERE/keys.py bar 15menu
+#after python3 -I $HERE/keys.py bar 17menu
+#after ! same 12left 16book
+#after ! same 16book 18pages
+#after python3 -I $HERE/keys.py none 16book 18pages

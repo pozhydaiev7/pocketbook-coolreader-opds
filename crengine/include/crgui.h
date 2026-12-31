@@ -327,7 +327,8 @@ enum CRGUIEventType {
 
     CREV_WM_EVENTS_START=100,
     CREV_UPDATE = 100,
-    CREV_RESIZE
+    CREV_RESIZE,
+    CREV_LEAVE
 
 };
 
@@ -444,6 +445,11 @@ class CRGUIWindow
         virtual bool onTouch( int x, int y, CRGUITouchEventType evType ) = 0;
         /// returns true if event is processed
         virtual bool onTouchEvent(int x, int y, CRGUITouchEventType evType) = 0;
+        /// For the scripts of the tests: where the control of this name stands (CRGUIControl::name; "#3": the third row
+        /// of the screen), false and the names there are when it is not on the screen.
+        virtual bool placeOf( const lString32 & name, lvRect & rc, lString32 & names ) { CR_UNUSED3(name, rc, names); return false; }
+        /// a window of the settings or a menu: it has the cross that goes back to the page (CRGUIWindowManager::leaveToPage)
+        virtual bool leavesToPage() { return false; }
         /// returns true if command is processed
         virtual bool onCommand( int command, int params = 0 ) = 0;
         /// returns true if window is visible
@@ -473,6 +479,10 @@ class CRGUIWindow
         virtual void closing() { }
         /// a menu opened from another one: the menu it is an item of deletes it
         virtual bool isOwnedByParent() const { return false; }
+        /// a menu shown over the page (CRMenu::setPanel): when the page is drawn anew, it is drawn whole after it
+        virtual bool isPanel() { return false; }
+        /// the next drawing is to draw everything, not only what has changed
+        virtual void drawWhole() { }
         /// returns window manager
         virtual CRGUIWindowManager * getWindowManager() = 0;
         /// destroys window
@@ -493,6 +503,7 @@ class CRGUIWindowManager : public CRGUIStringTranslator
         int _postedCommandParam;
         time_t _lastProgressUpdate;
         int _lastProgressPercent;
+        bool _leaving;  // leaveToPage() is at work: nothing is drawn
         CRSkinRef _skin;
         CRGUIAcceleratorTableList _accTables;
         CRGUIAcceleratorTableList _skinAccTables;
@@ -643,6 +654,25 @@ class CRGUIWindowManager : public CRGUIStringTranslator
         void update( bool fullScreenUpdate, bool forceFlushScreen=true );
         /// the page read is light on dark: the windows are shown so too (CRGUIWindowBase::flush)
         virtual bool nightMode() { return false; }
+        /// The bar at the bottom that turns the screens of a list, in place of the small arrows a skin has in
+        /// the title: its height in pixels; 0: the arrows of the skin.
+        virtual int pagingBarHeight() { return 0; }
+        /// Closes the windows that belong to the settings and the menus one after another, each as the arrow of its title
+        /// does it: what was changed is kept. The windows on the way are not drawn.
+        void leaveToPage();
+        /// The same from inside a window, which is deleted by it: when the event at work is done.
+        void askToLeave();
+        /// The cross of leaveToPage(), in the title.
+        virtual void drawLeaveSign( LVDrawBuf & buf, const lvRect & rc, lUInt32 color, lUInt32 back ) { CR_UNUSED4(buf, rc, color, back); }
+        /// The arrow of that bar, in the middle of its part of it.
+        virtual void drawPagingArrow( LVDrawBuf & buf, const lvRect & rc, bool next, lUInt32 color, lUInt32 back ) { CR_UNUSED5(buf, rc, next, color, back); }
+        /// A finger that went dx to the side and dy down turns the screens of a list (1 the next one, -1 the
+        /// one before), or it is no such gesture (0).
+        virtual int listSwipe( int dx, int dy ) { CR_UNUSED2(dx, dy); return 0; }
+        /// The rectangle of a window shown over the page (CRMenu::setPanel); the whole screen on a small one.
+        virtual lvRect getPanelRect() { return _screen->getRect(); }
+        /// Such a window has come to the screen or has left it.
+        virtual void panelShown( bool shown ) { CR_UNUSED(shown); }
         /// called before the windows are drawn (the sign of a long work is taken off the canvas)
         virtual void beforeDrawing() { }
         /// called after a window has been drawn on the canvas
@@ -660,7 +690,7 @@ class CRGUIWindowManager : public CRGUIStringTranslator
         , _postedCommand(0)
         , _postedCommandParam(0)
         ,_lastProgressUpdate(0)
-        ,_lastProgressPercent(-1)
+        ,_lastProgressPercent(-1), _leaving(false)
         ,_orientation(CR_ROTATE_ANGLE_0)
         ,_stopFlag(false)
         ,_ignoreTillUp(false)
@@ -739,6 +769,22 @@ class CRGUIWindowBase : public CRGUIWindow
         virtual void drawClient();
         /// draw scroll bar using current skin
         virtual void drawScroll(CRScrollSkinRef sskin, lvRect scrollRc, bool vertical, int pos, int maxpos, int pagesize);
+        /// The thickness of the frame of a window over the page (CRMenu::setPanel); 0: none.
+        virtual int frameWidth() { return 0; }
+        void drawFrame();
+        /// How many screens the content has. The bar of the screens takes its place in the layout by it, so
+        /// it is known before the window is drawn.
+        virtual int scrollPages() { return _pages; }
+        /// The height of the bar that turns the screens (CRGUIWindowManager::pagingBarHeight); 0: one screen,
+        /// or a window whose skin has its arrows elsewhere than in the title.
+        int getPagingBar();
+        /// The title is as high as that bar and leads back all along, its arrow is drawn by the program: the arrow of
+        /// the skins was as small as those that turned the screens.
+        bool hasBackTitle();
+        /// the skin has its arrows in the title, and the bar stands in for them
+        virtual bool hasPagingBar();
+        void drawPagingBar( const lvRect & rc );
+        int _drawnBar;          // the height of the bar the controls were made with
         /// calculates tap zone [1-9] corresponding to given coordinates
         int getTapZone(int x, int y, CRPropRef props);
     public:
@@ -816,6 +862,7 @@ class CRGUIWindowBase : public CRGUIWindow
         }
         /// true for a window that flush() inverts in the night mode; the others follow it themselves
         virtual bool darkAtNight() { return false; }
+        virtual bool placeOf( const lString32 & name, lvRect & rc, lString32 & names );
         /// true when a button drawn on the window outside of draw() has to be inverted
         virtual bool buttonsDark() { return darkAtNight() && _wm->nightMode(); }
         /// the next draw() is to draw everything, not only what has changed
@@ -830,7 +877,7 @@ class CRGUIWindowBase : public CRGUIWindow
         virtual bool isScrollEnabled(bool down) { return false; }
         CRGUIWindowBase( CRGUIWindowManager * wm )
         : _wm(wm), _visible(true), _fullscreen(true), _dirty(true), _passKeysToParent(false), _passCommandsToParent(false)
-        , _page(0), _pages(0), _controlsCreated(false), _sortZorder(true), _selectedControl(0), _drawnDark(false)
+        , _page(0), _pages(0), _controlsCreated(false), _sortZorder(true), _selectedControl(0), _drawnDark(false), _drawnBar(0)
         {
             // fullscreen visible by default
             _rect = _wm->getScreen()->getRect();
@@ -853,6 +900,11 @@ public:
     virtual bool setSelected(bool selected) { return false; }
     virtual bool isEnabled() const { return true; }
     int getZorder() const { return _zOrder; }
+    /// What the control is called for the scripts of the tests (CRGUIWindow::placeOf): the text of a row, "@back", "@next".
+    virtual lString32 name() const { return lString32(); }
+    /// a row of a list: its number on the screen, from 1
+    virtual int row() const { return 0; }
+    const lvRect & rect() const { return _rect; }
     virtual ~CRGUIControl() {}
 };
 
@@ -1071,7 +1123,7 @@ class CRDocViewWindow : public CRGUIWindowBase
         virtual bool isScrollEnabled(bool down)
         {
             if (down)
-                return _docview->getCurPage() < _docview->getPageCount();
+                return _docview->getCurPage() + _docview->getVisiblePageCount() < _docview->getPageCount();
             else
                 return _docview->getCurPage() != 0;
         }
@@ -1204,6 +1256,32 @@ class CRMenu : public CRGUIWindowBase, public CRMenuItem {
         int _cmdToHighlight;
         int _selectedItem;
         bool _pageUpdate;
+        bool _panel;            // a window over the page, see setPanel()
+        bool _panelFit;
+        bool _panelTold;        // CRGUIWindowManager::panelShown knows of it
+        bool _toPage;           // setPanel() was called, also where the screen is too small for a window
+        bool _besideDown;       // a finger went down beside the window
+        lvPoint _beside;
+        int _unfitItems;        // the rows of a screen as the menu and its skin want them, before fitRows() and fitPanel()
+        lvPoint _swipeStart;
+        bool _swipeStarted;
+        /// A horizontal swipe turns the screens of the list. True when the touch was one: the row under the
+        /// finger is not chosen then.
+        bool swipeTouch( int x, int y, CRGUITouchEventType evType );
+        virtual int frameWidth();
+        virtual int scrollPages() { return _pageItems > 0 ? getPageCount() : 1; }
+        /// the rectangle of a menu that takes the whole screen, or the window over the page it belongs to
+        lvRect getMenuRect();
+        /// The row drawn with the mark of the skin, -1: none. The value that is set, in a list of values, wherever a
+        /// finger was put. (A reader without a touch screen has a bar beside the row its keys stand on instead.)
+        virtual int markedRow() { return s_cursorFollowsPage ? -1 : getSelectedItemIndex(); }
+        /// a window over the page with few rows is as high as they need
+        virtual void fitPanel();
+        /// the row the keys stand on goes with the screen turned
+        void cursorToPage();
+        /// Fewer rows a screen when they would be too low for a label and the value under it: in a window over
+        /// the page, and in a menu with values beside the bar that turns the screens.
+        virtual void fitRows();
         CRMenuSkinRef _skin;// = _wm->getSkin()->getMenuSkin( path.c_str() );
         // override for CRGUIWindow method
         virtual void draw();
@@ -1219,12 +1297,22 @@ class CRMenu : public CRGUIWindowBase, public CRMenuItem {
         bool cursorFollowsPage() { return s_cursorFollowsPage || getSelectedItemIndex() < 0; }
     public:
         static void setCursorFollowsPage( bool follows ) { s_cursorFollowsPage = follows; }
+        /// A reader without a touch screen: the keys choose, and what they stand on is shown.
+        static bool keysOnly() { return s_cursorFollowsPage; }
+        /// The menu and its submenus are a window over the page (CRGUIWindowManager::getPanelRect), not the
+        /// whole screen. The page takes no touches until the menu is closed. fit: a menu of few rows is as
+        /// high as they need. Before the rows are counted (OpdsMenu::setupRows).
+        void setPanel( bool fit );
+        virtual bool isPanel() { return getRootMenu()->_panel; }
+        virtual bool leavesToPage() { return getRootMenu()->_toPage; }
+        virtual bool onTouch( int x, int y, CRGUITouchEventType evType );
+        virtual bool onTouchEvent( int x, int y, CRGUITouchEventType evType );
         virtual void highlightCommandItem( int cmd );
         /// returns index of selected item, -1 if no item selected
         virtual int getSelectedItemIndex();
         virtual int getDefaultSelectionIndex() {
 #ifdef CR_POCKETBOOK
-            if ( getProps().isNull() && getItems().length() > 0 )
+            if ( ( getProps().isNull() || s_cursorFollowsPage ) && getItems().length() > 0 )
                 return 0;
 #endif
             return -1;
@@ -1238,28 +1326,28 @@ class CRMenu : public CRGUIWindowBase, public CRMenuItem {
                int pageItems=8 ) :
             CRGUIWindowBase( wm ), CRMenuItem( parentMenu, id, label, image, defFont ), _props(props),
                 _propName(Utf8ToUnicode(lString8(propName))), _valueFont(valueFont), _topItem(0),
-                _pageItems(pageItems), _cmdToHighlight(-1), _selectedItem(-1), _pageUpdate(true)
+                _pageItems(pageItems), _cmdToHighlight(-1), _selectedItem(-1), _pageUpdate(true), _panel(false), _panelFit(false), _panelTold(false), _toPage(false), _besideDown(false), _unfitItems(0), _swipeStarted(false)
                     { _fullscreen = false; _helpHeight=0; }
         CRMenu( CRGUIWindowManager * wm, CRMenu * parentMenu, int id, const char * label,
                LVImageSourceRef image, LVFontRef defFont, LVFontRef valueFont, CRPropRef props=CRPropRef(),
                const char * propName=NULL, int pageItems=8 ) :
             CRGUIWindowBase( wm ), CRMenuItem( parentMenu, id, label, image, defFont ), _props(props),
                 _propName(Utf8ToUnicode(lString8(propName))), _valueFont(valueFont), _topItem(0),
-                _pageItems(pageItems), _cmdToHighlight(-1)
+                _pageItems(pageItems), _cmdToHighlight(-1), _selectedItem(-1), _pageUpdate(true), _panel(false), _panelFit(false), _panelTold(false), _toPage(false), _besideDown(false), _unfitItems(0), _swipeStarted(false)
                     { _fullscreen = false; _helpHeight=0; }
         CRMenu( CRGUIWindowManager * wm, CRMenu * parentMenu, int id, const char * label,
                const char *imageId, LVFontRef defFont, LVFontRef valueFont, CRPropRef props=CRPropRef(),
                const char * propName=NULL, int pageItems=8 ) :
             CRGUIWindowBase( wm ), CRMenuItem( parentMenu, id, label, imageId, defFont ), _props(props),
                 _propName(Utf8ToUnicode(lString8(propName))), _valueFont(valueFont), _topItem(0),
-                _pageItems(pageItems), _cmdToHighlight(-1)
+                _pageItems(pageItems), _cmdToHighlight(-1), _selectedItem(-1), _pageUpdate(true), _panel(false), _panelFit(false), _panelTold(false), _toPage(false), _besideDown(false), _unfitItems(0), _swipeStarted(false)
                     { _fullscreen = false; _helpHeight=0; }
         CRMenu( CRGUIWindowManager * wm, CRMenu * parentMenu, int id, lString32 label,
                const char *imageId, LVFontRef defFont, LVFontRef valueFont, CRPropRef props=CRPropRef(),
                const char * propName=NULL, int pageItems=8 ) :
             CRGUIWindowBase( wm ), CRMenuItem( parentMenu, id, label, imageId, defFont ), _props(props),
                 _propName(Utf8ToUnicode(lString8(propName))), _valueFont(valueFont), _topItem(0),
-                _pageItems(pageItems), _cmdToHighlight(-1)
+                _pageItems(pageItems), _cmdToHighlight(-1), _selectedItem(-1), _pageUpdate(true), _panel(false), _panelFit(false), _panelTold(false), _toPage(false), _besideDown(false), _unfitItems(0), _swipeStarted(false)
                     { _fullscreen = false; _helpHeight=0; }
         virtual bool isSubmenu() const { return true; }
         virtual bool isMainMenu() const { return ( _menu==NULL ); }
@@ -1318,6 +1406,7 @@ class CRMenu : public CRGUIWindowBase, public CRMenuItem {
         virtual bool darkAtNight() { return true; }
         virtual void drawWhole() { _pageUpdate = true; }
         virtual bool isOwnedByParent() const { return _menu != NULL; }
+        virtual void closing();
         virtual void reactivated() { _pageUpdate = true; }
         virtual bool isScrollEnabled(bool downScroll)
         {
@@ -1450,6 +1539,13 @@ private:
     int _id;
 public:
     CRMenuItemControl(CRMenu *parent, lvRect rc, int id) : CRGUIControl(parent, rc, 2), _id(id) {}
+    virtual int row() const { return _id + 1; }
+    virtual lString32 name() const
+    {
+        CRMenu * menu = (CRMenu *)_parent;
+        const int at = menu->getTopItem() + _id;
+        return at < menu->getItems().length() ? menu->getItems()[at]->getLabel() : lString32();
+    }
     virtual bool onTouch(CRGUITouchEventType evType)
     {
         if (CRTOUCH_UP == evType) {
@@ -1557,7 +1653,40 @@ public:
     CRScrollButtonControl(CRGUIWindowBase *parent, lvRect rc, CRButtonSkinRef skin, bool down) :
         CRButtonControl(parent, rc, skin, down ? BTN_SCROLL_DOWN : BTN_SCROLL_UP, DCMD_BUTTON_PRESSED),
         _down(down) {}
-    virtual bool isEnabled() { return _parent->isScrollEnabled(_down); }
+    virtual bool isEnabled() const { return _parent->isScrollEnabled(_down); }
+};
+
+/// A part of the bar that turns the screens (CRGUIWindowBase::drawPagingBar): it has no picture of a skin.
+class CRPagingControl : public CRScrollButtonControl
+{
+    bool _next;
+public:
+    CRPagingControl(CRGUIWindowBase *parent, lvRect rc, bool down) : CRScrollButtonControl(parent, rc, CRButtonSkinRef(), down), _next(down) {}
+    virtual lString32 name() const { return lString32(_next ? U"@next" : U"@prev"); }
+    virtual bool setSelected(bool selected) { CR_UNUSED(selected); return false; }
+};
+
+/// the title of a window (CRGUIWindowBase::hasBackTitle)
+class CRBackControl : public CRButtonControl
+{
+public:
+    CRBackControl(CRGUIWindowBase *parent, lvRect rc) : CRButtonControl(parent, rc, CRButtonSkinRef(), BTN_CLOSE, DCMD_BUTTON_PRESSED) {}
+    virtual lString32 name() const { return lString32(U"@back"); }
+    virtual bool setSelected(bool selected) { CR_UNUSED(selected); return false; }
+};
+
+/// the cross of the title (CRGUIWindowManager::leaveToPage)
+class CRLeaveControl : public CRGUIControl
+{
+public:
+    CRLeaveControl(CRGUIWindowBase *parent, lvRect rc) : CRGUIControl(parent, rc, 3) {}
+    virtual lString32 name() const { return lString32(U"@close"); }
+    virtual bool onTouch(CRGUITouchEventType evType)
+    {
+        if (CRTOUCH_UP == evType)
+            _parent->getWindowManager()->askToLeave();
+        return false;
+    }
 };
 
 class CRToolBarControl : public CRGUIControl
@@ -1595,6 +1724,15 @@ public:
     {
         return _parent->onClientTouch(_touchPt, evType);
     }
+};
+
+/// The settings and the menus are left for the page at once (CRGUIWindowManager::leaveToPage).
+class CRGUILeaveEvent : public CRGUIEvent
+{
+public:
+    CRGUILeaveEvent() : CRGUIEvent( CREV_LEAVE ) { }
+    virtual bool handle( CRGUIWindow * window ) { CR_UNUSED(window); return false; }
+    virtual bool handle( CRGUIWindowManager * wm ) { wm->leaveToPage(); return true; }
 };
 
 class CRGUIUpdateEvent : public CRGUIEvent

@@ -179,6 +179,7 @@ void PbDebug::showMenu(CRGUIWindowManager * wm)
     bool on = logIsOn();
     lvRect rc = wm->getScreen()->getRect();
     OpdsMenu * menu = new OpdsMenu(wm, tr("Debugging"), rc, false);
+    menu->setPanel(false);  // a screen of the settings
     menu->setupRows(true);
     menu->setCloseCommand(PB_DEBUG_CMD_CLOSE);
     menu->add(PB_DEBUG_CMD_CLOSE, lString32(MARK_PREV) + (_fromSettings ? tr("Back to settings") : tr("Back to the book")));
@@ -193,6 +194,7 @@ void PbDebug::showMenu(CRGUIWindowManager * wm)
             file << lString32(DOT) << size;
         menu->add(PB_DEBUG_CMD_MENU, tr("Log file"), file);
     }
+    menu->keepRow();
     activate(wm, menu);
 }
 
