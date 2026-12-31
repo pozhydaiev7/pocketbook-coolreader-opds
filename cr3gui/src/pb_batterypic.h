@@ -19,13 +19,20 @@
 #define PIC_BATTERY_FLASH_RIGHT " M17.8 9.4 L15.6 12.3 L18.4 11.7 L16.2 14.6"
 #define PIC_BATTERY_FLASH " M11.9 8.8 L9 12.4 L12.6 11.6 L9.7 15.2"
 
-/// width x height pixels, the lines black, white inside of the outline, nothing beside it.
-inline LVImageSourceRef pbBatteryPicture(const char * path, int width, int height)
+/// The outline with what stands in it ("" for nothing), width x height pixels: the lines black, white inside of
+/// the outline, nothing beside it. What is inside has lines a pixel thicker: as thin as the outline the bars were
+/// lost on the screen of a reader (the owner).
+inline LVImageSourceRef pbBatteryPicture(const char * inside, int width, int height)
 {
     // the rows of an XPM picture; it keeps the pointers it is given
     static std::list<std::vector<std::string> > kept;
     static std::list<std::vector<const char *> > lists;
-    const std::vector<unsigned char> & cover = picCover(path, width, width / 27.0f < 1.4f ? 1.4f : width / 27.0f);
+    const float stroke = width / 27.0f < 1.4f ? 1.4f : width / 27.0f;
+    std::vector<unsigned char> cover = picCover(PIC_BATTERY, width, stroke);
+    const std::vector<unsigned char> & inner = picCover(inside, width, stroke + 1);
+    for (size_t i = 0; i < cover.size(); i++)
+        if (inner[i] > cover[i])
+            cover[i] = inner[i];
     kept.push_back(std::vector<std::string>());
     std::vector<std::string> & rows = kept.back();
     char line[64];

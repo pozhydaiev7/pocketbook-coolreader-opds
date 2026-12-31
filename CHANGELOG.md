@@ -25,9 +25,11 @@ Two issues of the repository (1 and 2, PocketBook Era, firmware 6.10). Checked i
 - **Manuals**: new covers in the language of each one with the icon of the program; no "PocketBook 627" on the
   cover and in the texts (the lists of models by skin stay). The windows on the pictures are those of today, taken by the
   emulator (`dev/tests/ui/manual.sh`, `manual.py`).
-- **The battery of the status line** (the owner) touched the line under it: 6 pixels above it, 2 below. It is smaller, as high as
-  the text, and stands in the middle between the edge of the screen and the line, at the top and at the bottom. The
-  height of the status line is made of the battery when that is higher than the text, so the line is 5 pixels nearer too.
+- **The battery of the status line** (the owner) touched the line under it: 6 pixels above it, 2 below. It is smaller
+  (33x17), as high as the text, and stands in the middle between the line and the edge of what is seen, at the top a
+  pixel higher: the frame of the PB743G covers about 4 pixels of the screen at the top and 6 at the right (measured on
+  a photo of the owner). What is inside of its outline has lines a pixel thicker, in the titles of the windows too. The
+  height of the status line is made of the battery when that is higher than the text, so the line is nearer too.
 - **The user manual over 1 000 000 bytes was not opened**, without a word (`V3DocViewWin::showHelpDialog`); the Ukrainian one
   had 973 KB. Found by the emulator with the new pictures.
 - **Emulator**: `UI_FAST=1` ends a `wait` of a script when the program is idle (`pause` is a wait that stays); `UI_TEXTS`

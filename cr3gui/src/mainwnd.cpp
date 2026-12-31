@@ -110,13 +110,13 @@ V3DocViewWin::V3DocViewWin( CRGUIWindowManager * wm, lString32 dataDir )
     // the charging, the levels, the charging beside a number, the outline for a number
     // (LVDocView::drawBatteryState)
     static const char * const pictures[] = {
-        PIC_BATTERY PIC_BATTERY_FLASH, PIC_BATTERY PIC_BATTERY_LOW, PIC_BATTERY PIC_BATTERY_BAR1, PIC_BATTERY PIC_BATTERY_BAR2,
-        PIC_BATTERY PIC_BATTERY_BAR3, PIC_BATTERY PIC_BATTERY_BAR4, PIC_BATTERY PIC_BATTERY_FLASH_RIGHT, PIC_BATTERY
+        PIC_BATTERY_FLASH, PIC_BATTERY_LOW, PIC_BATTERY_BAR1, PIC_BATTERY_BAR2,
+        PIC_BATTERY_BAR3, PIC_BATTERY_BAR4, PIC_BATTERY_FLASH_RIGHT, ""
     };
     // smaller in the status line, which has room for a line of small text, than in the titles of the windows
     LVRefVec<LVImageSource> small, icons;
     for ( size_t i = 0; i < sizeof(pictures) / sizeof(pictures[0]); i++ ) {
-        small.add( pbBatteryPicture( pictures[i], pbScaledSize( 28 ), pbScaledSize( 15 ) ) );
+        small.add( pbBatteryPicture( pictures[i], pbScaledSize( 33 ), pbScaledSize( 17 ) ) );
         icons.add( pbBatteryPicture( pictures[i], pbScaledSize( 36 ), pbScaledSize( 19 ) ) );
     }
     _docview->setBatteryIcons( small );

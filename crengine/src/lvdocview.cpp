@@ -2153,7 +2153,9 @@ void LVDocView::drawPageHeader(LVDrawBuf * drawbuf, const lvRect & headerRc,
 			batteryPercentNormalFont = m_batteryIcons.size()<=3;
 			if ( !batteryPercentNormalFont ) {
 				lvRect brc = info;
-				brc.right -= 2;
+				// the frame of a reader covers the outermost pixels of its screen: with 2 the pole of the
+				// battery stood at the very edge of what is seen (PB743G, a photo of the owner)
+				brc.right -= HEADER_MARGIN + 1;
 				int batteryIconWidth = 28;
 				int batteryIconHeight = 15;
 				if (m_batteryIcons.length() > 0) {
@@ -2161,11 +2163,21 @@ void LVDocView::drawPageHeader(LVDrawBuf * drawbuf, const lvRect & headerRc,
 					batteryIconHeight = m_batteryIcons[0]->GetHeight();
 				}
 				brc.left = brc.right - batteryIconWidth - 2;
-				// in the middle between the edge of the screen and the line: the same room above and below
-				// (it stood on the line, with the room above it)
-				const int middle = m_pageHeaderPos == PAGE_HEADER_POS_BOTTOM
-						? (gpos + thinw + info.bottom + HEADER_MARGIN) / 2
-						: (info.top - HEADER_MARGIN + gpos) / 2;
+				// in the middle between the line and the edge of what is seen, HEADER_MARGIN inside of the
+				// screen for the same reason: the same room above and below. In a low line of a small text
+				// 2 pixels to the line are kept.
+				const int nearest = 2 + (batteryIconHeight + 1) / 2;
+				int middle;
+				if ( m_pageHeaderPos == PAGE_HEADER_POS_BOTTOM ) {
+					middle = (gpos + thinw + info.bottom) / 2;
+					if ( middle < gpos + thinw + nearest )
+						middle = gpos + thinw + nearest;
+				} else {
+					// one pixel higher than the exact middle: so it looks right on the reader (the owner)
+					middle = (info.top + gpos) / 2 - 1;
+					if ( middle > gpos - nearest )
+						middle = gpos - nearest;
+				}
 				brc.top = middle - batteryIconHeight / 2;
 				brc.bottom = brc.top + batteryIconHeight;
 				drawBatteryState(drawbuf, brc);
