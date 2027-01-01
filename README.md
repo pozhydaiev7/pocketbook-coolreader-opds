@@ -119,7 +119,7 @@ Since 0.0.8-opds.
 - **Windows in the night mode.** With *Inverse display* on, all the windows of the program are dark: the contents (since 0.0.8.4), and since 0.0.9.3 the menus, the settings, the file manager, the catalogs, the statistics. Covers stay as they are. A book that sets a white background in its styles is dark too.
 - **Main menu of your own.** *Control settings → Main menu*: choose what each of its items does.
 - **OPDS catalogs with a login.** A catalog closed by a password (a Calibre library, for example) opens with the login and the password set in its card.
-- **Bookmark names** (since 0.0.8.2). A bookmark set from the list of the bookmarks gets a name typed on the keyboard, shown in the list; *Bookmark name* of the menu of a long press changes it. A page has one bookmark, and a ribbon at its top right shows it (since 0.0.9.4).
+- **Bookmark names** (since 0.0.8.2). A bookmark set from the list of the bookmarks gets a name typed on the keyboard, shown in the list; *Bookmark name* of the menu of a long press changes it. A page has one bookmark, and a ribbon at its top right shows it; one tap zone or key sets the bookmark and takes it off (since 0.0.9.4).
 - **One CoolReader for all books** (since 0.0.8.2). A book opened while CoolReader waits in the background is taken by that CoolReader, as KOReader does, instead of a second copy of the program.
 
 ### Program update
@@ -146,6 +146,7 @@ Release notes are written in English; a section under the heading `## Русск
 - **Buttons** *A*, *A+*, *A−*, *C+*, *C−* add or remove a paragraph or a sentence at a tap; the arrows move a bound of the selection.
 - **List of citations:** a tap on a citation offers *Go to*, *Edit* and *Delete*; the first row starts a new citation. An edited citation keeps its type, comment and place in the list.
 - **Citations of all books** (since 0.0.9.3): the second row of that list. The books that have citations, the citations of each, the whole text of one, and the way to its place in the book. All of them can be saved to one text file. The citations of a book that is no longer on the reader stay.
+- **A comment to a citation** (since 0.0.9.4): a long tap on the tick of the citation panel saves the citation and asks for the comment; *Comment* in the menu of a citation writes or changes it later. It is shown in the lists and saved to the text file.
 
 ### OPDS catalog browser
 
@@ -244,6 +245,7 @@ That build was published as a binary only. Its changes are re-implemented here f
 ### Other changes
 
 - **Debugging.** Logging is off by default. *Settings → Debugging* turns the log on and off on the device, with the level *Info* or *Error*. The log is `/mnt/ext1/cr3log.log`; the log of the previous run is kept as `cr3log.prev.log`. Turning the debugging off deletes both.
+- **The font of the menus** (since 0.0.9.4): size and style, in *Font settings*. The size stays within what can be read and what fits the screen.
 - **Font chosen by a sample** (since 0.0.7.1): the lists of the font face, the font size and the font weight have a sample under them, a sentence with every letter of the alphabet drawn with the value tapped. The value chosen is set when the list is left.
 - **Text windows** (the manual, *Key functions*, *Book information*): pages are turned by the tap zones and swipes of the book.
 - ***Document embedded fonts*** turned off also drops the font family named by the styles of a book, so the text is drawn with the chosen font.

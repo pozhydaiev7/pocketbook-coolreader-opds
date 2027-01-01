@@ -1,0 +1,67 @@
+# the comment of a citation: typed when it is saved (a long tap on the tick), changed in the list, taken off in the citations of all books
+wait 4000
+tap 1300 900
+wait 700
+tap 200 1700
+wait 1500
+tap 700 300
+wait 900
+tap 500 600
+wait 900
+shot 01chosen
+long 1330 1820
+wait 1500
+type Хорошая мысль, вернуться к ней
+wait 1500
+shot 02page
+tap 200 1700
+wait 1500
+tap 700 1200
+wait 900
+long 1330 1820
+wait 1500
+leave
+wait 1500
+shot 03left
+tap 1300 200
+wait 1500
+shot 04list
+tap #3
+wait 900
+shot 05menu
+menu Комментарий
+wait 1500
+type Другая мысль
+wait 1500
+shot 06changed
+tap #2
+wait 1500
+shot 07books
+tap #2
+wait 1200
+shot 08quotes
+tap #1
+wait 1200
+shot 09text
+tap Изменить комментарий
+wait 1500
+type
+wait 1500
+shot 10taken
+tap Добавить комментарий
+wait 1500
+type Третья
+wait 1500
+tap @back
+wait 1200
+shot 11quotes
+tap @back
+wait 1200
+tap Сохранить все
+wait 2500
+quit
+#after ! grep -q "exit 139" ui.log
+#after [ "$(grep -c 'bookmark type="comment"' after/system/state/cr3/.cr3hist)" = 2 ]
+#after [ "$(grep -c "<comment-text>Третья" after/system/state/cr3/.cr3hist)" = 1 ]
+#after ! grep -q "мысль" after/system/state/cr3/.cr3hist
+#after grep -q "^Третья" after/cr3_notes/quotes.txt

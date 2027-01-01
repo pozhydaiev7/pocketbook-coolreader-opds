@@ -11,6 +11,7 @@
 // bmkdlg.cpp
 
 #include <cri18n.h>
+#include "pb_popup.h"
 #include "bmkdlg.h"
 #include "mainwnd.h"
 #include "citedlg.h"
@@ -25,11 +26,11 @@ CRBookmarkMenuItem::CRBookmarkMenuItem( CRMenu * menu, int shortcut, CRBookmark 
 /// What follows the page and the percent in the first line of the row of a bookmark: the name
 /// given to the bookmark (its comment, see PB_CMD_BOOKMARK_NAME), then the chapter. The second
 /// line stays the text of the page (the owner: it is by that text that one finds one's way; the
-/// name stood in its place at first). A citation has no name: its comment is its own.
+/// name stood in its place at first). The comment of a citation stands in the same place.
 static lString32 bookmarkRowTitle( CRBookmark * bookmark )
 {
     lString32 title = bookmark->getTitleText();
-    if ( bookmark->getType() != bmkt_pos || bookmark->getCommentText().empty() )
+    if ( bookmark->getCommentText().empty() )
         return title;
     if ( title.empty() )
         return bookmark->getCommentText();
@@ -183,31 +184,16 @@ int CRBookmarkMenu::getDefaultSelectionIndex()
 void CRBookmarkMenu::showContextMenu()
 {
 	CRBookmarkMenuItem *item = static_cast<CRBookmarkMenuItem *>(_items[_selectedItem]);
-	CRMenuSkinRef skin = getSkin();
-	CRRectSkinRef separatorSkin = skin->getSeparatorSkin();
-    int separatorHeight = 0;
-    if ( !separatorSkin.isNull() )
-        separatorHeight = separatorSkin->getMinSize().y;
-
-    lvRect clientRect;
-    getClientRect(clientRect);
-    lvPoint itemSize = getMaxItemSize();
 	// the name and the removal are for a place that has a bookmark
 	_contextMenu[2].type = item->getBookmark() ? ITEM_ACTIVE : ITEM_INACTIVE;
 	_contextMenu[3].type = item->getBookmark() ? ITEM_ACTIVE : ITEM_INACTIVE;
-        int y = clientRect.top + (itemSize.y + separatorHeight) * (_selectedItem - _topItem) +
-			((itemSize.y + separatorHeight)/4);
 	if (_contextMenu[0].text == NULL) {
 		_contextMenu[0].text = (char *)_("Set bookmark");
 		_contextMenu[1].text = (char *)_("Go to bookmark");
 		_contextMenu[2].text = (char *)_("Bookmark name");
 		_contextMenu[3].text = (char *)_("Delete bookmark");
 	}
-	OpenMenu(_contextMenu, 
-		_goToMode ? DCMD_BOOKMARK_GO_N : DCMD_BOOKMARK_SAVE_N,
-		ScreenWidth()/4, 
-		y, 
-		handle_contextMenu);
+	pbPopup(_wm, _contextMenu, _goToMode ? DCMD_BOOKMARK_GO_N : DCMD_BOOKMARK_SAVE_N, item->getLabel(), handle_contextMenu);
 }
 
 /// A bookmark is being set in the selected place of the list. The window of the book asks for its
@@ -224,7 +210,6 @@ void CRBookmarkMenu::handleContextMenu(int index)
 {
     // the command may close the menu, which is deleted then: see CRCitesMenu::handleContextMenu
     CRGUIWindowManager * wm = _wm;
-    pbFirmwareMenuClosed(index);
     // index <= 0: the menu was closed without a choice
     if (index > 0) {
         wm->postCommand(index, 0);
@@ -376,6 +361,7 @@ static CRCitesMenu *citesDialog = NULL;
 static imenu _cites_contextMenu[] = {
         {ITEM_ACTIVE, DCMD_BOOKMARK_GO_N, NULL, NULL},
         {ITEM_ACTIVE, MCMD_CITE, NULL, NULL},
+        {ITEM_ACTIVE, PB_CMD_QUOTE_COMMENT, NULL, NULL},
         {ITEM_ACTIVE, PB_CMD_BOOKMARK_REMOVE, NULL, NULL},
         { 0, 0, NULL, NULL }
 };
@@ -390,23 +376,13 @@ void CRCitesMenu::showContextMenu()
     CRBookmarkMenuItem *item = static_cast<CRBookmarkMenuItem *>(_items[_selectedItem]);
     if (item->getBookmark() == NULL)
         return;
-    CRMenuSkinRef skin = getSkin();
-    CRRectSkinRef separatorSkin = skin->getSeparatorSkin();
-    int separatorHeight = 0;
-    if ( !separatorSkin.isNull() )
-        separatorHeight = separatorSkin->getMinSize().y;
-    lvRect clientRect;
-    getClientRect(clientRect);
-    lvPoint itemSize = getMaxItemSize();
-    int y = clientRect.top + (itemSize.y + separatorHeight) * (_selectedItem - _topItem) +
-                        ((itemSize.y + separatorHeight)/4);
     if (_cites_contextMenu[0].text == NULL) {
         _cites_contextMenu[0].text = (char *)_("Go to citation");
         _cites_contextMenu[1].text = (char *)_("Edit citation");
-        _cites_contextMenu[2].text = (char *)_("Delete citation");
+        _cites_contextMenu[2].text = (char *)_("Comment");
+        _cites_contextMenu[3].text = (char *)_("Delete citation");
     }
-    OpenMenu(_cites_contextMenu, DCMD_BOOKMARK_GO_N, ScreenWidth()/4, y,
-                handle_citesContextMenu);
+    pbPopup(_wm, _cites_contextMenu, DCMD_BOOKMARK_GO_N, item->getLabel(), handle_citesContextMenu);
 }
 
 void CRCitesMenu::handleContextMenu(int index)
@@ -416,7 +392,6 @@ void CRCitesMenu::handleContextMenu(int index)
     // deleted list after it; with "Edit citation", which opens a window in the memory just
     // freed, the program stopped with a segmentation fault.
     CRGUIWindowManager * wm = _wm;
-    pbFirmwareMenuClosed(index);
     // index <= 0: the menu was closed without a choice
     if (index > 0) {
         CRLog::info("CRCitesMenu: action %d of the citation menu", index);
@@ -514,6 +489,9 @@ bool CRCitesMenu::onCommand( int command, int params )
     } else if (command == MCMD_CITE) {
         editCite( _selectedItem );
         return true;
+    } else if (command == PB_CMD_QUOTE_COMMENT) {
+        editCite( _selectedItem, true );
+        return true;
     } else if (command == PB_CMD_BOOKMARK_REMOVE && _selectedItem >= 0 && _selectedItem < _items.length()) {
         CRBookmarkMenuItem *item = static_cast<CRBookmarkMenuItem *>(_items[_selectedItem]);
         CRBookmark *bm = item->getBookmark();
@@ -567,15 +545,17 @@ void CRCitesMenu::goToCitePage(int selecteditem)
     }
 }
 
-/// Closes the list and opens the window of citations on a saved citation, to change its text.
-void CRCitesMenu::editCite(int selecteditem)
+/// Closes the list and opens the window of citations on a saved citation, to change its text; or the keyboard with its comment.
+void CRCitesMenu::editCite(int selecteditem, bool comment)
 {
     if (selecteditem < 0 || selecteditem >= _items.length())
         return;
     CRBookmark * bmk = static_cast<CRBookmarkMenuItem *>(_items[selecteditem])->getBookmark();
     CRFileHistRecord * rec = _docview->getCurrentFileHistRecord();
     int index = (bmk && rec) ? rec->getBookmarks().indexOf(bmk) : -1;
-    if (index >= 0)
+    if (index >= 0 && comment)
+        closeMenu(PB_CMD_QUOTE_COMMENT, PB_QUOTE_FROM_LIST + index);
+    else if (index >= 0)
         closeMenu(MCMD_CITE, CITE_PARAM_EDIT_BASE + index);
 }
 

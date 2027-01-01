@@ -151,6 +151,8 @@ class CiteWindow : public BackgroundFitWindow
     // of the book; only its highlight in the text is hidden while the window is open, so that
     // the selection alone shows what will be saved.
     CRBookmark * _edited;
+    bool _withComment;  // "Save" was pressed long
+    int _commentOf;     // the citation saved, in the bookmarks of the book, when its comment is to be typed; -1
     // The window was opened from the list of citations: when it closes, the page that was open
     // is restored and the list is shown again.
     bool _returnToList;
@@ -552,6 +554,8 @@ public:
             setAccelerators( acc );
         _rect = _wm->getScreen()->getRect();
         _edited = NULL;
+        _withComment = false;
+        _commentOf = -1;
         _returnToList = mode >= CITE_PARAM_FROM_LIST;
         if ( _returnToList )
             _returnPos = mainwin->getDocView()->getBookmark();
@@ -685,6 +689,18 @@ public:
         }
 #endif
             break;
+#ifdef POCKETBOOK_PRO
+        case DCMD_BUTTON_PRESSED_LONG:
+            // a long tap on "Save": saved at once, then the keyboard for a comment (a tester; the owner: a tap is to save
+            // as before, with no question)
+            if (toolbar != NULL && toolbar->roleOf(toolbar->getCurrentButtonIndex()) == CITE_ROLE_SAVE) {
+                _withComment = true;
+                _wm->postCommand(MCMD_OK, 0);
+            } else {
+                _wm->postCommand(DCMD_BUTTON_PRESSED, params);
+            }
+            break;
+#endif
         case MCMD_OK:
         {
 #if defined(CR_POCKETBOOK) && defined(POCKETBOOK_PRO)
@@ -699,13 +715,19 @@ public:
             selector_.getRange(range);
             // a selection without text is not saved
             if ( !range.isNull() && range.getStart().compare( range.getEnd() ) < 0 ) {
+                CRBookmark * saved = _edited;
                 if ( _edited )
                     mainwin_->getDocView()->updateRangeBookmark( _edited, range );
                 else {
-                    mainwin_->getDocView()->saveRangeBookmark( range, bmkt_comment, lString32::empty_str);
+                    saved = mainwin_->getDocView()->saveRangeBookmark( range, bmkt_comment, lString32::empty_str);
                     mainwin_->quoteAdded();
                 }
                 mainwin_->saveHistory(lString32::empty_str);
+#ifdef CR_POCKETBOOK
+                CRFileHistRecord * rec = mainwin_->getDocView()->getCurrentFileHistRecord();
+                if ( _withComment && saved != NULL && rec != NULL )
+                    _commentOf = rec->getBookmarks().indexOf( saved );
+#endif
             }
             close();
         };
@@ -776,7 +798,14 @@ public:
         // the window is deleted by closeWindow()
         CRGUIWindowManager * wm = _wm;
         bool returnToList = _returnToList;
+        int commentOf = _commentOf;
         wm->closeWindow(this);
+#ifdef CR_POCKETBOOK
+        // (the list comes after the keyboard)
+        if ( commentOf >= 0 )
+            wm->postCommand( PB_CMD_QUOTE_COMMENT, commentOf + ( returnToList ? PB_QUOTE_FROM_LIST : 0 ) );
+        else
+#endif
         if ( returnToList )
             wm->postCommand( MCMD_CITES_LIST, 0 );
     }

@@ -1,0 +1,9 @@
+# the view with small covers: two lines a book, the kind and the size at the right (looked at)
+wait 4000
+tap Внутренняя память
+wait 1500
+tap Books
+wait 3500
+shot 0books
+quit
+#after ! grep -q "exit 139" ui.log

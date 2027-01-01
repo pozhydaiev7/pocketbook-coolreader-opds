@@ -98,10 +98,22 @@ inline bool pbIsPaper(const unsigned char * px, int stride, int comps, const PbP
     return even * 4 >= blocks && even * 10 >= (int)light.size() * 7 && printed * 100 >= even * 15;
 }
 
+/// The largest picture of a frame that is the page itself, a scan or a cover: more than a half of it. Empty when there is none.
+inline PbPixelRect pbPagePicture(const std::vector<PbPixelRect> & joined, double pagePixels)
+{
+    PbPixelRect best;
+    for (size_t i = 0; i < joined.size(); i++)
+        if (joined[i].area() > pagePixels * 0.5 && joined[i].area() > best.area())
+            best = joined[i];
+    return best;
+}
+
 /// The pictures of a frame that stay as they are at night, as rectangles that do not overlap (each is inverted once).
-/// pagePixels: the area of the whole page. The pictures may go beyond the edges of the buffer.
+/// pagePixels: the area of the whole page. The pictures may go beyond the edges of the buffer. pageIsPaper: what the picture
+/// that is the page is. It is found out by the whole page (PbPageDoc::photosOf), not here: a part of an enlarged photograph,
+/// a wall or the sky, is light and even as paper is.
 inline void pbPhotosOf(const unsigned char * px, int width, int height, int stride, int comps,
-                       std::vector<PbPixelRect> pictures, double pagePixels, std::vector<PbPixelRect> & photos)
+                       std::vector<PbPixelRect> pictures, double pagePixels, bool pageIsPaper, std::vector<PbPixelRect> & photos)
 {
     photos.clear();
     // (a page of hundreds of small pictures: icons, letters; nothing to look at one by one)
@@ -123,7 +135,7 @@ inline void pbPhotosOf(const unsigned char * px, int width, int height, int stri
             bool look = page;
             for (size_t k = 0; !look && k < papers.size(); k++)
                 look = rc.x0 < papers[k].x1 && papers[k].x0 < rc.x1 && rc.y0 < papers[k].y1 && papers[k].y0 < rc.y1;
-            if (look && pbIsPaper(px, stride, comps, rc))
+            if (look && (page ? pageIsPaper : pbIsPaper(px, stride, comps, rc)))
                 papers.push_back(rc);
             else if (all.width() >= 24 && all.height() >= 24 && all.width() * 20 >= width)
                 kept.push_back(rc);

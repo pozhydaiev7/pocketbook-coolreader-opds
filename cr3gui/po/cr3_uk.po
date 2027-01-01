@@ -331,10 +331,6 @@ msgstr "Завантажується. Зачекайте..."
 msgid "Open book"
 msgstr "Відкрити книгу"
 
-#: ../src/recentdlg.cpp:98
-msgid "Delete record"
-msgstr "Видалити запис"
-
 #: ../src/recentdlg.cpp:133
 msgid ""
 "$1 - open book\n"
@@ -3903,3 +3899,36 @@ msgstr "За довгим дотиком"
 #: ../src
 msgid "Go to the note"
 msgstr "Перейти"
+
+msgid "Set or delete bookmark"
+msgstr "Додати або прибрати закладку"
+
+msgid "The bookmark of this page has a name: \"$1\". Delete it?"
+msgstr "У закладки цієї сторінки є назва: «$1». Прибрати закладку?"
+
+msgid "Bottom"
+msgstr "Внизу"
+
+msgid "Remove from recent books"
+msgstr "Прибрати з останніх книг"
+
+msgid "Comment"
+msgstr "Коментар"
+
+msgid "Add a comment"
+msgstr "Додати коментар"
+
+msgid "Change the comment"
+msgstr "Змінити коментар"
+
+msgid "Menu font size"
+msgstr "Розмір шрифту меню"
+
+msgid "Menu font style"
+msgstr "Стиль шрифту меню"
+
+msgid "$1 (default)"
+msgstr "$1 (за замовчуванням)"
+
+msgid "Bold italic"
+msgstr "Жирний похилий"

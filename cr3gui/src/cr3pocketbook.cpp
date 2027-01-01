@@ -5,6 +5,7 @@
 #include <cmath>
 #include <crengine.h>
 #include <crgui.h>
+#include <cri18n.h>
 #include "viewdlg.h"
 #include "cr3main.h"
 #include "numedit.h"
@@ -58,6 +59,7 @@
 #include "pb_vfpguard.h"
 #include "pb_linepic.h"
 #include "pb_notes.h"
+#include "pb_popup.h"
 #include "pb_ribbon.h"
 #include <stdarg.h>
 #include <algorithm>
@@ -94,6 +96,37 @@ ifont * pbCrFont;
 ifont * pbCrFontAA;
 int pbCrFontSize = 10;
 
+// The texts of the touch menu, the page number, the name of the chapter and the zoom: in the font of the menus when the reader
+// has chosen one (pbApplyMenuFont), in the font of the firmware as always when nothing is chosen. (The owner: the menus got
+// smaller letters, and the panel with the page number kept the large ones.)
+static bool s_menuFontChosen = false;
+static lString8 s_menuFontFace;
+static int s_menuFontStyle = 0;
+static int s_menuFontSize = 0;
+
+/// the height the panel counts with
+static int pbPanelTextSize() { return s_menuFontChosen ? s_menuFontSize : pbCrFontSize; }
+
+static LVFontRef pbPanelTextFont(int size)
+{
+    return fontMan->GetFont(size, (s_menuFontStyle & 1) ? 700 : 400, (s_menuFontStyle & 2) != 0, css_ff_sans_serif, s_menuFontFace);
+}
+
+/// The font of the firmware has one size here: another one is drawn with the font of the menus.
+static bool pbPanelTextOfFirmware(int size) { return !s_menuFontChosen && (size <= 0 || size == pbPanelTextSize()); }
+
+/// size: 0, the one of the panel
+static int pbPanelTextWidth(const char * text, int size = 0)
+{
+    if (pbPanelTextOfFirmware(size)) {
+        // (the firmware measures with the font set last, whoever has set it)
+        SetFont(pbCrFontAA, 0x00000000);
+        return StringWidth(text);
+    }
+    const lString32 t = Utf8ToUnicode(lString8(text));
+    return pbPanelTextFont(size > 0 ? size : s_menuFontSize)->getTextWidth(t.c_str(), t.length());
+}
+
 #ifdef POCKETBOOK_PRO
 iv_mtinfo* (*inkview_GetTouchInfo)(void);    /* Pointer to GetTouchInfo() function. */
 
@@ -106,6 +139,24 @@ typedef struct iv_mtinfo_54_s {
     int rsv_2;
     long long timems;
 } iv_mtinfo_54;
+
+// Firmware 6.8 has GetTouchInfoI(finger) in place of GetTouchInfo(), which gave all the fingers (a record of a reader,
+// dev/probe): the pinch did nothing there. The fingers are put side by side as the old call gave them. How many are on the
+// glass comes with EVT_MTSYNC: a finger that is lifted keeps its last place.
+static iv_mtinfo * (*inkview_GetTouchInfoI)(unsigned int) = NULL;
+static int pbFingers = 0;
+static iv_mtinfo * pbTouchInfoByOne()
+{
+    static iv_mtinfo_54 fingers[2];
+    for (int i = 0; i < 2; i++) {
+        const iv_mtinfo_54 * one = pbFingers > i ? (const iv_mtinfo_54 *)inkview_GetTouchInfoI(i) : NULL;
+        if (one != NULL)
+            fingers[i] = *one;
+        else
+            memset(&fingers[i], 0, sizeof(fingers[i]));
+    }
+    return (iv_mtinfo *)fingers;
+}
 
 #ifdef POCKETBOOK_PRO_FW5
 bool gotFrontLightColor = false;
@@ -146,6 +197,7 @@ void pbRememberLastBook(const lString32 & book);
 int fw_major;
 int fw_minor;
 int touchPointing;
+static float _pinchFrom = 0;    // how far apart two touches were first, 0: one touch
 std::clock_t last_drawTemporaryZoom;
 
 void pbDropCustomSystemTheme();
@@ -264,6 +316,41 @@ void pbQuestion(int icon, const char * title, const char * text, const char * bu
     Dialog(icon, title, text, button1, button2, pbQuestionAnswered);
 }
 
+static lString32 pbUnmarkName;
+static int pbUnmarkPage = -1;
+
+/// the page a bookmark of which is set or deleted now
+static int pbPageToMark()
+{
+#ifdef CR3_PAGEDOC
+    if (PbPageWindow::instance != NULL)
+        return PbPageWindow::instance->markPage();
+#endif
+    return main_win->getDocView()->getCurPage();
+}
+
+static void pbUnmarkAnswered(int button)
+{
+    // (a page turned by a key before the question was on the screen: the answer is not about that page)
+    if (button == 1 && pbPageToMark() == pbUnmarkPage)
+        executeCommand(PB_CMD_UNSET_BOOKMARK, 0);
+}
+
+static void pbUnmarkTimer()
+{
+    lString32 text(_("The bookmark of this page has a name: \"$1\". Delete it?"));
+    text.replaceParam(1, pbUnmarkName);
+    pbQuestion(ICON_QUESTION, "CoolReader", UnicodeToUtf8(text).c_str(), _("Yes"), _("No"), pbUnmarkAnswered);
+}
+
+void pbAskUnmark(const lString32 & name)
+{
+    // (a question is closed when the screen is drawn: it waits for the end of the tap)
+    pbUnmarkName = name;
+    pbUnmarkPage = pbPageToMark();
+    SetWeakTimer("PbUnmark", pbUnmarkTimer, 200);
+}
+
 void pbQuestion3(int icon, const char * title, const char * text, const char * button1, const char * button2,
                  const char * button3, const char * textOfTwo, void (*handler)(int))
 {
@@ -287,52 +374,6 @@ void pbQuestion3(int icon, const char * title, const char * text, const char * b
     pbQuestionHandler = handler;
     CRLog::info("question of the firmware: asked, three buttons");
     dialog3(icon, title, text, button1, button2, button3, pbQuestionAnswered);
-}
-
-// A menu of the firmware (OpenMenu) closed without a choice, by a tap beside it. That tap is for
-// the menu alone. What of it the firmware gives to the program after the menu is closed, its
-// lift alone or the whole tap, is not a tap on the list under the menu: before pbMenuTapUntil
-// it is dropped, one tap at most. (A tester: the menu of a bookmark cannot be left without a
-// choice; a tap that reached the list set the bookmark or went to it.)
-static long long pbMenuTapUntil = 0; // moment of pbPerfNow()
-// The picture of such a menu is taken off the screen by the EVT_SHOW the firmware sends when the
-// menu is closed. Where none has come a quarter of a second later, the windows are drawn anew
-// (pbFirmwareMenuClosed): the picture of the menu stayed over the list otherwise.
-static bool pbMenuRedrawPending = false;
-
-// true: the touch event belongs to the tap that closed a menu of the firmware
-static bool pbMenuTapInput(int type)
-{
-    static bool touch = false; // the touch of such a tap is not lifted yet
-    bool pending = pbMenuTapUntil != 0 && pbPerfNow() < pbMenuTapUntil;
-    switch (type) {
-    case EVT_POINTERDOWN:
-        touch = pending;
-        pbMenuTapUntil = 0;
-        if (touch)
-            CRLog::info("menu of the firmware: the tap that closed it is dropped");
-        return touch;
-    case EVT_POINTERUP: {
-        bool drop = touch || pending;
-        if (!touch && pending)
-            CRLog::info("menu of the firmware: the lift of the tap that closed it is dropped");
-        touch = false;
-        pbMenuTapUntil = 0;
-        return drop;
-    }
-    case EVT_POINTERMOVE:
-    case EVT_POINTERLONG:
-    case EVT_POINTERHOLD:
-#ifdef EVT_POINTERDRAG
-    case EVT_POINTERDRAG:
-#endif
-#if defined(POCKETBOOK_PRO) && !defined(POCKETBOOK_PRO_PRO2)
-    case EVT_MTSYNC:
-#endif
-        return touch;
-    default:
-        return false;
-    }
 }
 
 // true: the input event was made during a layout and is not acted on
@@ -628,6 +669,9 @@ public:
         }
     }
 
+    /// the thread that tells the library of the firmware the page of a book (saveState) is at work
+    static bool threadAtWork() { return jobBusy(); }
+
     bool isSaveStateSupported()
     {
         return (_bsLoadPtr != NULL && _bsSetCPagePtr != NULL && _bsSetNPagePtr != NULL &&
@@ -834,6 +878,21 @@ bool pbLibraryBusy()
     const bool busy = pbLibraryRunning;
     pthread_mutex_unlock(&pbLibraryLock);
     return busy;
+}
+
+// At the end of the program the two threads above may still be at work. The objects of the program were taken apart under
+// them then: seen in the emulator, an abort after everything was saved. They are waited for, as a rule some
+// milliseconds; but the firmware may answer in five seconds or never (see saveState), so not longer than `ms`. False:
+// one is still at work.
+bool pbThreadsEnded(int ms)
+{
+    const long long from = pbPerfNow();
+    while (pbLibraryBusy() || CRPocketBookProStateSaver::threadAtWork()) {
+        if (pbPerfNow() - from >= ms * 1000LL)
+            return false;
+        usleep(5000);
+    }
+    return true;
 }
 
 bool pbLibraryAsksAgain()
@@ -1564,6 +1623,9 @@ public:
         return lvRect(rc.left + dx, rc.top + dy, rc.right - dx, rc.bottom - dy);
     }
 
+    /// 2.7 millimetres on every screen: less is not seen at all (the owner, of three sizes)
+    virtual int windowRadius() { return (int)(pbScreenDpi() * 2.7f / 25.4f + 0.5f); }
+
     virtual void panelShown( const lvRect & box )
     {
         if (CRPocketBookScreen::instance != NULL)
@@ -1847,30 +1909,8 @@ static void pbOpenWithResetAsk()
 }
 
 static int link_altParm = 0;
-static void pbMenuRedrawTimer()
-{
-    if (!pbMenuRedrawPending || CRPocketBookWindowManager::instance == NULL)
-        return;
-    pbMenuRedrawPending = false;
-    CRLog::info("menu of the firmware: no EVT_SHOW after it was closed, the windows are drawn anew");
-    CRPocketBookWindowManager::instance->update(true);
-}
-
-void pbFirmwareMenuClosed(int index)
-{
-    CRLog::info("menu of the firmware closed, index %d%s", index, index > 0 ? "" : ": no choice");
-    if (index > 0) {
-        pbMenuTapUntil = 0;
-        return;
-    }
-    pbMenuTapUntil = pbPerfNow() + 400000;
-    pbMenuRedrawPending = true;
-    SetWeakTimer("CR3MenuRedraw", pbMenuRedrawTimer, 250);
-}
-
 void handle_LinksContextMenu(int index)
 {
-    pbFirmwareMenuClosed(index);
     // index <= 0: the menu was closed without a choice
     if (index > 0) {
         CRPocketBookWindowManager::instance->postCommand(index,
@@ -1976,6 +2016,42 @@ public:
         return bmp;
     }
 };
+
+/// y: the top of a line pbPanelTextSize() high. sharp: black and white alone, for a fast update.
+static void pbPanelText(int x, int y, const char * text, bool sharp, int size = 0)
+{
+    if (pbPanelTextOfFirmware(size)) {
+        SetFont(sharp ? pbCrFont : pbCrFontAA, 0x00000000);
+        DrawString(x, y, text);
+        return;
+    }
+    LVFontRef font = pbPanelTextFont(size > 0 ? size : s_menuFontSize);
+    const lString32 t = Utf8ToUnicode(lString8(text));
+    const int w = font->getTextWidth(t.c_str(), t.length()) + 4, h = font->getHeight();
+    if (t.empty() || h < 1)
+        return;
+    PbBitmapBuf bitmap(w, h);
+    if (!bitmap.ok())
+        return;
+    LVDrawBuf & buf = bitmap.buf();
+    buf.Clear(0xFFFFFF);
+    buf.SetTextColor(0x000000);
+    buf.SetBackgroundColor(0xFFFFFF);
+    font->DrawTextString(&buf, 2, 0, t.c_str(), t.length(), '?', NULL, false);
+    const int bits = buf.GetBitsPerPixel();
+    for (int j = 0; sharp && j < h; j++) {
+        lUInt8 * row = buf.GetScanLine(j);
+        for (int i = 0; i < w; i++)
+            if (bits == 32)
+                ((lUInt32 *)row)[i] = (((lUInt32 *)row)[i] & 0xFF00) < 0x8000 ? 0x000000 : 0xFFFFFF;
+            else if (bits == 4 || bits == 8)
+                row[i] = row[i] < 0x80 ? 0x00 : 0xFF;
+    }
+    ibitmap * picture = bitmap.take();
+    // (the middle of the letters is where the firmware puts it)
+    DrawBitmap(x - 2, y + pbPanelTextSize() * 6 / 10 - h / 2, picture);
+    free(picture);
+}
 
 ibitmap* LVImageSourceRef_to_ibitmab(LVImageSourceRef &img) {
 
@@ -2523,6 +2599,74 @@ static bool pbFirmwareDialogOn()
             *(void **)(&getHandler) = dlsym(lib, "GetEventHandler");
     }
     return getHandler != NULL && getHandler() != main_handler;
+}
+
+// A finger that stands on its place is a long tap, also when the firmware does not say so. With two touches on the glass, the
+// finger and the palm beside it, no EVT_POINTERLONG comes (a record of a reader, dev/probe: the finger stood for 2.6 s and the
+// dictionary did not open); with one it comes after three quarters of a second.
+#define PB_LONG_TAP_MS 900
+static struct { bool down, given, sending; int x, y; float apart; } pbHeld = { false, false, false, 0, 0, 0 };
+
+static void pbLongTapTimer()
+{
+    if (!pbHeld.down || pbFirmwareDialogOn())
+        return;
+    pbHeld.down = false;
+    CRLog::info("a long tap the firmware has not told of");
+    // (said before it is handled: another touch may come from inside of that)
+    pbHeld.given = pbHeld.sending = true;
+    main_handler(EVT_POINTERLONG, pbHeld.x, pbHeld.y);
+}
+
+// true: the event is the long tap that was given already
+static bool pbLongTapInput(int type, int x, int y)
+{
+    bool over = false;
+    switch (type) {
+    case EVT_POINTERDOWN:
+        pbHeld.down = true;
+        pbHeld.given = false;
+        pbHeld.x = x;
+        pbHeld.y = y;
+        pbHeld.apart = 0;
+        SetHardTimer("PbLongTap", pbLongTapTimer, PB_LONG_TAP_MS);
+        return false;
+    case EVT_POINTERLONG:
+        if (pbHeld.sending) {
+            pbHeld.sending = false;
+            return false;
+        }
+        if (pbHeld.given)
+            return true;
+        over = true;
+        break;
+    case EVT_POINTERUP:
+        over = true;
+        break;
+    case EVT_POINTERMOVE:
+#ifdef EVT_POINTERDRAG
+    case EVT_POINTERDRAG:
+#endif
+        over = abs(x - pbHeld.x) + abs(y - pbHeld.y) >= pbPinchMoves();
+        break;
+#if defined(POCKETBOOK_PRO) && !defined(POCKETBOOK_PRO_PRO2)
+    case EVT_MTSYNC: {
+        int x1, y1, x2, y2;
+        if (pbHeld.down && pbTwoFingersAt(x1, y1, x2, y2)) {
+            const float apart = sqrtf((float)(x2 - x1) * (x2 - x1) + (float)(y2 - y1) * (y2 - y1));
+            if (pbHeld.apart <= 0)
+                pbHeld.apart = apart;
+            over = fabsf(apart - pbHeld.apart) >= pbPinchMoves();
+        }
+        break;
+    }
+#endif
+    }
+    if (over && pbHeld.down) {
+        pbHeld.down = false;
+        ClearTimer(pbLongTapTimer);
+    }
+    return false;
 }
 
 // The window whose status line shows the clock now: the page of the book or the pages of a PDF
@@ -3157,6 +3301,9 @@ private:
     // over the pages of a PDF or DjVu a row with the zoom stands above the page numbers, a part of bottomH
     enum { ZOOM_BUTTONS = 5 };
     int zoomH;
+    // the row of the page number and the row of the bar: as high as the system panel each, lower with smaller letters of the
+    // menus (the owner: the panel looked empty), but never too low for a finger
+    int textRowH, barRowH;
     lvRect zoomRects[ZOOM_BUTTONS];
     int zoomDown;
     int bottomH;
@@ -3181,7 +3328,7 @@ public:
 
     CRPocketBookQuickMenuWindow( CRGUIWindowManager * wm, ibitmap *menu_bitmap, const char **strings)
         : CRPocketBookInkViewWindow( wm ), _menuBitmap(menu_bitmap), _strings(strings),
-          icon_width(0), icon_height(0), icon_space(0), zoomH(0), zoomDown(-1), bottomH(0), bottomY(0), barW(0), barX1(0), barX2(0), barY(0),
+          icon_width(0), icon_height(0), icon_space(0), zoomH(0), textRowH(0), barRowH(0), zoomDown(-1), bottomH(0), bottomY(0), barW(0), barX1(0), barX2(0), barY(0),
           textW(0), textH(0), textX(0), textY(0), tapX(0), tapW(0), draggingPage(false) {
             instance = this;
         }
@@ -3215,7 +3362,7 @@ public:
             zoomDown = zoomButtonAt(x, y);
 
             // BOTTOM Page Bar
-            if( y >= bottomY + zoomH + (int)((bottomH-zoomH)/2) && y < bottomY+bottomH ) {
+            if( y >= bottomY + zoomH + textRowH && y < bottomY+bottomH ) {
                 CRLog::trace("CRPocketBookQuickMenuWindow::onTouch(): bottom page bar");
                 draggingPage = true;
                 TM_lastDragPage = -1;
@@ -3310,7 +3457,7 @@ public:
             }
 
             // the zoom of the pages: the menu stays, the page under it is drawn anew
-            if( zoomH > 0 && y >= bottomY && y < bottomY+zoomH ) {
+            if( zoomH > 0 && y >= bottomY && y < bottomY+zoomH+zoomDrop() ) {
                 const int button = zoomButtonAt(x, y);
                 if( button >= 0 && button == zoomDown )
                     ZoomTapped(button);
@@ -3318,7 +3465,7 @@ public:
             }
 
             // Go to page (progress text)
-            if( y >= bottomY && y < bottomY+zoomH+(int)((bottomH-zoomH)/2) ) {
+            if( y >= bottomY && y < bottomY+zoomH+textRowH ) {
                 CRLog::trace("CRPocketBookQuickMenuWindow::onTouch(): Bottom");
 
                 if( x >= tapX-20 && x <= tapX+tapW+20 ) {
@@ -3526,11 +3673,36 @@ public:
         }
     }
 
+    // The buttons of the zoom stand lower than in the middle of their row, and the page number goes down with them: they
+    // were all but on the line of the panel, with room to spare under them (the owner).
+    int zoomDrop() const { return zoomH*17/100; }
+
     int zoomButtonAt(int x, int y) {
         for( int i = 0; zoomH > 0 && i < ZOOM_BUTTONS; i++ )
             if( zoomRects[i].isPointInside(lvPoint(x, y)) )
                 return i;
         return -1;
+    }
+
+    // picFrame() of pb_linepic.h by the functions of the firmware, over white
+    static void DrawButtonFrame(const lvRect & rc, int t) {
+        const int r = picRadius(rc.height());
+        FillArea(rc.left+r, rc.top, rc.width()-2*r, t, 0x00000000);
+        FillArea(rc.left+r, rc.bottom-t, rc.width()-2*r, t, 0x00000000);
+        FillArea(rc.left, rc.top+r, t, rc.height()-2*r, 0x00000000);
+        FillArea(rc.right-t, rc.top+r, t, rc.height()-2*r, 0x00000000);
+        for( int y = 0; y < r; y++ )
+            for( int x = 0; x < r; x++ ) {
+                int line, outside;
+                crRoundCorner(x, y, r, t, line, outside);
+                if( line == 0 )
+                    continue;
+                const int gray = 255-255*line/15, color = gray<<16|gray<<8|gray;
+                FillArea(rc.left+x, rc.top+y, 1, 1, color);
+                FillArea(rc.right-1-x, rc.top+y, 1, 1, color);
+                FillArea(rc.left+x, rc.bottom-1-y, 1, 1, color);
+                FillArea(rc.right-1-x, rc.bottom-1-y, 1, 1, color);
+            }
     }
 
     // The row of the zoom: minus, the percent (a tap: the scale chosen for the pages again), plus, the width, the page.
@@ -3540,17 +3712,28 @@ public:
         if( zoomH <= 0 || pages == NULL )
             return;
         static const int from[ZOOM_BUTTONS] = { 3, 14, 31, 45, 72 }, to[ZOOM_BUTTONS] = { 14, 31, 42, 70, 97 };
-        const int gap = zoomH/8, W = ScreenWidth(), t = W/700+1, middle = bottomY+zoomH/2;
+        const int gap = zoomH/8, W = ScreenWidth(), t = W/700+1, top = bottomY+zoomDrop(), middle = top+zoomH/2;
+        // one size for the three labels: large letters do not fit the buttons, in width or within the frames (on a PB743G the
+        // usual ones did not: "Whole page" in Russian stood over its frame)
+        int size = pbPanelTextSize();
+        while( size > 12 && ((s_menuFontChosen && pbPanelTextFont(size)->getHeight() > zoomH-gap*2-t*6)
+                || pbPanelTextWidth(_("Fit width"), size) > W*(to[3]-from[3])/100-t*14
+                || pbPanelTextWidth(_("Whole page"), size) > W*(to[4]-from[4])/100-t*14
+                || pbPanelTextWidth("500 %", size) > W*(to[1]-from[1])/100-t*10) )
+            size--;
         for( int i = 0; i < ZOOM_BUTTONS; i++ ) {
-            const lvRect rc(W*from[i]/100, bottomY+gap, W*to[i]/100+(i < 2 ? t : 0), bottomY+zoomH-gap);
+            const lvRect rc(W*from[i]/100, top+gap, W*to[i]/100+(i < 2 ? t : 0), top+zoomH-gap);
             zoomRects[i] = rc;
             // the frame of what is on the screen is thicker
             const bool now = (i == 3 && pages->zoomIs(PbPageWindow::ZOOM_WIDTH)) || (i == 4 && pages->zoomIs(PbPageWindow::ZOOM_PAGE));
-            const int k = now ? t*2 : t;
-            FillArea(rc.left, rc.top, rc.width(), k, 0x00000000);
-            FillArea(rc.left, rc.bottom-k, rc.width(), k, 0x00000000);
-            FillArea(rc.left, rc.top, k, rc.height(), 0x00000000);
-            FillArea(rc.right-k, rc.top, k, rc.height(), 0x00000000);
+            // (minus, the percent and plus have one frame, with lines between them)
+            if( i == 0 )
+                DrawButtonFrame(lvRect(rc.left, rc.top, W*to[2]/100, rc.bottom), t);
+            else if( i == 1 ) {
+                FillArea(rc.left, rc.top, t, rc.height(), 0x00000000);
+                FillArea(rc.right-t, rc.top, t, rc.height(), 0x00000000);
+            } else if( i > 2 )
+                DrawButtonFrame(rc, now ? t*2 : t);
             if( i == 0 || i == 2 ) {
                 // (gray: no step further)
                 const int percent = pages->zoomPercent(), color = (i == 0 ? percent > 100 : percent < 500) ? 0x00000000 : 0x00AAAAAA;
@@ -3565,8 +3748,8 @@ public:
                 label = lString8::itoa(pages->zoomPercent()) + " %";
             else
                 label = i == 3 ? _("Fit width") : _("Whole page");
-            SetFont(forcePartialBwUpdates || !fontAntiAliasingActivated() ? pbCrFont : pbCrFontAA, 0x00000000);
-            DrawString(rc.left+(rc.width()-StringWidth(label.c_str()))/2, middle-pbCrFontSize*6/10, label.c_str());
+            pbPanelText(rc.left+(rc.width()-pbPanelTextWidth(label.c_str(), size))/2, middle-pbPanelTextSize()*6/10, label.c_str(),
+                        forcePartialBwUpdates || !fontAntiAliasingActivated(), size);
         }
 #endif
     }
@@ -3602,7 +3785,7 @@ public:
 
         // Draw bottom background
         // (the row of the zoom stays as it is while the bar is dragged)
-        const int kept = px > -1 ? zoomH : 0;
+        const int kept = px > -1 ? zoomH+zoomDrop() : 0;
         FillArea(0, bottomY-1+kept, ScreenWidth(), bottomH+1-kept, 0x00FFFFFF);
         if( kept == 0 ) {
             FillArea(0, bottomY, ScreenWidth(), 1, 0x00000000);
@@ -3693,39 +3876,34 @@ public:
         TM_lastDragPage = curPage;
 
         // Draw current position text
-        if( dragging || forcePartialBwUpdates || !fontAntiAliasingActivated() ) {
-            SetFont(pbCrFont, 0x00000000);
-        }
-        else {
-            SetFont(pbCrFontAA, 0x00000000);
-        }
+        const bool sharp = dragging || forcePartialBwUpdates || !fontAntiAliasingActivated();
 
         lString32 progress = tmProgress(
             curPage-1,
             pageCount,
             showPagesTilChapterEnd()
             );
-        textW = StringWidth( UnicodeToUtf8(progress).c_str() );
+        textW = pbPanelTextWidth( UnicodeToUtf8(progress).c_str() );
         if( textW < 1 )
             textW = (int)(ScreenWidth()*0.2);
         textX = (int)((ScreenWidth()-textW)/2);
-        DrawString( textX, textY, UnicodeToUtf8(progress).c_str() );
+        pbPanelText( textX, textY, UnicodeToUtf8(progress).c_str(), sharp );
         const int progressW = textW;
 
         // Draw chapter name
         lString32 chapterName = tmChapterName(curPage-1);
-        textW = StringWidth( UnicodeToUtf8(chapterName).c_str() );
+        textW = pbPanelTextWidth( UnicodeToUtf8(chapterName).c_str() );
 
         // Make sure the string isn't going over the screen width
         int initialLength = chapterName.length();
         while( textW > ScreenWidth()-30 ) {
             chapterName.limit(chapterName.length()-1);
-            textW = StringWidth( UnicodeToUtf8(chapterName).c_str() );
+            textW = pbPanelTextWidth( UnicodeToUtf8(chapterName).c_str() );
         }
         if( initialLength != chapterName.length() ) {
             chapterName.limit(chapterName.length()-4);
             chapterName.append("...");
-            textW = StringWidth( UnicodeToUtf8(chapterName).c_str() );
+            textW = pbPanelTextWidth( UnicodeToUtf8(chapterName).c_str() );
         }
 
         // Draw chapter name / authors - title
@@ -3744,7 +3922,7 @@ public:
                 FillArea(textX-textH+1, bottomY-chapterH+1, 1, chapterH-1, 0x00000000);
                 FillArea(textX-textH+textW+(2*textH)-2, bottomY-chapterH+1, 1, chapterH-1, 0x00000000);
             }
-            DrawString( textX, bottomY-textH-round(plusH/1.6), UnicodeToUtf8(chapterName).c_str() );
+            pbPanelText( textX, bottomY-textH-round(plusH/1.6), UnicodeToUtf8(chapterName).c_str(), sharp );
         }
 
         // Night mode: what was drawn above is inverted, the box of the chapter and the bar
@@ -3816,7 +3994,25 @@ public:
         if (PbPageWindow::instance != NULL && PbPageWindow::instance->canZoom())
             zoomH = PanelHeight();
 #endif
+        icon_width = PanelHeight();
+        icon_height = PanelHeight();
+        // ten icons on a narrow screen: they are made smaller, so that a gap stays between them
+        if (icon_width * TM_NB_ICONS + (TM_NB_ICONS + 1) * 2 > ScreenWidth()) {
+            icon_width = (ScreenWidth() - (TM_NB_ICONS + 1) * 2) / TM_NB_ICONS;
+            icon_height = icon_width;
+        }
+        textRowH = barRowH = icon_height;
         int menuBottomFrom = ScreenHeight() - PanelHeight() - (PanelHeight() * 2 + 1) - 1 - zoomH;
+        textH = pbPanelTextSize();
+        if (textH < pbCrFontSize) {
+            // the padding of the letters goes down with them; 8 mm are left for the bar, 7 mm for a button of the zoom
+            const int mm8 = pbScreenDpi() * 8 / 25, pad = icon_height - pbCrFontSize;
+            textRowH = textH + pad * max(textH * 100 / pbCrFontSize, 55) / 100;
+            barRowH = min(icon_height, max(mm8, icon_height * textH / pbCrFontSize));
+            if (zoomH > 0)
+                zoomH = min(zoomH, max(pbScreenDpi() * 7 / 25 * 4 / 3, zoomH * textH / pbCrFontSize));
+            menuBottomFrom = ScreenHeight() - PanelHeight() - (textRowH + barRowH + 1) - 1 - zoomH;
+        }
         if (!CRPocketBookScreen::instance->shiftCanvasUp(PanelHeight(), menuBottomFrom)) {
             ibitmap * bkg = BitmapFromScreen(0, PanelHeight(), ScreenWidth(), ScreenHeight()-PanelHeight());
             DrawBitmap(0, 0, bkg);
@@ -3832,24 +4028,16 @@ public:
 
         // Set class vars
         CRLog::trace("CRPocketBookQuickMenuWindow::OpenTouchMenu(): Set class vars");
-        icon_width = PanelHeight();
-        icon_height = PanelHeight();
-        // ten icons on a narrow screen: they are made smaller, so that a gap stays between them
-        if (icon_width * TM_NB_ICONS + (TM_NB_ICONS + 1) * 2 > ScreenWidth()) {
-            icon_width = (ScreenWidth() - (TM_NB_ICONS + 1) * 2) / TM_NB_ICONS;
-            icon_height = icon_width;
-        }
         icon_space = (ScreenWidth() - icon_width * TM_NB_ICONS) / (TM_NB_ICONS + 1);
 
-        bottomH = icon_height*2+1 + zoomH;
+        bottomH = textRowH + barRowH + 1 + zoomH;
         bottomY = ScreenHeight()-PanelHeight()-bottomH;
 
         barW = (int)(ScreenWidth()*0.9);
         barX1 = (int)(ScreenWidth()*0.05);
         barX2 = barX1 + barW;
-        barY = bottomY + bottomH - (int)((bottomH-zoomH)/4);
-        textH = pbCrFontSize;
-        textY = bottomY+zoomH+round((PanelHeight()-textH)/2);
+        barY = bottomY + bottomH - (barRowH*2+1)/4;
+        textY = bottomY+zoomH+round((textRowH+PanelHeight()-icon_height-textH)/2)+zoomDrop()*3/4;
 
         // Draw
         CRLog::trace("CRPocketBookQuickMenuWindow::OpenTouchMenu(): Draw");
@@ -4016,6 +4204,8 @@ public:
                 || PbFileManager::isCommand(command) || PbWifiTransfer::isCommand(command)
                 || PbTocList::isTocListCommand(command)
                 || command == PB_CMD_BOOKMARK_NAME_APPLY || command == PB_CMD_BOOKMARK_NAME_CANCEL
+                || command == PB_CMD_QUOTE_COMMENT_APPLY || command == PB_CMD_QUOTE_COMMENT_CANCEL
+                || PbQuotes::isCommand(command)
 #ifdef CR3_PAGEDOC
                 || command == PB_PAGEVIEW_CMD_MARK_NAME_APPLY || command == PB_PAGEVIEW_CMD_MARK_NAME_CANCEL
 #endif
@@ -4108,6 +4298,25 @@ static void pbBookmarkNameTyped(char * s)
     if (s == NULL)
         pbBookmarkNameText[0] = 0;
     executeCommand(confirmed ? PB_CMD_BOOKMARK_NAME_APPLY : PB_CMD_BOOKMARK_NAME_CANCEL, 0);
+}
+
+// The comment of a citation of the open book being typed (PB_CMD_QUOTE_COMMENT).
+static int pbQuotePlace = 0;
+static lString32 pbQuoteStart;      // where it begins: the number alone could be that of another one by then
+static bool pbQuoteFromList = false;
+static char pbQuoteCommentText[PB_QUOTE_COMMENT_MAX + 8];
+
+static void pbQuoteCommentTyped(char * s)
+{
+    CRLog::info("comment of a citation: the keyboard gave %s", s == NULL ? "no text (it was left)" : *s ? "a text" : "an empty text");
+    executeCommand(s != NULL ? PB_CMD_QUOTE_COMMENT_APPLY : PB_CMD_QUOTE_COMMENT_CANCEL, 0);
+}
+
+static CRBookmark * pbQuoteTyped(LVDocView * view)
+{
+    CRFileHistRecord * rec = view->getCurrentFileHistRecord();
+    CRBookmark * bmk = rec != NULL && pbQuotePlace >= 0 && pbQuotePlace < rec->getBookmarks().length() ? rec->getBookmarks()[pbQuotePlace] : NULL;
+    return bmk != NULL && bmk->isQuote() && (pbQuoteStart.empty() || bmk->getStartPos() == pbQuoteStart) ? bmk : NULL;
 }
 
 class CRPbDictionaryDialog;
@@ -4934,6 +5143,7 @@ protected:
             finger1.start.y = pt.y;
 
             touchPointing = 1;
+            _pinchFrom = 0;
         }
 
         // RELEASE / LONG TAP
@@ -5012,7 +5222,7 @@ protected:
                             pbPictureAsked = picture;
                             m_link = href;
                             link_altParm = 0;
-                            OpenMenu(picture_linkMenu, PB_CMD_VIEW_PICTURE, pt.x, pt.y, handle_LinksContextMenu);
+                            pbPopup(_wm, picture_linkMenu, PB_CMD_VIEW_PICTURE, lString32(_("Link")), handle_LinksContextMenu);
                             return true;
                         }
                     }
@@ -5049,7 +5259,7 @@ protected:
                                 link_contextMenu[1].index = command;
                                 link_altParm = param;
                                 link_contextMenu[1].text = const_cast<char *>(getCommandName(command, param));
-                                OpenMenu(link_contextMenu, MCMD_GO_LINK, pt.x, pt.y, handle_LinksContextMenu );
+                                pbPopup(_wm, link_contextMenu, MCMD_GO_LINK, lString32(_("Link")), handle_LinksContextMenu);
                                 return true;
                             } else {
                                 _docview->goLink( m_link );
@@ -5089,12 +5299,18 @@ protected:
                 if (touchPointing == 1) {
                     if( (X1 != 0 || Y1 != 0) && (X2 != 0 || Y2 != 0) ) {
 
+                        // a palm beside the finger stays where it is: the fingers of a pinch move
+                        if (_pinchFrom <= 0)
+                            _pinchFrom = distance;
+                        if (fabsf(distance - _pinchFrom) < pbPinchMoves())
+                            return true;
                         touchPointing = 2;
                         finger1.current.x = finger1.start.x = X1;
                         finger1.current.y = finger1.start.y = Y1;
                         finger2.current.x = finger2.start.x = X2;
                         finger2.current.y = finger2.start.y = Y2;
-                        fingersDistance.start = distance;
+                        fingersDistance.start = _pinchFrom;
+                        fingersDistance.current = distance;
 
                         // screenshot = BitmapFromScreen(0, 0, ScreenWidth(), ScreenHeight());
                     }
@@ -5122,6 +5338,8 @@ protected:
             // where the device has one, the brightness elsewhere (pbFrontLightSwipe, shared with
             // the pages of a PDF or a DjVu). A horizontal drag does nothing until the finger is
             // lifted: it is a page turn then.
+            if( pbPinching() )
+                return true;
             if( pbFrontLightSwipe(finger1.start.x, finger1.start.y, pt.x, pt.y) )
                 return true;
         }
@@ -5502,19 +5720,30 @@ public:
             return true;
         #endif
 
-        case PB_CMD_SET_BOOKMARK:
+        case PB_CMD_SET_BOOKMARK: {
             CRLog::trace("PB_CMD_SET_BOOKMARK");
-            // (a page that has its bookmark gets no second one; the icon of the touch menu asks
-            // before it sends the command, a key does not)
-            if (main_win->getDocView()->currentPageIsBookmarked() == NULL)
+            // The same tap zone or key takes the bookmark off again (a tester), as it does over the
+            // pages of a PDF; a page gets no second bookmark. The icon of the touch menu sends this
+            // for a page without one only.
+            CRBookmark * there = main_win->getDocView()->currentPageIsBookmarked();
+            if (there != NULL && !there->getCommentText().empty()) {
+                pbAskUnmark(there->getCommentText());
+                return true;
+            }
+            if (there == NULL)
                 main_win->getDocView()->saveCurrentPageShortcutBookmark(0);
+            else
+                main_win->getDocView()->removeCurrentPageShortcutBookmark();
+            saveHistory(lString32::empty_str);
             setDirty();     // the ribbon of the page
             _wm->postEvent(new CRGUIUpdateEvent(false));    // (the touch menu has drawn the page already)
             return true;
+        }
 
         case PB_CMD_UNSET_BOOKMARK:
             CRLog::trace("PB_CMD_UNSET_BOOKMARK");
             main_win->getDocView()->removeCurrentPageShortcutBookmark();
+            saveHistory(lString32::empty_str);
             setDirty();
             _wm->postEvent(new CRGUIUpdateEvent(false));
             return true;
@@ -5611,6 +5840,34 @@ public:
         case PB_CMD_BOOKMARK_NAME_CANCEL:
             // the keyboard was left: nothing is set or changed, the list again, as it was
             showBookmarksMenu(pbBookmarkNameGoMode);
+            return true;
+        case PB_CMD_QUOTE_COMMENT: {
+            pbQuoteFromList = params >= PB_QUOTE_FROM_LIST;
+            pbQuotePlace = params % PB_QUOTE_FROM_LIST;
+            pbQuoteStart.clear();
+            CRBookmark * bmk = pbQuoteTyped(_docview);
+            if (bmk == NULL) {
+                if (pbQuoteFromList)
+                    _wm->postCommand(MCMD_CITES_LIST, 0);
+                return true;
+            }
+            pbQuoteStart = bmk->getStartPos();
+            snprintf(pbQuoteCommentText, sizeof(pbQuoteCommentText), "%s", pbMarkNameClean(UnicodeToUtf8(bmk->getCommentText()).c_str(), PB_QUOTE_COMMENT_MAX).c_str());
+            pbOpenKeyboard(_("Comment"), pbQuoteCommentText, PB_QUOTE_COMMENT_MAX, pbQuoteCommentTyped);
+            return true;
+        }
+        case PB_CMD_QUOTE_COMMENT_APPLY: {
+            CRBookmark * bmk = pbQuoteTyped(_docview);
+            if (bmk != NULL) {
+                bmk->setCommentText(Utf8ToUnicode(lString8(pbMarkNameClean(pbQuoteCommentText, PB_QUOTE_COMMENT_MAX).c_str())));
+                saveHistory(lString32::empty_str);
+            }
+        }
+        // fallthrough
+        case PB_CMD_QUOTE_COMMENT_CANCEL:
+            // (left: the citation is saved already, its comment stays as it was)
+            if (pbQuoteFromList)
+                _wm->postCommand(MCMD_CITES_LIST, 0);
             return true;
         case PB_CMD_INVERT_DISPLAY:
             toggleInvertDisplay();
@@ -6278,7 +6535,9 @@ public:
                 _gsCount = 1;
             }
             // raw values: two readings in a row, not a passing tilt; the firmware orientation is settled
-            if (_gsCount >= (_gsFromFirmware ? 1 : 2)) {
+            // The first one is asked for four times, two seconds: a reader taken into the hands gives the side it lay on for
+            // a while, and the book was laid out on its side and back (a record of a reader: 6 s, two waiting signs).
+            if (_gsCount >= (_gsReported < 0 ? 4 : _gsFromFirmware ? 1 : 2)) {
                 CRLog::info("G-sensor: the device is turned %d -> %d, screen orientation %d, rotate mode %d",
                             _gsReported, want, cur, mode);
                 // The first reading after the start is not a turn of the device. With the sensor
@@ -8881,29 +9140,19 @@ void toggleSystemPanel() {
 
 #endif
 
+// (where the line stood is kept by V3DocViewWin::applySettings when it is turned off)
+int pbStatusLineToggled()
+{
+    CRPropRef props = main_win->getProps();
+    if (props->getIntDef(PROP_STATUS_LINE, 0) != 2)
+        return 2;
+    return props->getIntDef(PROP_POCKETBOOK_STATUS_PLACE, 0) == 1 ? 1 : 0;
+}
+
 void toggleStatusLine() {
-    CRPropRef props = CRPocketBookDocView::instance->getProps();
-    int currentMode = props->getIntDef(PROP_STATUS_LINE, 0);
-
-    currentMode = currentMode==2?0:2;
-    CRLog::trace("toggleStatusBar(): %d", currentMode);
-
-    props->setInt(PROP_STATUS_LINE, currentMode);
-    CRPocketBookDocView::instance->saveSettings(lString32());
-    CRPocketBookDocView::instance->applySettings();
-
-    main_win->getDocView()->setStatusMode(
-        currentMode,
-        props->getBoolDef(PROP_SHOW_TIME, false),
-        props->getBoolDef(PROP_SHOW_TITLE, true),
-        props->getBoolDef(PROP_SHOW_BATTERY, true),
-        props->getBoolDef(PROP_STATUS_CHAPTER_MARKS, true),
-        props->getBoolDef(PROP_SHOW_POS_PERCENT, false),
-        props->getBoolDef(PROP_SHOW_PAGE_NUMBER, true),
-        props->getBoolDef(PROP_SHOW_PAGE_COUNT, true),
-        props->getBoolDef(PROP_SHOW_CHAPTER_PAGES_REMAIN, false)
-        );
-
+    const int mode = pbStatusLineToggled();
+    CRLog::trace("toggleStatusBar(): %d", mode);
+    main_win->applySetting(PROP_STATUS_LINE, lString32::itoa(mode));
     CRPocketBookWindowManager::instance->update(true);
 }
 
@@ -9274,6 +9523,8 @@ int InitDoc(const char *exename, char *fileName)
                 }
             }
         }
+
+        pbApplyMenuFont(wm, props);
 
         perfT[4] = pbPerfNow();
         CRLog::trace("init cache...");
@@ -9891,6 +10142,16 @@ bool pbTwoFingersDown()
     return pbTwoFingersAt(x1, y1, x2, y2);
 }
 
+int pbPinchMoves()
+{
+    return pbScreenDpi() / 8;
+}
+
+bool pbPinching()
+{
+    return main_win != NULL && main_win->getProps()->getIntDef(PROP_CTRL_PINCH_ZOOM, 1) != 0 && pbTwoFingersDown();
+}
+
 bool pbNetworkConnected() {
     return strlen(web::get(PB_NETWORK_TEST_URL).c_str()) > 100;
 }
@@ -10280,6 +10541,11 @@ static int pbCloseMenusOverBook()
         if (top->getSkinName() == lString32("#settings")) {
             // the way the Back key closes it: what was changed in the settings is applied
             top->onCommand(MCMD_CANCEL, 0);
+            wm->processPostedEvents();
+        } else if (top->leavesAlone()) {
+            // the menu of a long tap with its submenu: closed by the menu itself, which owns the submenu and tells the
+            // list under it
+            wm->askToLeave();
             wm->processPostedEvents();
         } else {
             // closed as it is: its Back key would open the screen it came from (a list of
@@ -10767,7 +11033,13 @@ int main_handler(int type, int par1, int par2)
             break;
     }
 
-    if (pbMenuTapInput(type) || pbStaleInput(type, par1))
+#if defined(POCKETBOOK_PRO) && !defined(POCKETBOOK_PRO_PRO2)
+    if (type == EVT_MTSYNC)
+        pbFingers = par2;
+    else if (type == EVT_POINTERDOWN || type == EVT_POINTERUP)
+        pbFingers = type == EVT_POINTERDOWN ? 1 : 0;
+#endif
+    if (pbLongTapInput(type, par1, par2) || pbStaleInput(type, par1))
         return 0;
 
     // The events of the firmware that are no tap and no key go to the log, with the number of
@@ -10890,7 +11162,6 @@ int main_handler(int type, int par1, int par2)
         // orientation of its pages (PbPageWindow::followOrientation), and posted commands were
         // done only after an event of the user. A tester, with 270 degrees set for the pages: the
         // file came upright and turned at the first tap.
-        pbMenuRedrawPending = false;
         CRPocketBookWindowManager::instance->processPostedEvents();
         pbScreenAnew();
         pbGlobals->BookReady();
@@ -11044,6 +11315,11 @@ int main_handler(int type, int par1, int par2)
 #ifdef POCKETBOOK_PRO
             // the connection kept between the requests to a catalog
             web::cleanup();
+            const long long waited = pbPerfNow();
+            const bool ended = pbThreadsEnded(500);
+            if (!ended || pbPerfNow() - waited > 20000)
+                CRLog::info("exit: the library of the firmware was waited for %.0f ms%s", PB_PERF_MS(pbPerfNow() - waited),
+                            ended ? "" : ", it has not answered");
 #endif
         }
         ShutdownCREngine();
@@ -11127,6 +11403,7 @@ int main_handler(int type, int par1, int par2)
         pbCrFont = OpenFont(DEFAULTFONT, pbCrFontSize, 0);
         SetPanelType(0);
         need_save_cover = true;
+        picControlSize() = (int)(pbScreenDpi() * 2.0f / 25.4f + 0.5f);
         break;
     default:
         break;
@@ -11345,6 +11622,40 @@ int pbScaledSize(int size) {
     return longSide >= 1400 ? size * 3 / 2 : size;
 }
 
+// The size of the font of the menus. Too small or too large, it would leave the reader without the menu to set it back in, so it
+// is kept within what can be read and what fits, here and not only in the list of the settings: the file of the settings may
+// come from another reader. In millimetres of the glass; the large end by the width of the screen too, it is the small
+// screens that run out of room.
+int pbMenuFontSize() { return s_menuFontSize; }
+
+void pbMenuFontRange(CRGUIWindowManager * wm, int & least, int & usual, int & most)
+{
+    // (the usual size is the one of the skin: with nothing chosen the menus look as they always did)
+    usual = wm->getSkin()->getMenuSkin(U"#settings")->getItemSkin()->getFontSize();
+    const float mm = pbScreenDpi() / 25.4f;
+    const bool big = pbScreenInches() >= 9;     // held farther from the eyes
+    least = min(usual, (int)(mm * (big ? 2.6f : 2.3f) + 0.5f));
+    // (by the window of the menus: on a large screen it does not take all of it)
+    const lvRect window = wm->getPanelRect();
+    most = max(usual, min((int)(mm * 5.5f), min(window.width(), window.height()) / 18));
+}
+
+void pbApplyMenuFont(CRGUIWindowManager * wm, CRPropRef props)
+{
+    if (wm == NULL || wm->getSkin().isNull() || props.isNull())
+        return;
+    int least = 0, usual = 0, most = 0;
+    pbMenuFontRange(wm, least, usual, most);
+    const int set = props->getIntDef(PROP_POCKETBOOK_MENU_FONT_SIZE, 0);
+    s_menuFontSize = set <= 0 ? usual : min(max(set, least), most);
+    const int style = props->getIntDef(PROP_POCKETBOOK_MENU_FONT_STYLE, 0) & 3;
+    s_menuFontChosen = set > 0 || style != 0;
+    s_menuFontFace = UnicodeToUtf8(wm->getSkin()->getMenuSkin(U"#settings")->getItemSkin()->getFontFace());
+    s_menuFontStyle = style;
+    // (none chosen: every menu keeps the size of its own in the skin, they are not all alike)
+    crSetMenuFont(set <= 0 ? 0 : s_menuFontSize, (style & 1) != 0, (style & 2) != 0);
+}
+
 bool isTouchFw5Skin() {
     return
         pbSkinFileName == lString32("pb626fw5.cr3skin") ||
@@ -11471,6 +11782,9 @@ void getInkviewFeatures() {
 
         // Get pointers
         *(void **) (&inkview_GetTouchInfo) = dlsym(handle, "GetTouchInfo");
+        *(void **) (&inkview_GetTouchInfoI) = dlsym(handle, "GetTouchInfoI");
+        if (inkview_GetTouchInfo == NULL && inkview_GetTouchInfoI != NULL)
+            inkview_GetTouchInfo = pbTouchInfoByOne;
 
         #ifdef POCKETBOOK_PRO_FW5
         *(void **) (&inkview_GetFrontlightColor) = dlsym(handle, "GetFrontlightColor");
@@ -11546,5 +11860,13 @@ int main(int argc, char **argv)
     }
     header_font->color = WHITE;
     InkViewMain(main_handler);
+#ifdef POCKETBOOK_PRO
+    // (all is saved and closed: with a thread still inside the library of the firmware the program ends at once, its
+    // objects are not taken apart)
+    if (!pbThreadsEnded(0)) {
+        fflush(NULL);
+        _exit(0);
+    }
+#endif
     return 0;
 }

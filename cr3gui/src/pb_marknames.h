@@ -41,8 +41,8 @@ inline bool pbMarkSet(std::vector<int> & marks, int index, int page)
 }
 
 /// A name as it is kept: one line (a control character becomes a space), no spaces at its ends,
-/// PB_MARK_NAME_MAX bytes at most, cut between two characters. Empty: no name.
-inline std::string pbMarkNameClean(const std::string & text)
+/// PB_MARK_NAME_MAX bytes at most (a comment of a citation may be longer), cut between two characters. Empty: no name.
+inline std::string pbMarkNameClean(const std::string & text, size_t longest = PB_MARK_NAME_MAX)
 {
     std::string s;
     for (size_t i = 0; i < text.size(); i++) {
@@ -55,8 +55,8 @@ inline std::string pbMarkNameClean(const std::string & text)
     while (to > from && s[to - 1] == ' ')
         to--;
     s = s.substr(from, to - from);
-    if (s.size() > PB_MARK_NAME_MAX) {
-        size_t cut = PB_MARK_NAME_MAX;
+    if (s.size() > longest) {
+        size_t cut = longest;
         // not inside a character of several bytes
         while (cut > 0 && ((unsigned char)s[cut] & 0xC0) == 0x80)
             cut--;

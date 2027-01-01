@@ -11,6 +11,7 @@
 // bmkdlg.cpp
 
 #include <cri18n.h>
+#include "pb_popup.h"
 #include "recentdlg.h"
 #include "mainwnd.h"
 
@@ -88,32 +89,17 @@ static void handle_contextMenu(int index)
 
 void CRRecentBooksMenu::showContextMenu()
 {
-    CRMenuSkinRef skin = getSkin();
-    CRRectSkinRef separatorSkin = skin->getSeparatorSkin();
-    int separatorHeight = 0;
-    if ( !separatorSkin.isNull() )
-        separatorHeight = separatorSkin->getMinSize().y;
-
-    lvRect clientRect;
-    getClientRect(clientRect);
-    lvPoint itemSize = getMaxItemSize();
-    int y = clientRect.top + (itemSize.y + separatorHeight) * (_selectedItem - _topItem) +
-            ((itemSize.y + separatorHeight)/4);
     if (_contextMenu[0].text == NULL) {
         _contextMenu[0].text = (char *)_("Open book");
-        _contextMenu[1].text = (char *)_("Delete record");
+        _contextMenu[1].text = (char *)_("Remove from recent books");
     }
-    OpenMenu(_contextMenu, MCMD_OPEN_RECENT_BOOK,
-             ScreenWidth()/4,
-             y,
-             handle_contextMenu);
+    pbPopup(_wm, _contextMenu, MCMD_OPEN_RECENT_BOOK, _items[_selectedItem]->getLabel(), handle_contextMenu);
 }
 
 void CRRecentBooksMenu::handleContextMenu(int index)
 {
     // the command may close the menu, which is deleted then: see CRCitesMenu::handleContextMenu
     CRGUIWindowManager * wm = _wm;
-    pbFirmwareMenuClosed(index);
     // index <= 0: the menu was closed without a choice
     if (index > 0) {
         wm->postCommand(index, 0);
@@ -252,7 +238,16 @@ bool CRRecentBooksMenu::removeItem( int index )
     CRMenuItem * item = getItems()[index];
     int n = item->getId();
     bool gone = true;
-#ifdef CR_POCKETBOOK
+#if defined(CR_POCKETBOOK) && defined(CR3_PAGEDOC)
+    // The book leaves the list and nothing else: its place, bookmarks and citations stay for the day it is opened
+    // again (the owner). The record was deleted here, and the book began from its first page.
+    CRFileHistRecord * rec = n >= 0 && n < _files->length() ? _files->get( n ) : NULL;
+    if ( rec != NULL && !pbRecentTakeOut( lString32( pbRecentFile( rec ) ) ) ) {
+        pbMessageLater( ICON_WARNING, "CoolReader", _("The file cannot be written."), 4000 );
+        return false;
+    }
+    gone = false;
+#elif defined(CR_POCKETBOOK)
     CRFileHistRecord * rec = n >= 0 && n < _files->length() ? _files->get( n ) : NULL;
     if ( rec != NULL && rec->quoteCount() > 0 ) {
         // Its citations stay ("Citations of all books"): the record keeps its place in the history
@@ -275,20 +270,6 @@ bool CRRecentBooksMenu::removeItem( int index )
         forget.size = rec->getFileSize();
         main_win->historyEdit( forget );
         gone = false;
-    }
-#endif
-#ifdef CR3_PAGEDOC
-    // the other record of a PDF (its pages, or the book made of it) would take the place of the one deleted
-    if ( rec != NULL ) {
-        const lString32 file = pbRecentFile( rec );
-        for ( int k=_files->length()-1; k>n; k-- ) {
-            if ( _files->get( k )->quoteCount() > 0 || pbRecentFile( _files->get( k ) ) != file )
-                continue;
-            _history->drop( k );
-            for ( int i=0; i<_items.length(); i++ )
-                if ( _items[i]->getId() > k )
-                    _items[i]->setId( _items[i]->getId() - 1 );
-        }
     }
 #endif
     // deleted for good: not taken back from the history file when it is written

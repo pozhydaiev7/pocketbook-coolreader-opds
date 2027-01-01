@@ -48,7 +48,7 @@ inline void pbPanelField(LVDrawBuf * canvas, const lvRect & rc, LVFontRef font, 
 {
     const int pad = rc.height() / 7;
     const lvRect field(rc.left + pad, rc.top + pad, rc.right - pad, rc.bottom - pad);
-    picFrame(*canvas, field, field.height() / 3, rc.height() > 90 ? 2 : 1, 0x000000, 0xFFFFFF);
+    picFrame(*canvas, field, picRadius(field.height()), rc.height() > 90 ? 2 : 1, 0x000000, 0xFFFFFF);
     const int size = field.height() / 2;
     lvRect glass = field;
     glass.left += pad;

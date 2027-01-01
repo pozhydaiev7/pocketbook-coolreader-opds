@@ -1,5 +1,93 @@
 # Changelog
 
+## 0.0.9.4-opds-alpha2 — 2027-01-01
+
+Issue 6 of the repository: one fault and five wishes of a reader of `0.0.9.4-opds-alpha1`.
+
+- **More footnotes open over the page.** A tap jumped to the end of the book for some ways a book marks its notes: the number in the
+  title of the note (`<title><p id="n1">1</p></title>`, the text came out empty), a raised sign for the number (¹), a body of notes
+  named in another case. The window asked its own rules, while the engine has found the notes already when the book was parsed
+  (`booknotes.cpp`, for the bottom of the page), by more of them: its marks (`NoteBody`, the hint of `fb2.css`) are asked first now
+  (`foundNote`, `pb_notes.cpp`). A ZIP around the book changes nothing. Why a link is taken for no note is told in the log.
+  Nineteen ways to mark a note are samples now (`dev/tests/ui/mknotes.py`); the four that failed were found by them, whether the
+  book of the reader is one of these is not known.
+- **One tap zone or key sets the bookmark of the page and takes it off again** ("Set or delete bookmark", it only set one), in books
+  as over the pages of PDF and DjVu. A bookmark with a name is asked about first: the name was typed. Both are saved at once.
+- **The status line at the bottom of the screen**: *Page settings*, top / bottom / off, for books and for PDF and DjVu. The engine
+  could do it, the setting was left out of the menu. The action that turns the line on puts it where it was. The number in the corner
+  of a PDF page is not drawn right above the same number in the line.
+- **"Remove from recent books"** in the file manager and in the list of the recent books. The book leaves the lists and nothing else:
+  its place, bookmarks and citations stay (`doc-unlisted` in the history file), and it is back when it is opened. "Delete record",
+  which the list had, deleted the place and the bookmarks.
+- **Comments to citations**: a long tap on the tick of the citation panel saves the citation and opens the keyboard; "Comment" in the
+  menu of a citation and in the citations of all books writes, changes or erases it later. Shown in the lists, saved in the history
+  and in the text files, which had a place for it.
+- **The size of a book with the small covers** of the file manager too, at the right with the kind; a long list of authors gives way.
+- **Round corners of windows and buttons** (the owner): every window that stands free over the page, which are the settings and the
+  menus, the tap zones, the choice of a font; the buttons of the lists, the zoom of PDF pages, the search field, the keys, the mark of
+  a button chosen. 2.7 mm for windows, 2 mm for buttons and fields and no more than a third of their height, on every screen. A
+  window draws itself with square corners as before; `CRRoundCorners` (`crgui.cpp`), called from the one place all windows are drawn
+  through, puts the page back outside of the arcs. What is joined to an edge of the screen stays square: the note, the dictionary, the
+  panels. The questions and the messages are drawn by the firmware.
+- **The menu of a long tap is a window of the program** (`pb_popup.cpp`; the owner: it stood at the bottom edge, a tap beside it did
+  not close it, its letters were very large). It was the menu of the firmware, put at the row and pushed up from the edge; no event
+  came to the program while it was open. Now it is in the middle, has a cross, closes by a tap beside it, follows the night mode and
+  the font of the menus. In the file manager, the bookmarks, citations, recent books, links and the kinds of a network folder. The
+  row "Cancel" is gone. The quick menu of readers without a touch screen is the one of the firmware as before.
+- **The font of the menus can be set** (the owner): *Font settings* → the size and the style, for the settings, the main
+  menu, the menu of a long tap and the panel of a tap in the middle: the page number, the name of the chapter, the zoom of a PDF. With
+  nothing chosen everything looks as it did. The lists mark what is in use, with the usual value named so. The size is kept between
+  2.3 mm (2.6 mm from 9 inches on) and 5.5 mm or an eighteenth of the width of the window of the menus, here and when a file of
+  settings from another reader has a size out of it (`pbApplyMenuFont`).
+  The face is not offered: one without letters would leave the menus unreadable (the owner). With a size that was chosen the rows of a screen are counted by its letters, and a label too wide for its row
+  is drawn smaller, not cut. The lower panel is as high as its letters need, with 8 mm left for the bar. Window titles keep their size; the lists of books, the contents, the catalogs, the dictionary and the
+  notes have fonts of their own. Both ends of the range on every skin, from 5 to 10 inches, are a part of the set of the emulator:
+  `suite.sh day fontends`, where the reader has to find the way back to another size.
+  The main menu, the settings and a list of values are the same pixel by pixel as before on eight skins with nothing chosen.
+- **Review of the two above and of the touches** (ten remarks, eight acted on): the main menu of two skins has a size of its own and lost
+  two pixels with nothing chosen; the program coming back to a book with the submenu of a long tap open deleted it twice; a quick
+  second pinch took the distance of the first one; the largest size was missing from the list. Left: bold is added to the font of
+  the skin, which only the old skin `default` has bold; the decisions about scans live as long as the document they are of.
+- **Found by a record of a reader** (`dev/probe`, firmware 6.8.4143):
+  - a finger on a word with the palm beside it opened no dictionary: with two touches on the glass the firmware tells of no long tap.
+    The program counts itself: a finger that has stood for 0.9 s is one (`pbLongTapInput`);
+  - the pinch did nothing: this firmware has `GetTouchInfoI(finger)` and no `GetTouchInfo()`. Both are looked up now. A pinch begins
+    when two fingers have moved by 3 mm, so a palm put down does not take the tap away, and they set no front light meanwhile;
+  - a book was laid out on its side and back after the start, with a waiting sign each time: the sensor gives the side the reader lay
+    on for a while. The first position is taken after two seconds of the same answer.
+  Seen in the emulator, which has all three ways of the reader now; whether `GetTouchInfoI` gives the places of the fingers as it is
+  read here is not checked on a reader.
+- **"Whole page" stood over the frame of its button** in Russian on a PB743G: the system panel there, whose height the menu takes, is 137
+  pixels and not 101 as in the emulator. The labels of the zoom are made to fit; the emulator has the height of the record now.
+- **The zoom buttons of a PDF stand lower in their panel**, with the page number: they were all but on its upper line. The panel is
+  as high as before.
+- **Fixed: an enlarged photograph of a PDF turned into a negative at night**, in parts of it (`PbPageDoc::photosOf`). Whether the
+  picture that is the page is paper or a photograph was told by what the screen showed of it, and the light even ground of a
+  photograph is like paper. It is told once by the whole page now, seen whole or drawn small, and kept. By day the photographs
+  are not looked for. Found by the night run of `zoom`; 70 pages of 9 files that are one picture give the same answer whole and enlarged. New script
+  `zoomphoto`; the emulator leads a finger with the event of the firmware (`drag`, `lift`), so the bar of the pages is seen moving.
+- **A recorder of the firmware for the emulator** (`dev/probe`, the owner's idea): an engineering build, the same object files linked
+  once more with a module between the program and `libinkview`. It writes the events, the updates of the screen, the windows,
+  the timers and what the device is into `system/cr3probe`, when that folder is there. Nothing of it is in a usual package.
+- **Fixed: the dictionary looked up another word than the one under the finger.** The word of a tap was the one whose middle is the
+  nearest: a finger on the first letters of a long word took the short one before it ("не" for "отношение"), and a word divided
+  between two lines was found by its beginning only, its second half gave a word of another line. The distance is measured to the
+  edges of the words now, for a divided one in both its halves (`ldomMarkedRange::distanceFrom`, `findNearestWord`).
+- **Fixed: a crash when the program ends**, once in some hundred times, after everything was saved. The thread that tells the library
+  of the firmware the page of the book was still at work while the objects of the program were taken apart. It is waited for up to
+  half a second; when the firmware has not answered by then, the program ends at once (`pbThreadsEnded`). Found by opening and
+  closing a book some hundred times in the emulator, now a part of the suite (`exits`).
+
+Reviewed by Fable, five of six remarks fixed: a comment written in the citations of all books over the pages of a PDF was lost for the
+book that lies under them; the answer about a bookmark with a name is for its page only; "Delete bookmark" on a PDF page without one
+set it; the comment typed goes to the citation it was asked for; the action of the status line goes the way of the settings. Left: what
+the firmware does after the program has ended at once.
+A second round, over the corners and the word of the dictionary: the corners are drawn
+the same however often a window is drawn again; the first word chosen by keys is not one divided between two lines by chance.
+Checked in the emulator by day and at night, on the eight skins and by keys alone.
+
+Not checked on a reader: the traces of the round corners and of the line at the bottom, how easy the long tap on the tick is, the end of the program.
+
 ## 0.0.9.4-opds-alpha1 — 2027-01-01
 
 Issue 5 of the repository: two faults and four wishes of a reader of `0.0.9.3-opds`. Both faults were reproduced in the emulator

@@ -140,8 +140,24 @@ public:
 typedef LVRef<CRIconList> CRIconListRef;
 
 /// base skinned item class
+/// The font the reader has chosen for the menus: the windows of the skins #main and #settings. It takes the place of the
+/// font of the skin for a label of a row and for its value, which keeps its proportion to the label; the title keeps its own,
+/// its bar has the height of the skin. size: of a label, pixels, 0 the one of the skin. The caller answers for its being
+/// readable. The face is the one of the skin: another one may have no letters for the menus.
+void crSetMenuFont( int size, bool bold, bool italic );
+/// the reader has chosen a size or a style; the menus are laid out by the letters then, else as the skin says
+bool crMenuFontChosen();
+
 class CRSkinnedItem : public LVRefCounter
 {
+public:
+    enum MenuPart { NOT_MENU, MENU_LABEL, MENU_VALUE };
+private:
+    MenuPart _menuPart;
+    int _menuLabelSize;     // of the label of the same skin
+    int _menuStamp;         // of the font of the menus _font was made for
+public:
+    void setMenuPart( MenuPart part, int labelSize ) { _menuPart = part; _menuLabelSize = labelSize; _font.Clear(); }
 protected:
     lUInt32 _textcolor;
     CRIconListRef _bgicons;
@@ -189,6 +205,9 @@ public:
     virtual void setFontBold( bool bold );
     virtual void setFontItalic( bool italic );
     virtual LVFontRef getFont();
+    /// The font of a label of a menu, smaller when the text is wider than that, by four tenths at most. Only for a font the
+    /// reader has chosen: the menus of the skin stay as they are.
+    LVFontRef getFontToFit( const lString32 & text, int width );
     virtual void setTextColor( lUInt32 color ) { _textcolor = color; }
     //virtual void setBackgroundColor( lUInt32 color ) { _bgcolor = color; }
     //virtual void setBackgroundImage( LVImageSourceRef img ) { _bgimage = img; }

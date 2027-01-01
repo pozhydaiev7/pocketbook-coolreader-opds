@@ -206,7 +206,7 @@ void PbKeyboard::drawTextField(LVDrawBuf & buf, bool invert)
     int line = _line;
     // text field: the text with the cursor; the starting text is selected (inverted)
     buf.FillRect(_textRc, 0xFFFFFF);
-    picFrame(buf, _textRc, _textRc.height() / 4, line, 0x000000, 0xFFFFFF);
+    picFrame(buf, _textRc, picRadius(_textRc.height()), line, 0x000000, 0xFFFFFF);
     lvRect inner = _textRc;
     int textPad = _textFont->getHeight() / 3;
     inner.left += textPad;
@@ -249,7 +249,7 @@ void PbKeyboard::drawKey(LVDrawBuf & buf, int index, bool invert)
     // a key pressed and Shift turned on have a thick frame: a key filled with black and emptied again leaves
     // its shadow on the screen
     const bool dark = (k.code == PBK_SHIFT && _shift) != (index == _pressed);
-    picFrame(buf, rc, rc.height() / 5, dark ? _line * 4 : _line, 0x000000, 0xFFFFFF);
+    picFrame(buf, rc, picRadius(rc.height()), dark ? _line * 4 : _line, 0x000000, 0xFFFFFF);
     lString32 l = label(k);
     if (!l.empty()) {
         LVFontRef font = k.code < 0 ? _keyBoldFont : _keyFont;

@@ -1,0 +1,29 @@
+# the menu of a long tap is a window of the program: in the middle, closed by a tap beside it and by the cross; the list under
+# it is as it was. The mark of a row is set through it.
+wait 2000
+tap 600 305
+wait 900
+tap Books
+wait 1500
+shot 1list
+long #4
+wait 1200
+shot 2menu
+expect @close
+tap 60 1800
+wait 1200
+shot 3left
+long #4
+wait 1200
+tap @close
+wait 1200
+shot 4crossed
+long #4
+wait 1200
+tap Отметить всё
+wait 1200
+shot 5marked
+quit
+#after part 1list 3left 0 60 1404 1872
+#after part 1list 4crossed 0 60 1404 1872
+#after ! part 1list 5marked 0 60 1404 1872

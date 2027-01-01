@@ -124,6 +124,7 @@ enum PbFmCommands {
     PB_FM_CMD_DOWNLOAD_DIR,     // the folder of the downloads typed (from the settings)
     PB_FM_CMD_FIND,             // the words of a search typed
     PB_FM_CMD_TO_FOLDER,        // + param: index of a book of the recent ones or found; its folder shown
+    PB_FM_CMD_UNLIST,           // + param: index; a book of the recent ones leaves the list, nothing of it is deleted
     PB_FM_CMD_TYPED,            // the keyboard gave its text (param 1) or was left (0)
     PB_FM_CMD_CARD_FIELD_FIRST = 60100, // + the field of the card to type
     PB_FM_CMD_CARD_FIELD_LAST = 60199,

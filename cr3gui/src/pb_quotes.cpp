@@ -10,6 +10,7 @@
 #include "cr3pocketbook.h"
 #include "mainwnd.h"
 #include "opds/opdsmenu.h"
+#include "pb_marknames.h"
 #ifdef CR3_PAGEDOC
 #include "pb_pageview.h"
 #include "pb_pdfbook.h"
@@ -89,6 +90,29 @@ struct Deletion : public PbHistoryEdit {
     Deletion(const PbQuoteBook & b, const PbQuote * q) : book(b), quote(q) { }
     virtual int apply(CRFileHist & history) { return pbQuotesDelete(history, book, quote); }
 };
+
+/// The same for a comment typed.
+struct Comment : public PbHistoryEdit {
+    const PbQuoteBook & book;
+    const PbQuote & quote;
+    const lString32 & text;
+    Comment(const PbQuoteBook & b, const PbQuote & q, const lString32 & t) : book(b), quote(q), text(t) { }
+    virtual int apply(CRFileHist & history)
+    {
+        CRBookmark * bmk = pbQuoteFind(pbQuoteRecord(history, book), quote);
+        if (bmk == NULL)
+            return 0;
+        bmk->setCommentText(text);
+        return 1;
+    }
+};
+
+char commentText[PB_QUOTE_COMMENT_MAX + 8];
+
+void commentTyped(char * s)
+{
+    executeCommand(PB_QUOTES_CMD_TYPED, s != NULL ? 1 : 0);
+}
 
 /// The open book is this one, in the window of the books.
 bool isOpenBook(const PbQuoteBook & book)
@@ -192,11 +216,16 @@ void PbQuotes::show(CRGUIWindowManager * wm)
             menu->addItem(way);
             actions++;
         }
+        OpdsItem * note = new OpdsItem(menu, PB_QUOTES_CMD_COMMENT, quote.comment.empty() ? tr("Add a comment") : tr("Change the comment"),
+                                       lString32::empty_str);
+        note->button = true;
+        menu->addItem(note);
+        actions++;
         OpdsItem * away = new OpdsItem(menu, PB_QUOTES_CMD_DELETE, tr("Delete citation"), lString32::empty_str);
         away->button = true;
         menu->addItem(away);
         const int width = menu->rowTextWidth();
-        const lString32 texts[2] = { quote.text, quote.comment };
+        const lString32 texts[2] = { quote.text, quote.comment.empty() ? quote.comment : tr("Comment") + U": " + quote.comment };
         for (int t = 0; t < 2; t++) {
             lString32 part;
             if (t > 0 && !texts[t].empty())
@@ -233,7 +262,10 @@ void PbQuotes::show(CRGUIWindowManager * wm)
             menu->add(PB_QUOTES_CMD_DELETE_ALL, tr("Delete all citations of the book"));
         } else if (_level == QUOTES) {
             const PbQuote & quote = _books[_book].quotes[i];
-            OpdsItem * item = new OpdsItem(menu, command, oneLine(quote.text), quote.chapter);
+            lString32 under = quote.comment;
+            if (!quote.chapter.empty())
+                under << (under.empty() ? lString32() : lString32(DOT)) << quote.chapter;
+            OpdsItem * item = new OpdsItem(menu, command, oneLine(quote.text), under);
             item->aside = lString32::itoa(quote.percent / 100) + U"%";
             menu->addItem(item);
         } else {
@@ -284,6 +316,17 @@ bool PbQuotes::onCommand(CRGUIWindowManager * wm, int command, int params)
             remove(&quote);
         }
         break;
+    case PB_QUOTES_CMD_COMMENT:
+        if (_level != TEXT)
+            break;
+        snprintf(commentText, sizeof(commentText), "%s",
+                 pbMarkNameClean(UnicodeToUtf8(_books[_book].quotes[_quote].comment).c_str(), PB_QUOTE_COMMENT_MAX).c_str());
+        pbOpenKeyboard(_("Comment"), commentText, PB_QUOTE_COMMENT_MAX, commentTyped);
+        return true;
+    case PB_QUOTES_CMD_TYPED:
+        if (params && _level == TEXT && _book < (int)_books.size() && _quote < (int)_books[_book].quotes.size())
+            comment(Utf8ToUnicode(lString8(pbMarkNameClean(commentText, PB_QUOTE_COMMENT_MAX).c_str())));
+        break;
     case PB_QUOTES_CMD_DELETE_ALL:
         // asked after the list is drawn: a question of the firmware is closed when the screen is drawn
         show(wm);
@@ -329,6 +372,42 @@ void PbQuotes::askNow()
     pbQuestion(ICON_QUESTION, "CoolReader", UnicodeToUtf8(text).c_str(), _("Yes"), _("No"), answered);
 }
 
+/// The text file of the citations of a book that is not open goes with the last of them, or is written anew.
+void PbQuotes::textFileAnew(const PbQuoteBook & book)
+{
+    const lString32 name = main_win->getBookmarkDir() + pbQuoteTextName(book);
+    CRFileHistRecord * left = pbQuoteRecord(*main_win->getDocView()->getHistory(), book);
+    if (left == NULL || left->quoteCount() == 0) {
+        LVDeleteFile(name);
+    } else if (LVFileExists(name)) {
+        const lString8 text = LVDocView::exportText(left);
+        LVStreamRef memory = LVCreateMemoryStream(NULL, 0, false, LVOM_WRITE);
+        if (memory->Write(text.c_str(), text.length(), NULL) != LVERR_OK || !LVWriteFileAtomic(name, memory))
+            CRLog::error("citations: %s is not written, it is left as it was", UnicodeToUtf8(name).c_str());
+    }
+}
+
+void PbQuotes::comment(const lString32 & text)
+{
+    const PbQuoteBook & book = _books[_book];
+    PbQuote & quote = _books[_book].quotes[_quote];
+    Comment edit(book, quote, text);
+    bool done;
+    // (a book left under the pages of a PDF is not the open one: its record is taken from the file when the history is saved)
+    if (isOpenBook(book)) {
+        done = edit.apply(*main_win->getDocView()->getHistory()) > 0;
+        main_win->saveHistory(lString32::empty_str);
+    } else {
+        done = main_win->historyEdit(edit);
+        if (done)
+            textFileAnew(book);
+    }
+    if (done)
+        quote.comment = text;
+    else
+        pbMessageLater(ICON_WARNING, "CoolReader", _("The file cannot be written."), 4000);
+}
+
 void PbQuotes::remove(const PbQuote * quote)
 {
     const PbQuoteBook book = _books[_book];
@@ -344,7 +423,14 @@ void PbQuotes::remove(const PbQuote * quote)
                     break;
             }
         }
-        main_win->saveHistory(lString32::empty_str);
+        if (isOpenBook(book)) {
+            main_win->saveHistory(lString32::empty_str);
+        } else {
+            // the book is left under the pages of a PDF: the file takes its record from the file
+            Deletion deletion(book, quote);
+            if (!main_win->historyEdit(deletion))
+                pbMessageLater(ICON_WARNING, "CoolReader", _("The file cannot be written."), 4000);
+        }
         main_win->quotesDeleted();
     } else {
         Deletion deletion(book, quote);
@@ -356,17 +442,7 @@ void PbQuotes::remove(const PbQuote * quote)
             _level = BOOKS;
             return;
         }
-        // its text file goes with the last citation, or is written anew
-        const lString32 name = main_win->getBookmarkDir() + pbQuoteTextName(book);
-        CRFileHistRecord * left = pbQuoteRecord(*view->getHistory(), book);
-        if (left == NULL || left->quoteCount() == 0) {
-            LVDeleteFile(name);
-        } else if (LVFileExists(name)) {
-            const lString8 text = LVDocView::exportText(left);
-            LVStreamRef memory = LVCreateMemoryStream(NULL, 0, false, LVOM_WRITE);
-            if (memory->Write(text.c_str(), text.length(), NULL) != LVERR_OK || !LVWriteFileAtomic(name, memory))
-                CRLog::error("citations: %s is not written, it is left as it was", UnicodeToUtf8(name).c_str());
-        }
+        textFileAnew(book);
     }
     read();
     // the same book, wherever it stands now; without citations it is no more in the list

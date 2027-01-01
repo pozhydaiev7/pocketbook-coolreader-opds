@@ -1,0 +1,20 @@
+# the submenu of the menu of a long tap is on the screen when the program goes to the home screen and comes back: the windows
+# are closed, each once, and the book is there; the file manager opens and works again
+wait 3000
+shot 1page
+tap 702 900
+wait 800
+tap 222 50
+wait 1500
+long #6
+wait 1200
+tap Отправить в сетевую папку
+wait 1200
+shot 2sub
+home 4000
+wait 6500
+shot 3page
+quit
+#after ! grep -q "exit 139" ui.log
+#light 1page 3page
+#after same 1page 3page

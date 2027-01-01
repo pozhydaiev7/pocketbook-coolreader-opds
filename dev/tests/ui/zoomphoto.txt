@@ -1,0 +1,36 @@
+# a photograph on the whole page of a PDF, enlarged: at night no part of it may turn into a negative
+wait 5000
+tap 702 900
+wait 1200
+tap 510 1414
+wait 2500
+tap 510 1414
+wait 2500
+tap 510 1414
+wait 2500
+tap 702 700
+wait 2000
+shot 1part
+tap 1300 900
+wait 2500
+shot 2part
+tap 1300 900
+wait 2500
+shot 3part
+# the night mode turned over under the open page: the photograph stays the same picture
+tap 702 900
+wait 1200
+tap 1310 50
+wait 1000
+tap Настройки отображения
+wait 800
+tap Инверсное отображение
+wait 1500
+shot 4set
+tap @close
+wait 2500
+shot 5other
+quit
+#light 1part 2part 3part 5other
+#after part 3part 5other 0 60 1404 1780
+#after ! part 3part 5other 0 0 1404 40

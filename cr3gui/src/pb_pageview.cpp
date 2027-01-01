@@ -6,6 +6,7 @@
  * into a second buffer, so a page turn only swaps the two. The list screens are the touch lists
  * of the OPDS catalog (opds/opdsmenu.h).
  */
+#include "pb_popup.h"
 #include "pb_pageview.h"
 #include <inkview.h>
 #include <crengine.h>
@@ -385,7 +386,7 @@ PbPageWindow::PbPageWindow(CRGUIWindowManager * wm, PbPageDoc * doc, const lStri
       _scale(PB_PAGE_SCALE_PAGE), _leafing(PB_PAGE_LEAF_PAGE), _zoom(1.0f), _fit(-1), _pinching(false),
       _pinchStart(0), _pinchNow(0), _commonScale(PB_PAGE_SCALE_AUTO), _showNumber(true),
       _mode(PB_PAGE_MODE_AUTO),
-      _direction(1), _stamp(1),
+      _direction(1), _stampNight(-1), _stamp(1),
       _adjust(false), _adjAngle(0), _adjSplit(false), _adjPage(0), _lineRow(0), _linePage(-1), _lineFrame(-1), _lineStamp(0),
       _touchStarted(false), _head(NULL), _tocRead(false),
       _wordsPage(-1), _wordsFrame(-1), _wordsStamp(0), _word(-1),
@@ -741,6 +742,13 @@ void PbPageWindow::zoomStep(int step)
     }
 }
 
+void PbPageWindow::photosOf(int page, const unsigned char * px, int width, int height, int comps, std::vector<PbPixelRect> & photos)
+{
+    photos.clear();
+    if (pbNightMode())
+        _doc->photosOf(page, px, width, height, width * comps, comps, photos);
+}
+
 void PbPageWindow::drawShot(Shot & shot, int page, int frame)
 {
     const int W = _pageRc.width(), H = _pageRc.height();
@@ -764,10 +772,10 @@ void PbPageWindow::drawShot(Shot & shot, int page, int frame)
     shot.pixels.resize((size_t)W * H * shot.comps);
     if (shot.comps == 3) {
         _doc->renderColor(page, frames[frame], &shot.pixels[0], W, H, W * 3);
-        pbPhotosOf(&shot.pixels[0], W, H, W * 3, 3, _doc->pictures, _doc->pagePixels, shot.photos);
+        photosOf(page, &shot.pixels[0], W, H, 3, shot.photos);
     } else {
         _doc->render(page, frames[frame], &shot.pixels[0], W, H, W);
-        pbPhotosOf(&shot.pixels[0], W, H, W, 1, _doc->pictures, _doc->pagePixels, shot.photos);
+        photosOf(page, &shot.pixels[0], W, H, 1, shot.photos);
         toCanvasDepth(&shot.pixels[0], shot.pixels.size(), _wm->getScreen()->getCanvas()->GetBitsPerPixel());
     }
     shot.page = page;
@@ -900,8 +908,7 @@ void PbPageWindow::drawRibbon(Shot & shot, int page, int row)
             _doc->renderStrip(p, strip, from, from + rows, &shot.pixels[(size_t)y * W], W, W);
         }
         if (rows > 0) {
-            pbPhotosOf(&shot.pixels[(size_t)y * W * shot.comps], W, rows, W * shot.comps, shot.comps, _doc->pictures,
-                       _doc->pagePixels, photos);
+            photosOf(p, &shot.pixels[(size_t)y * W * shot.comps], W, rows, shot.comps, photos);
             for (size_t i = 0; i < photos.size(); i++)
                 shot.photos.push_back(PbPixelRect(photos[i].x0, y + photos[i].y0, photos[i].x1, y + photos[i].y1));
         }
@@ -1055,6 +1062,11 @@ void PbPageWindow::draw()
     if (W < 1 || H < 1)
         return;
     double t0 = nowMs();
+    // the photographs are looked for at night only: a frame drawn by day does not know of its own
+    if (_stampNight != (pbNightMode() ? 1 : 0)) {
+        _stampNight = pbNightMode() ? 1 : 0;
+        _stamp++;
+    }
     const char * how = "kept";
     bool drawnNow = false;
     if (_adjust) {
@@ -1068,7 +1080,7 @@ void PbPageWindow::draw()
         _shown.comps = 1;
         _shown.pixels.resize((size_t)W * H);
         _doc->render(_adjPage, view, &_shown.pixels[0], W, H, W);
-        pbPhotosOf(&_shown.pixels[0], W, H, W, 1, _doc->pictures, _doc->pagePixels, _shown.photos);
+        photosOf(_adjPage, &_shown.pixels[0], W, H, 1, _shown.photos);
         toCanvasDepth(&_shown.pixels[0], _shown.pixels.size(), _wm->getScreen()->getCanvas()->GetBitsPerPixel());
         _shown.ready = false;
         how = "frame being set";
@@ -1175,8 +1187,8 @@ void PbPageWindow::draw()
         drawAdjustPanel(canvas);
     else if (searching())
         drawSearchPanel(canvas);
-    else if (_showNumber)
-        drawNumber(canvas);
+    else if (_showNumber && !(_head != NULL && _head->getPageheaderPosition() == 2 && showsInHead(PGHDR_PAGE_NUMBER)))
+        drawNumber(canvas);     // (not right above the same number in the status line at the bottom)
     // Night mode (the inverse of the display, or a dark page with light text set for the books):
     // the window is drawn as by day and inverted whole, the page with its status line and its
     // panels, as the dictionary window is (CRPbDictionaryView::draw). The frames kept and the
@@ -1383,7 +1395,7 @@ void PbPageWindow::drawAdjustPanel(LVDrawBuf * canvas)
             words = pageWindowFont(--size);
         if (chosen) {
             const int pad = rc.height() / 9;
-            picFrame(*canvas, lvRect(rc.left + pad, rc.top + pad, rc.right - pad, rc.bottom - pad), rc.height() / 6,
+            picFrame(*canvas, lvRect(rc.left + pad, rc.top + pad, rc.right - pad, rc.bottom - pad), picRadius(rc.height() - pad * 2),
                      rc.height() > 90 ? 3 : 2, 0x000000, 0xFFFFFF);
         }
         if (words.isNull())
@@ -1564,6 +1576,7 @@ bool PbPageWindow::onTouch(int x, int y, CRGUITouchEventType evType)
         _touchStart = lvPoint(x, y);
         _touchStarted = true;
         _pinching = false;
+        _pinchStart = 0;
         // a lift left untaken by a touch before is not the one of this touch
         pbTouchReleaseTaken();
         return true;
@@ -1572,7 +1585,7 @@ bool PbPageWindow::onTouch(int x, int y, CRGUITouchEventType evType)
     // at the left and at the right did not set the brightness and the color of the front light
     // as they do over a text; this window took the touch and the lift of a finger only).
     if (evType == CRTOUCH_MOVE) {
-        if (_touchStarted)
+        if (_touchStarted && !pbPinching())
             pbFrontLightSwipe(_touchStart.x, _touchStart.y, x, y);
         return true;
     }
@@ -1581,23 +1594,25 @@ bool PbPageWindow::onTouch(int x, int y, CRGUITouchEventType evType)
         // (PbImageWindow::onTouch does it so with a picture). The setting is the one of the pinch of a book,
         // which changes the size of its font. The lift of the fingers is no tap and no page turn.
         int x1 = 0, y1 = 0, x2 = 0, y2 = 0;
-        if (pbTwoFingersAt(x1, y1, x2, y2)) {
+        if (pbPinching() && pbTwoFingersAt(x1, y1, x2, y2)) {
             const float d = sqrtf((float)(x2 - x1) * (x2 - x1) + (float)(y2 - y1) * (y2 - y1));
-            if (_touchStarted && d >= 5) {
+            if (d < 5)
+                return true;
+            if (_pinchStart <= 0)
+                _pinchStart = d;
+            // (a palm beside the finger does not move: the tap stays a tap)
+            if (_touchStarted && fabsf(d - _pinchStart) >= pbPinchMoves()) {
                 _touchStarted = false;
                 _pinching = true;
-                _pinchStart = d;
             }
-            if (d >= 5)
-                _pinchNow = d;
+            _pinchNow = d;
         }
         return true;
     }
     if (evType == CRTOUCH_UP && _pinching) {
         _pinching = false;
         const float factor = _pinchStart > 0 ? _pinchNow / _pinchStart : 1.0f;
-        if ((factor > 1.08f || factor < 0.92f) && canZoom()
-                && main_win->getProps()->getIntDef(PROP_CTRL_PINCH_ZOOM, 1) != 0) {
+        if ((factor > 1.08f || factor < 0.92f) && canZoom()) {
             setZoom(_zoom * factor, _fit);
             return redrawAfterTouch();
         }
@@ -1760,9 +1775,8 @@ bool PbPageWindow::onCommand(int command, int params)
     case PB_CMD_STATUS_LINE:
         // The status line turned on and off by a tap zone or a key, as over a book: the pages
         // have had the line since 0.0.8.2, and this action was still left out with those that
-        // act on the text of a book. The setting is the one of the books (off, or at the top).
-        main_win->applySetting(PROP_STATUS_LINE,
-                               lString32::itoa(main_win->getProps()->getIntDef(PROP_STATUS_LINE, 0) == 2 ? 0 : 2));
+        // act on the text of a book. The setting is the one of the books (off, at the top or at the bottom).
+        main_win->applySetting(PROP_STATUS_LINE, lString32::itoa(pbStatusLineToggled()));
         setupHead();
         setDirty();
         return true;
@@ -1834,8 +1848,17 @@ bool PbPageWindow::onCommand(int command, int params)
         setDirty();
         _wm->postEvent(new CRGUIUpdateEvent(false));
         return true;
-    case PB_CMD_SET_BOOKMARK:
+    case PB_CMD_SET_BOOKMARK: {
+        const std::map<int, std::string>::const_iterator named = _markNames.find(markPage());
+        if (isMarked() && named != _markNames.end() && !named->second.empty()) {
+            pbAskUnmark(Utf8ToUnicode(named->second.c_str()));
+            return true;
+        }
+    }
+    // fallthrough
     case PB_CMD_UNSET_BOOKMARK:
+        if (command == PB_CMD_UNSET_BOOKMARK && !isMarked())
+            return true;    // ("Delete bookmark" on a page without one set it)
         // a long tap on the bookmark icon of the touch menu, or the action of a key
         toggleMark();
         setDirty();
@@ -3177,8 +3200,7 @@ public:
     {
         if (_selectedItem < 0 || _selectedItem >= _items.length())
             return;
-        // (the index of an item of the menu of the firmware is a short: 1 to 4, the command is
-        // found by marksContextChosen)
+        // (the index of an item is a short: 1 to 4, the command is found by marksContextChosen)
         static imenu context[] = {
             { ITEM_ACTIVE, 1, NULL, NULL },
             { ITEM_ACTIVE, 2, NULL, NULL },
@@ -3194,11 +3216,7 @@ public:
         context[1].type = empty ? ITEM_INACTIVE : ITEM_ACTIVE;
         context[2].type = empty ? ITEM_INACTIVE : ITEM_ACTIVE;
         context[3].type = empty ? ITEM_INACTIVE : ITEM_ACTIVE;
-        lvRect client;
-        getClientRect(client);
-        lvPoint size = getMaxItemSize();
-        int y = client.top + size.y * (_selectedItem - _topItem) + size.y / 4;
-        OpenMenu(context, _goMode ? 2 : 1, ScreenWidth() / 4, y, marksContextChosen);
+        pbPopup(_wm, context, _goMode ? 2 : 1, _items[_selectedItem]->getLabel(), marksContextChosen);
     }
     virtual bool onCommand(int command, int params)
     {
@@ -3251,7 +3269,6 @@ static void marksContextChosen(int index)
 {
     static const int commands[5] = { 0, PB_PAGEVIEW_CMD_MARK_SAVE, PB_PAGEVIEW_CMD_MARK_GO, PB_PAGEVIEW_CMD_MARK_DELETE,
                                      PB_PAGEVIEW_CMD_MARK_NAME };
-    pbFirmwareMenuClosed(index);
     if (marksMenu == NULL)
         return;
     CRGUIWindowManager * wm = marksMenu->getWindowManager();

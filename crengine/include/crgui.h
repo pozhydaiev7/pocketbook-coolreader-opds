@@ -450,6 +450,8 @@ class CRGUIWindow
         virtual bool placeOf( const lString32 & name, lvRect & rc, lString32 & names ) { CR_UNUSED3(name, rc, names); return false; }
         /// a window of the settings or a menu: it has the cross that goes back to the page (CRGUIWindowManager::leaveToPage)
         virtual bool leavesToPage() { return false; }
+        /// a menu over a list: its cross and a tap beside it close the menu and leave the list
+        virtual bool leavesAlone() { return false; }
         /// returns true if command is processed
         virtual bool onCommand( int command, int params = 0 ) = 0;
         /// returns true if window is visible
@@ -487,6 +489,27 @@ class CRGUIWindow
         virtual CRGUIWindowManager * getWindowManager() = 0;
         /// destroys window
         virtual ~CRGUIWindow() { }
+};
+
+/// A round corner of radius r with a line t pixels thick: what the pixel (x, y) of its box, counted from the outer corner,
+/// has of the line and of what is outside of the arc, 0..15 each (the 16 grays of the screen); the rest is inside.
+void crRoundCorner( int x, int y, int r, int t, int & line, int & outside );
+
+/// The round corners of a window drawn with square ones. Made before the window is drawn, it keeps what is under its
+/// corners; draw() puts that back outside of the arcs, and the arcs over the corners of the frame. So no window draws
+/// round corners itself, and a window drawn again over itself finds the page where it was.
+class CRRoundCorners
+{
+    LVDrawBuf & _buf;
+    lvRect _rc;
+    int _r;             // 0: square corners, nothing to do
+    LVArray<lUInt32> _under;
+    lvPoint corner( int k, int x, int y ) const;
+public:
+    CRRoundCorners( LVDrawBuf & buf, const lvRect & rc, int radius );
+    bool isOf( const lvRect & rc ) const { return rc == _rc; }
+    /// pale: the page beside the window is made pale on the screen, its parts in the corners too; dark: at night
+    void draw( int line, lUInt32 color, bool pale, bool dark );
 };
 
 /// Window manager
@@ -674,6 +697,9 @@ class CRGUIWindowManager : public CRGUIStringTranslator
         virtual int listSwipe( int dx, int dy ) { CR_UNUSED2(dx, dy); return 0; }
         /// The rectangle of a window shown over the page (CRMenu::setPanel); the whole screen on a small one.
         virtual lvRect getPanelRect() { return _screen->getRect(); }
+        /// The radius of the corners of a window over the page; 0: square ones. Only a window that stands free has them: one
+        /// that is joined to an edge of the screen (the note, the dictionary) looks odd with two round corners (the owner).
+        virtual int windowRadius() { return 0; }
         /// Such a window has come to the screen, or one of another size in its place, or none is left (empty). Told by
         /// update(), which sees what is on the screen, before the windows are drawn.
         virtual void panelShown( const lvRect & box ) { CR_UNUSED(box); }
@@ -785,6 +811,8 @@ class CRGUIWindowBase : public CRGUIWindow
         /// The title is as high as that bar and leads back all along, its arrow is drawn by the program: the arrow of
         /// the skins was as small as those that turned the screens.
         bool hasBackTitle();
+        /// the arrow of the title; a window with the cross alone has none
+        virtual bool hasBackArrow() { return true; }
         /// the skin has its arrows in the title, and the bar stands in for them
         virtual bool hasPagingBar();
         void drawPagingBar( const lvRect & rc );
@@ -854,6 +882,7 @@ class CRGUIWindowBase : public CRGUIWindow
         virtual void flush()
         {
             const bool dark = darkAtNight() && _wm->nightMode();
+            CRRoundCorners corners( *_wm->getScreen()->getCanvas(), getRect(), frameWidth() > 0 ? _wm->windowRadius() : 0 );
             if ( dark || _drawnDark )
                 drawWhole();
             draw();
@@ -862,6 +891,8 @@ class CRGUIWindowBase : public CRGUIWindow
             const lvRect & rc = getRect();
             if ( dark )
                 _wm->getScreen()->getCanvas()->InvertRect( rc.left, rc.top, rc.right, rc.bottom );
+            if ( corners.isOf( rc ) )   // (a list that has become shorter while it was drawn: at its next drawing)
+                corners.draw( frameWidth(), dark ? 0xFFFFFF : 0x000000, isPanel(), dark );
             _wm->windowDrawn( rc );
         }
         /// true for a window that flush() inverts in the night mode; the others follow it themselves

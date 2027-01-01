@@ -198,6 +198,7 @@ pictures of the screen; the head of `run.sh` lists its commands and checks.
                                                            # then python -I dev/tests/ui/manual.py put FOLDER
     bash dev/tests/ui/suite.sh both skins                  # the windows on every skin, upright and turned (skins.py)
     bash dev/tests/ui/suite.sh day crawl                   # every row of the groups of the settings (crawl.py)
+    bash dev/tests/ui/suite.sh day exits                   # a book opened and closed sixty times: a fault of the last moment is rare
 
 A run in the night mode fails when one of its pictures is light; a cover or a photograph is named in the script: `#light NAME`.
 The last line of the set counts the taps by coordinates that the program has not answered at all: after a change of the look
@@ -208,10 +209,12 @@ program lives. The set takes a minute by day, a minute at night, the skins half 
 
 - Results: `~/PBDEV/bench/ui/last-<script>`: `ui.log`, `program.log`, `shots/`, `after/` (the storage after
   the run). `CRLOG=TRACE` keeps the log of the program, `UI_SIZE`, `UI_DEPTH`, `UI_BATTERY`, `UI_NO_TOUCH` describe
-  another reader. `PAPER=1`, `QUOTES=1`, `SCAN=1`, `FWLIB=1`, `DICT=1` (a dictionary), `NOTES=1` (books with footnotes), `PDF2=1` add books and a history to the storage (`library.sh`).
+  another reader. `PAPER=1`, `QUOTES=1`, `SCAN=1`, `FWLIB=1`, `DICT=1` (a dictionary), `NOTES=1` (books with footnotes), `PDF2=1`, `KINDS=1` (FB2 books that mark their notes in nineteen ways, `mknotes.py`) add books and a history to the storage (`library.sh`).
   After a crash at the exit `program.log` has the addresses of the stack for `addr2line` (or `nm -C -n`).
 - The menus, questions, messages and the keyboard of the firmware are stand-ins; its fonts, its flicker, the ghosts
   of e-ink and SMB are not covered. After a fix run the scripts it touches; the whole set once, before a package.
+- `UI_EXTRA='window.status.line=1\n'` gives a setting to every run of the set. `UI_PERTURB=85` overwrites the memory the program frees: a
+  use of it afterwards is seen at once.
 - The pictures are for the eye: look at them when the look of a window was changed.
 
 The pictures of the skins are made by `python -I dev/tools/make_line_icons.py .`, the application icon by
@@ -235,3 +238,11 @@ The pictures of the skins are made by `python -I dev/tools/make_line_icons.py .`
 - Files are edited as files (no inline `sed`/`perl` rewriting); unit tests only when asked.
 - Nothing is published to outside services without his word; his books and device logs are private
   and never go into the repository.
+
+## The recorder
+
+`dev/probe/build.sh` after a usual package makes `cr3-v<version>-engineer.zip`: the same program with `probe.cpp` between it and the
+firmware (`--wrap` of the linker). It records only while `/mnt/ext1/system/cr3probe` exists: one text file a start (the lines are
+explained at the top of `probe.cpp`) and raw pictures of the canvas after a window of the firmware opens. The same program runs in
+the emulator with `APP=~/PBDEV/probe/app/cr3-pb.app UI_PROBE=1`, so the two records can be compared. Never published; the records have
+names of books and stay out of the repository.

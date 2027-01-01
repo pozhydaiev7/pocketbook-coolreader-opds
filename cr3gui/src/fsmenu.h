@@ -34,5 +34,16 @@ public:
 
 };
 
+/// a row with nothing to do now: gray, a tap on it does nothing
+class CRInactiveMenuItem : public CRMenuItem
+{
+public:
+    CRInactiveMenuItem( CRMenu * menu, int id, const char * label )
+        : CRMenuItem( menu, id, label, LVImageSourceRef(), LVFontRef() ) { }
+    /// chosen: nothing is done (CRMenu::onItemSelect)
+    virtual int onSelect() { return 1; }
+    virtual void Draw( LVDrawBuf & buf, lvRect & rc, CRRectSkinRef skin, CRRectSkinRef valueSkin, bool selected );
+};
+
 
 #endif

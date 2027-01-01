@@ -22,6 +22,8 @@ enum PbQuotesCommands {
     PB_QUOTES_CMD_DELETE,
     PB_QUOTES_CMD_DELETE_ALL,   // of the book: asks
     PB_QUOTES_CMD_ANSWERED,     // the parameter is 1 for "yes"
+    PB_QUOTES_CMD_COMMENT,      // the comment of the citation is typed
+    PB_QUOTES_CMD_TYPED,        // the keyboard was confirmed (1) or left (0)
     PB_QUOTES_CMD_ROW = 69700,  // + the number of the row
     PB_QUOTES_CMD_LAST = 69799
 };
@@ -54,6 +56,8 @@ private:
     void show(CRGUIWindowManager * wm);
     void go(CRGUIWindowManager * wm);
     void remove(const PbQuote * quote);
+    void comment(const lString32 & text);
+    static void textFileAnew(const PbQuoteBook & book);
     void exportAll();
 };
 

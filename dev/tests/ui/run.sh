@@ -4,9 +4,9 @@
 # namespace of this run alone.
 #   run.sh <script> [folder with files for /mnt/ext1]     pictures and the log: ~/PBDEV/bench/ui/last-<script name>
 # A script, one command a line: tap X Y | tap NAME (a row by the beginning of its
-# text, #3 the third row, @back, @next, @prev; use it where there is a name: it outlives a change of the look) | long X Y | long NAME | swipe X Y X2 Y2 | pinch X Y FROM TO (two
+# text, #3 the third row, @back, @next, @prev; use it where there is a name: it outlives a change of the look) | long X Y | long NAME | swipe X Y X2 Y2 | drag X Y X2 Y2 (the finger stays down), lift X Y | find NAME (the screens of a list are turned until the row is there) | home MS (the home screen, then back) | palm X Y (or NAME: a finger that stands beside a palm) | pinch X Y FROM TO (two
 # fingers so many pixels apart) | key N | menu TEXT (a row of a menu of the
-# firmware, "-" closes it) | answer N (the button of a question) | type TEXT (the keyboard) | expect TEXT (the open
+# firmware, "-" closes it) | answer N (the button of a question) | type TEXT (the keyboard) | leave (the keyboard closed without a text) | expect TEXT (the open
 # window of the firmware has it; without one: the window of the program has a row or a button of this NAME) | wait MS (of the clock of
 # the program, which jumps over the time with nothing to do: fakeink.cpp) | shot NAME | quit.
 # "#after COMMAND": checked when the program has ended. "#light NAME...": pictures that are light at night too (a cover, a photograph). X and Y are pixels of the screen: UI_SIZE, 1404x1872.
@@ -46,6 +46,8 @@ mkdir -p "$O/ext1/system/fonts"; cp $P/bench/fonts/*.ttf "$O/ext1/system/fonts/"
 # (the font of the lists; without it the engine took another one, not always the same)
 cp $P/system/fonts/LiberationSans*.ttf "$O/ext1/system/fonts/" 2>/dev/null
 [ -n "$2" ] && cp -r "$2"/. "$O/ext1/"
+# UI_PROBE=1 with APP=<the program of dev/probe/build.sh>: its records, after/system/cr3probe
+[ -n "$UI_PROBE" ] && mkdir -p "$O/ext1/system/cr3probe"
 [ -n "$PREPARE" ] && ( cd "$O/ext1" && eval "$PREPARE" )
 tr -d '\r' < "$1" > "$O/script"
 unshare -m bash -c "
@@ -54,7 +56,7 @@ unshare -m bash -c "
     # (LC_ALL: the C library of the reader cannot read the locales of this machine)
     export UI_SCRIPT='$O/script' UI_SHOTS='$O/shots' UI_LOG='$O/ui.log' UI_FONTS='$P/bench/fonts'
     cd /mnt/ext1/system/bin 2>/dev/null || cd /mnt/ext1
-    timeout ${LIMIT:-90} $P/pdfcheck/qemu-arm-static -L $S -E LC_ALL=C -E LD_LIBRARY_PATH=$U:$S/usr/lib:$S/lib '$APP' \$UI_BOOK > '$O/program.log' 2>&1
+    timeout ${LIMIT:-90} $P/pdfcheck/qemu-arm-static -L $S -E LC_ALL=C -E LIBC_FATAL_STDERR_=1 ${UI_PERTURB:+-E MALLOC_PERTURB_=$UI_PERTURB} -E LD_LIBRARY_PATH=$U:$S/usr/lib:$S/lib '$APP' \$UI_BOOK > '$O/program.log' 2>&1
     echo \"exit \$?\" >> '$O/ui.log'
     # the storages are FAT32, two disks, as in the reader; what is on them after the run is copied out
     cp -r /mnt/ext1/. '$O/after/'
@@ -63,6 +65,13 @@ unshare -m bash -c "
 rm -f "$O/ext1.img" "$O/ext2.img"
 # what must be true after the run: the lines "#after COMMAND" of the script, run in the folder of the run
 # (after/ is /mnt/ext1, ext2/ the card, shots/ the pictures)
+# part A B X0 Y0 X1 Y1: two pictures alike within a rectangle
+part() { python3 -I - "$@" <<'PY'
+import sys
+a, b = (open('shots/%s.pgm' % f, 'rb').read()[-1404 * 1872:] for f in sys.argv[1:3]); x0, y0, x1, y1 = map(int, sys.argv[3:7])
+sys.exit(any(a[y * 1404 + x0:y * 1404 + x1] != b[y * 1404 + x0:y * 1404 + x1] for y in range(y0, y1)))
+PY
+}
 # alike A B X: two pictures alike from the column X on (the mark of the row the keys start from stands before it)
 alike() { python3 -I - "$@" <<'PY'
 import sys
@@ -97,6 +106,20 @@ a, b = [open('shots/%s.pgm' % n, 'rb').read()[-1404 * 1872:][:1404 * 180] for n 
 if sum(b) / len(b) < 110: a, b = [bytes(255 - v for v in d) for d in (a, b)]
 a, b = [sum(v < 60 for v in d) for d in (a, b)]
 print(a, b); sys.exit(not (b > 500 and a * 10 < b * 7))
+PY
+}
+# rounded A X0 Y0 X1 Y1: the corners of the window in that rectangle are round (2.7 mm: 32 pixels of this screen): the
+# page outside of the arc, never black beside the pale text of a page, and the line on it
+rounded() { python3 -I - "$@" <<'PY'
+import sys
+d = open('shots/%s.pgm' % sys.argv[1], 'rb').read()[-1404 * 1872:]; x0, y0, x1, y1 = map(int, sys.argv[2:6]); bad = []
+night = sum(d[::997]) / len(d[::997]) < 110
+at = lambda x, y: 255 - d[y * 1404 + x] if night else d[y * 1404 + x]
+for top in (True, False):
+    for left in (True, False):
+        p = lambda i, j: at(x0 + i if left else x1 - 1 - i, y0 + j if top else y1 - 1 - j)
+        if min(p(1, 1), p(4, 4), p(1, 8), p(8, 1)) < 0x60 or min(p(10, 10), p(11, 11)) > 0x60: bad.append((top, left, p(1, 1), p(4, 4), p(10, 10), p(11, 11)))
+print(bad); sys.exit(bool(bad))
 PY
 }
 # differ: no two of the pictures named (a pattern) are alike

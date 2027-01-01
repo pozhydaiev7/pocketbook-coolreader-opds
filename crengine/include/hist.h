@@ -182,6 +182,8 @@ private:
     // the position sync names a book by). A book whose file was given another name is found by
     // it (CRFileHist::renamedTo). Empty when it was never asked for.
     lString32 _fingerprint;
+    // the reader took the book out of the lists of the recent ones; until it is read again
+    bool _unlisted;
     LVPtrVector<CRBookmark> _bookmarks;
     CRBookmark _lastpos;
 public:
@@ -215,6 +217,10 @@ public:
     int getDOMversion() const { return _domVersion; }
     lString32 getFingerprint() const { return _fingerprint; }
     void setFingerprint( const lString32 & s ) { _fingerprint = s; }
+    /// Taken out of the recent books: its place, bookmarks and citations stay, the lists do not show it
+    /// (CRFileHist::isRecent) until it is read again (savePosition, savePagesPlace).
+    bool isUnlisted() const { return _unlisted; }
+    void setUnlisted( bool value ) { _unlisted = value; }
     void setTitle( const lString32 & s ) { _title = s; }
     void setAuthor( const lString32 & s ) { _author = s; }
     void setSeries( const lString32 & s ) { _series = s; }
@@ -224,7 +230,7 @@ public:
     void setDOMversion( int v ) { _domVersion = v; }
     bool convertBookmarks(ldomDocument * doc, int newDOMversion);
     CRFileHistRecord()
-        : _size(0), _domVersion(20171225)
+        : _size(0), _domVersion(20171225), _unlisted(false)
     {
     }
     CRFileHistRecord( const CRFileHistRecord & v)
@@ -235,6 +241,7 @@ public:
         , _series(v._series)
         , _size(v._size)
         , _fingerprint(v._fingerprint)
+        , _unlisted(v._unlisted)
         , _bookmarks(v._bookmarks)
         , _lastpos(v._lastpos)
         , _domVersion(v._domVersion)
@@ -270,8 +277,8 @@ public:
         }
     }
     /// The books of the lists of the recent ones: not those kept for their citations alone, which are
-    /// hidden or stand beyond the limit.
-    bool isRecent( int index ) { return index >= 0 && index < _records.length() && index <= 32 && !_records[index]->isHidden(); }
+    /// hidden or stand beyond the limit, and not those the reader took out of the lists.
+    bool isRecent( int index ) { return index >= 0 && index < _records.length() && index <= 32 && !_records[index]->isHidden() && !_records[index]->isUnlisted(); }
     /// The book read before the one that is open (the first record); 0 when there is none.
     int previousBook()
     {

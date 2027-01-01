@@ -64,6 +64,9 @@ lString32 pbRecentFile(CRFileHistRecord * rec);
 /// The records the lists show, by their numbers in the history, the newest first; the record of what is read now is left
 /// out on demand.
 void pbRecentRecords(CRFileHist * history, LVArray<int> & list, bool withOpen);
+/// The file is taken out of the lists, both its records when it is a PDF; its place, bookmarks and citations stay, and it
+/// is back when it is read again. False: the history file could not be written.
+bool pbRecentTakeOut(const lString32 & file);
 /// What was read before what is read now; -1: nothing.
 int pbPreviousRecord(CRFileHist * history);
 

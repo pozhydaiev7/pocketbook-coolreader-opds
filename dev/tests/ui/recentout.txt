@@ -1,0 +1,47 @@
+# "Remove from recent books": in the manager and in the list of the program; the book opens again at its place, and is back
+wait 5000
+tap 1300 900
+wait 900
+tap 1300 900
+wait 1500
+shot 00page
+tap 100 200
+wait 2500
+tap mc.pdf
+wait 6000
+shot 01pdf
+long 1300 200
+wait 2000
+shot 02list
+long #1
+wait 900
+shot 03menu
+menu Убрать из последних
+wait 1500
+shot 04out
+tap @back
+wait 1500
+tap 100 200
+wait 2500
+tap book.fb2
+wait 6000
+shot 05again
+tap 100 200
+wait 2500
+tap Первый экран
+wait 1500
+shot 06root
+tap Последние книги
+wait 2000
+shot 07recent
+long mc.pdf
+wait 900
+shot 08menu
+menu Убрать из последних
+wait 1500
+shot 09out
+quit
+#after same 00page 05again
+#after grep -q "<doc-filename>mc.pdf" after/system/state/cr3/.cr3hist
+#after [ "$(grep -c "<doc-unlisted>1" after/system/state/cr3/.cr3hist)" = 1 ]
+#after ! grep -q "exit 139" ui.log

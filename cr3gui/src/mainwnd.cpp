@@ -945,6 +945,11 @@ void V3DocViewWin::applySettings()
     // the items of the main menu the settings menu filled its rows with, left as they were
     _newProps = mainMenuItemsChanged( _wm, _newProps );
 #endif
+#ifdef CR_POCKETBOOK
+    // (the status line turned off: the action that turns it on puts it where it was)
+    if ( _newProps->getIntDef( PROP_STATUS_LINE, 0 ) == 2 && _props->getIntDef( PROP_STATUS_LINE, 0 ) != 2 )
+        _newProps->setInt( PROP_POCKETBOOK_STATUS_PLACE, _props->getIntDef( PROP_STATUS_LINE, 0 ) );
+#endif
     CRPropRef delta = _props ^ _newProps;
     CRLog::trace( "applySettings() - %d options changed", delta->getCount() );
 #ifdef CR_POCKETBOOK
@@ -956,6 +961,7 @@ void V3DocViewWin::applySettings()
     _docview->propsApply( delta );
     _props = _newProps; // | _props;
 #ifdef CR_POCKETBOOK
+    pbApplyMenuFont( _wm, _props );
     // "Open with CoolReader" is kept in the list of the firmware, not in cr3.ini
     bool openWithChanged = false;
     for (int g = 0; g < PB_OPEN_GROUP_COUNT; g++)
@@ -1206,15 +1212,8 @@ void V3DocViewWin::showCitesMenu()
 // tells that the row cannot be tapped, no message is needed). Such rows were left out, and a
 // tester took the shorter menu for another menu: "leave them as inactive, the menu would not
 // change".
-class CRInactiveMenuItem : public CRMenuItem
-{
-public:
-    CRInactiveMenuItem( CRMenu * menu, int id, const char * label )
-        : CRMenuItem( menu, id, label, LVImageSourceRef(), LVFontRef() ) { }
-    /// chosen: nothing is done (CRMenu::onItemSelect)
-    virtual int onSelect() { return 1; }
     /// As CRMenuItem::Draw, the text in gray
-    virtual void Draw( LVDrawBuf & buf, lvRect & rc, CRRectSkinRef skin, CRRectSkinRef valueSkin, bool selected )
+    void CRInactiveMenuItem::Draw( LVDrawBuf & buf, lvRect & rc, CRRectSkinRef skin, CRRectSkinRef valueSkin, bool selected )
     {
         (void)selected;
         const lUInt32 gray = 0x888888;
@@ -1230,13 +1229,12 @@ public:
         // active row: the call with a color is the one of CRSkinnedItem, which draws from the edge
         // of the rectangle given, and the gray rows began some letters left of the others.
         // (in the middle of its row, as an active one without a value)
-        skin->drawText( buf, skin->getClientRect( textRect ), s1, getFont(), gray, skin->getBackgroundColor(),
+        skin->drawText( buf, skin->getClientRect( textRect ), s1, skin->getFontToFit( s1, skin->getClientRect( textRect ).width() ), gray, skin->getBackgroundColor(),
                         ( skin->getTextAlign() & ~SKIN_VALIGN_MASK ) | SKIN_VALIGN_CENTER );
         if ( !s2.empty() )
             valueSkin->drawText( buf, valueSkin->getClientRect( textRect ), s2, LVFontRef(), gray,
                                  valueSkin->getBackgroundColor(), valueSkin->getTextAlign() );
     }
-};
 #endif
 
 void V3DocViewWin::showMainMenu()

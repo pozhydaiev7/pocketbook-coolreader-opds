@@ -13510,6 +13510,18 @@ lvPoint ldomMarkedRange::getMiddlePoint() {
     }
 }
 
+static int distanceOut( int v, int from, int to ) {
+    return v<from ? from-v : v>=to ? v-to+1 : 0;
+}
+
+int ldomMarkedRange::distanceFrom( int x, int y ) const {
+    if ( start.y==end.y )   // (right to left the start is at the right)
+        return distanceOut( x, start.x<end.x ? start.x : end.x, start.x<end.x ? end.x : start.x ) + ( y>start.y ? y-start.y : start.y-y );
+    int first = ( x<start.x ? start.x-x : 0 ) + ( y>start.y ? y-start.y : start.y-y );
+    int last = ( x>=end.x ? x-end.x+1 : 0 ) + ( y>end.y ? y-end.y : end.y-y );
+    return first<last ? first : last;
+}
+
 /// returns distance (dx+dy) from specified point to middle point
 int ldomMarkedRange::calcDistance( int x, int y, MoveDirection dir ) {
     lvPoint middle = getMiddlePoint();
@@ -13649,6 +13661,19 @@ ldomWordEx * ldomWordExList::findNearestWord( int x, int y, MoveDirection dir ) 
         return NULL;
     int bestDistance = -1;
     ldomWordEx * bestWord = NULL;
+    if ( dir==DIR_ANY ) {
+        // By the edges of the words, not by their middles: a finger on the first letters of a long word is nearer to the
+        // middle of the short one before it, and the middle of a word divided between two lines is taken for its
+        // beginning. The dictionary looked up "не" for "отношение", and words of other lines.
+        for ( int k=0; k<length(); k++ ) {
+            int dist = get(k)->getMark().distanceFrom( x, y );
+            if ( bestDistance==-1 || dist<bestDistance ) {
+                bestWord = get(k);
+                bestDistance = dist;
+            }
+        }
+        return bestWord;
+    }
     ldomWordEx * defWord = (dir==DIR_LEFT || dir==DIR_UP) ? get(length()-1) : get(0);
     int i;
     if ( dir==DIR_LEFT || dir==DIR_RIGHT ) {

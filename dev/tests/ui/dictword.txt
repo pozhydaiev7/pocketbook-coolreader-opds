@@ -1,0 +1,38 @@
+# the word under the finger: the first letters of a long word after a short one, both halves of a word divided between two lines
+wait 4500
+tap 1300 900
+wait 900
+tap 1300 900
+wait 900
+tap 1300 900
+wait 900
+tap 1300 900
+wait 900
+tap 1300 900
+wait 1200
+long 700 1535
+wait 1800
+shot 0long
+tap 1331 60
+wait 1500
+long 1300 1535
+wait 1800
+shot 1first
+tap 1331 60
+wait 1500
+long 200 1598
+wait 1800
+shot 2second
+tap 1331 60
+wait 1500
+long 30 1598
+wait 1800
+shot 3edge
+tap 1331 60
+wait 1500
+long 560 1598
+wait 1800
+shot 4next
+quit
+#after grep "_selText = " after/cr3log.log | sed 's/.*_selText = //' | uniq | tr '\n' ' ' | grep -q "^отношение высокопревосходительство работа $"
+#after ! grep -q "exit 139" ui.log

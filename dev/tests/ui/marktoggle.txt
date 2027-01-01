@@ -1,0 +1,47 @@
+# one tap zone (1) sets the bookmark of the page and takes it off again; a bookmark with a name is asked about
+wait 4500
+tap 1300 900
+wait 1500
+shot 00page
+tap 100 200
+wait 1200
+shot 01set
+tap 100 200
+wait 1200
+shot 02off
+tap 100 200
+wait 1200
+shot 03set
+tap 1300 200
+wait 1500
+shot 04list
+long #1
+wait 900
+shot 05menu
+menu Название закладки
+wait 1500
+type Важное место
+wait 1500
+shot 06named
+tap @back
+wait 1500
+shot 07page
+tap 100 200
+wait 1200
+expect Важное место
+shot 08asked
+answer 2
+wait 1200
+shot 09kept
+tap 100 200
+wait 1200
+answer 1
+wait 1200
+shot 10off
+quit
+#after ! same 00page 01set
+#after same 00page 02off
+#after same 01set 03set
+#after same 01set 09kept
+#after same 00page 10off
+#after ! grep -q "exit 139" ui.log

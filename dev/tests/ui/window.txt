@@ -48,6 +48,10 @@ wait 1500
 shot 11again
 quit
 #after same 01page 03beside
+#after rounded 05settings 140 187 1264 1685
+#after rounded 06display 140 187 1264 1685
+#after rounded 08face 140 187 1264 1685
+#after rounded 09fontagain 140 187 1264 1685
 #after same 01page 04closed
 #after ! same 01page 10closed
 #after same 10closed 11again

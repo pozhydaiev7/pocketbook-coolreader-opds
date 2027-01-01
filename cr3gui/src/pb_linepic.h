@@ -7,6 +7,7 @@
 #ifndef PB_LINEPIC_H_INCLUDED
 #define PB_LINEPIC_H_INCLUDED
 
+#include <crgui.h>
 #include <lvdrawbuf.h>
 #include <lvstring.h>
 #include <math.h>
@@ -166,6 +167,20 @@ inline int picSize(const lvRect & box)
     return side * 92 / 100;
 }
 
+/// The pixels of two millimetres on this screen, set at the start (300 dpi until then).
+inline int & picControlSize()
+{
+    static int size = 24;
+    return size;
+}
+
+/// The radius of the corners of a button, a field, a key: two millimetres, and no more than a third of its height, or a low
+/// button would be an oval (the owner chose it beside the corners of the windows, CRGUIWindowManager::windowRadius).
+inline int picRadius(int height)
+{
+    return picControlSize() < height / 3 ? picControlSize() : height / 3;
+}
+
 /// A frame with round corners, t pixels thick, over a light background.
 inline void picFrame(LVDrawBuf & buf, const lvRect & rc, int radius, int t, lUInt32 color, lUInt32 back)
 {
@@ -183,12 +198,8 @@ inline void picFrame(LVDrawBuf & buf, const lvRect & rc, int radius, int t, lUIn
     // a quarter of a ring in each corner
     for (int y = 0; y < r; y++)
         for (int x = 0; x < r; x++) {
-            const float dx = r - (x + 0.5f), dy = r - (y + 0.5f), d = sqrtf(dx * dx + dy * dy);
-            float c = d - (r - t) + 0.5f;
-            const float out = r - d + 0.5f;
-            c = c < out ? c : out;
-            c = c < 0 ? 0 : (c > 1 ? 1 : c);
-            const int level = (int)(c * 15 + 0.5f);
+            int level, outside;
+            crRoundCorner(x, y, r, t, level, outside);
             if (level == 0)
                 continue;
             lUInt32 v = 0;

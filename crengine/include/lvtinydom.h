@@ -2057,6 +2057,9 @@ public:
     }
     /// returns mark middle point for single line mark, or start point for multiline mark
     lvPoint getMiddlePoint();
+    /// How far the point is from the nearest edge of the mark, 0 inside it: of a word divided between two lines, from the
+    /// nearer half of it. The y is that of the line, as ldomXPointer::toPoint() gives it.
+    int distanceFrom( int x, int y ) const;
     /// returns distance (dx+dy) from specified point to middle point
     int calcDistance( int x, int y, MoveDirection dir );
     /// returns true if intersects specified line rectangle

@@ -83,6 +83,12 @@ enum CRPbCommands {
     PB_CMD_BOOKMARK_NEW,
     PB_CMD_BOOKMARK_NAME_APPLY,
     PB_CMD_BOOKMARK_NAME_CANCEL,
+    // The comment of a citation of the open book is typed: the parameter is the number of the
+    // citation in the bookmarks of the book, + PB_QUOTE_FROM_LIST when the list is shown again after
+    // it. From the keyboard: confirmed (_APPLY; an empty text takes the comment off), or left.
+    PB_CMD_QUOTE_COMMENT,
+    PB_CMD_QUOTE_COMMENT_APPLY,
+    PB_CMD_QUOTE_COMMENT_CANCEL,
     // "Reset the file associations" of the settings (pb_openwith.h): asks, then takes the
     // program out of the list of the reader
     PB_CMD_OPENWITH_RESET,
@@ -183,7 +189,7 @@ enum CRPbCommands {
 
 #define PB_CR3_CACHE_SIZE (0x100000 * 64)
 
-#define CR_PB_VERSION "0.0.9.4-opds-alpha1"
+#define CR_PB_VERSION "0.0.9.4-opds-alpha2"
 #define CR_PB_BUILD_DATE "2026-12-31"
 
 // Two switches for a package handed to a tester by hand and not published (the colour line had
@@ -318,10 +324,30 @@ bool pbQuestionIsOpen();
 // Called by the handler of a menu of the firmware (OpenMenu) with the index the firmware gives:
 // when the menu was closed without a choice (index <= 0), the tap that closed it is not acted on
 // where the firmware gives it, or its lift, to the program too.
-void pbFirmwareMenuClosed(int index);
 
 // Opens the firmware on-screen keyboard safely from a CR3 menu command (see CRPocketBookKeyboardWindow).
 // The handler gets the entered text, or an empty string/NULL on cancel.
+/// where the status line stood when it was turned off (the values of PROP_STATUS_LINE): the action that turns it on puts it
+/// there again
+#define PROP_POCKETBOOK_STATUS_PLACE "cr3.pocketbook.status.place"
+// the font of the menus: a size in pixels, 0 the usual one; 1 bold + 2 slanted
+#define PROP_POCKETBOOK_MENU_FONT_SIZE "cr3.pocketbook.menu.font.size"
+#define PROP_POCKETBOOK_MENU_FONT_STYLE "cr3.pocketbook.menu.font.style"
+class CRGUIWindowManager;
+/// the sizes the font of the menus may have on this screen
+void pbMenuFontRange(CRGUIWindowManager * wm, int & least, int & usual, int & most);
+/// the size in use
+int pbMenuFontSize();
+/// gives the font of the settings to the menus; those on the screen are laid out again by their owner
+void pbApplyMenuFont(CRGUIWindowManager * wm, CRPropRef props);
+/// the value of PROP_STATUS_LINE that action gives: off, or where the line was
+int pbStatusLineToggled();
+#define PB_QUOTE_FROM_LIST 100000
+/// the longest comment of a citation, in bytes
+#define PB_QUOTE_COMMENT_MAX 900
+/// "Set or delete the bookmark" on a page whose bookmark has a name: the name was typed and would be lost by a tap. Asks,
+/// and sends PB_CMD_UNSET_BOOKMARK on a yes.
+void pbAskUnmark(const lString32 & name);
 void pbOpenKeyboard(const char * title, char * buffer, int maxlen, void (*handler)(char *), int flags = 0);
 /// The box for the number of a page, from 1, with the number of this page in it. now: over the touch menu,
 /// which has closed itself; otherwise the box waits for the end of the touch that asked for it.
@@ -363,6 +389,10 @@ void pbCommandForBookZone(int zone, CRPropRef props, bool longTap, int & command
 bool pbTouchReleaseTaken();
 // True while two fingers are on the screen.
 bool pbTwoFingersDown();
+/// how far apart or together two fingers go, pixels, before it is a pinch: 3 mm. A palm beside the finger does not move.
+int pbPinchMoves();
+/// two fingers are on the glass and the pinch is on: a finger that moves sets no light
+bool pbPinching();
 // The places of the two fingers on the screen; false when there are not two.
 bool pbTwoFingersAt(int & x1, int & y1, int & x2, int & y2);
 // Night mode as the reader sees it: the page of a book is darker than its text.

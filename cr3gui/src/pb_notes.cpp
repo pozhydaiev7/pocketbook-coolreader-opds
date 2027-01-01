@@ -4,6 +4,7 @@
 #include "pb_notes.h"
 
 #include <cri18n.h>
+#include <fb2def.h>
 #include <string>
 #include <vector>
 
@@ -72,11 +73,18 @@ bool saysNote(ldomNode * node)
 /// The element says that it holds notes: a chapter of them, no note itself.
 bool holdsNotes(ldomNode * node)
 {
-    static const char * const bodies[] = { "notes", "comments", "footnotes", NULL };
+    static const char * const bodies[] = { "notes", "comments", "footnotes", "endnotes", "\xD0\xBF\xD1\x80\xD0\xB8\xD0\xBC\xD0\xB5\xD1\x87\xD0\xB0\xD0\xBD\xD0\xB8\xD1\x8F",
+                                           "\xD1\x81\xD0\xBD\xD0\xBE\xD1\x81\xD0\xBA\xD0\xB8", "\xD0\xBA\xD0\xBE\xD0\xBC\xD0\xBC\xD0\xB5\xD0\xBD\xD1\x82\xD0\xB0\xD1\x80\xD0\xB8\xD0\xB8", NULL };   // (notes, footnotes, comments in Russian)
     static const char * const types[] = { "footnotes", "endnotes", "rearnotes", NULL };
     static const char * const roles[] = { "doc-footnotes", "doc-endnotes", NULL };
-    if (node->getNodeName() == "body")
-        return nameIn(attribute(node, "name"), bodies);
+    if (node->getNodeName() == "body") {
+        // (by its bytes: a Russian name is not one of the 8-bit texts the engine compares with)
+        const lString8 name = UnicodeToUtf8(attribute(node, "name").lowercase());
+        for (const char * const * n = bodies; *n != NULL; n++)
+            if (name == *n)
+                return true;
+        return false;
+    }
     return hasWord(attribute(node, "type"), types) || hasWord(attribute(node, "role"), roles);
 }
 
@@ -89,12 +97,41 @@ ldomNode * notesAround(ldomNode * node)
     return NULL;
 }
 
-/// The mark without brackets and dots: "[1]" is "1", "2)" is "2".
+bool isInside(ldomNode * node, ldomNode * block)
+{
+    for (; node != NULL && !node->isNull(); node = node->isRoot() ? NULL : node->getParentNode())
+        if (node == block)
+            return true;
+    return false;
+}
+
+/// The note as the engine has found it when the book was parsed, for the bottom of the page: marked by booknotes.cpp
+/// (NoteBody), or by fb2.css for <body name="notes">. It knows more ways to mark a note than what is asked here, and looks at
+/// all the links of the book at once. NULL: it has found none around the place.
+ldomNode * foundNote(ldomNode * dest)
+{
+    for (ldomNode * n = dest; n != NULL && !n->isNull() && !n->isRoot() && !isBody(n); n = n->getParentNode()) {
+        if (!n->isElement())
+            continue;
+        if (n->hasAttribute(attr_NoteBody))
+            return n;
+        css_style_ref_t style = n->getStyle();
+        if (!style.isNull() && STYLE_HAS_CR_HINT(style, FOOTNOTE_INPAGE))
+            return n;
+    }
+    return NULL;
+}
+
+/// The mark without brackets and dots: "[1]" is "1", "2)" is "2", a raised sign for a digit is the digit.
 lString32 bareMark(const lString32 & text)
 {
     lString32 bare;
     for (int i = 0; i < text.length(); i++) {
-        const lChar32 c = text[i];
+        lChar32 c = text[i];
+        if (c == 0xB9 || c == 0xB2 || c == 0xB3)
+            c = c == 0xB9 ? '1' : c == 0xB2 ? '2' : '3';
+        else if (c == 0x2070 || (c >= 0x2074 && c <= 0x2079))
+            c = '0' + (c - 0x2070);
         if (c > ' ' && c != 0xA0 && c != '[' && c != ']' && c != '(' && c != ')' && c != '{' && c != '}' && c != '.' && c != ':')
             bare << c;
     }
@@ -256,8 +293,10 @@ bool pbNoteOf(LVDocView * view, ldomXRange * link, PbNote & note)
         return false;
     ldomDocument * doc = view->getDocument();
     ldomNode * dest = doc->getNodeById(doc->getAttrValueIndex(note.link.substr(1).c_str()));
-    if (dest == NULL || dest->isNull() || !dest->isElement() || isBody(dest))
+    if (dest == NULL || dest->isNull() || !dest->isElement() || isBody(dest)) {
+        CRLog::info("footnote: the link %s leads to no place inside the text", UnicodeToUtf8(note.link).c_str());
         return false;
+    }
     ldomNode * a = link->getStart().getNode();
     while (a != NULL && !a->isNull() && !(a->isElement() && a->getNodeName() == "a"))
         a = a->isRoot() ? NULL : a->getParentNode();
@@ -266,14 +305,39 @@ bool pbNoteOf(LVDocView * view, ldomXRange * link, PbNote & note)
     note.mark = a->getText();
     note.mark.trim();
     const lString32 mark = bareMark(note.mark);
+    // Why a link is taken for none is told in the log: a book of a reader with notes of another kind is not at hand.
+    struct Told {
+        const PbNote & note;
+        const char * why;
+        ~Told()
+        {
+            if (why != NULL)
+                CRLog::info("footnote: the link %s (\"%s\") is taken for no note: %s", UnicodeToUtf8(note.link).c_str(),
+                            UnicodeToUtf8(note.mark.substr(0, 20)).c_str(), why);
+        }
+    } told = { note, NULL };
+
+    ldomNode * found = foundNote(dest);
+    if (found != NULL && !isInside(a, found)) {
+        Writer writer(mark, NOTE_LONGEST);
+        writer.node(found);
+        note.body = writer.result();
+        if (!writer.tooLong() && !note.body.empty())
+            return true;
+    }
 
     // what holds the note: the place the link leads to may be an anchor inside it
     ldomNode * block = dest;
     while (!isBlock(block)) {
         block = block->getParentNode();
-        if (block == NULL || block->isNull() || isBody(block))
+        if (block == NULL || block->isNull() || isBody(block)) {
+            told.why = "no paragraph around its place";
             return false;
+        }
     }
+    // (the number of a note in its title, <title><p id="n1">1</p></title>: the title is what the note follows)
+    while (!isHeading(block) && block->getParentNode() != NULL && !block->getParentNode()->isNull() && isHeading(block->getParentNode()))
+        block = block->getParentNode();
     const bool heading = isHeading(block);
 
     // The book says so: the link is marked as one to a note, or it leads to a note, or into what holds notes, from outside of
@@ -282,16 +346,20 @@ bool pbNoteOf(LVDocView * view, ldomXRange * link, PbNote & note)
     static const char * const linkTypes[] = { "note", "noteref", NULL };
     static const char * const linkRoles[] = { "doc-noteref", NULL };
     bool said = hasWord(attribute(a, "type"), linkTypes) || hasWord(attribute(a, "role"), linkRoles);
-    if (holdsNotes(dest) && !saysNote(dest))
+    if (holdsNotes(dest) && !saysNote(dest)) {
+        told.why = "it leads to the chapter of the notes";
         return false;
+    }
     if (!said && !heading) {
         ldomNode * notes = notesAround(dest);
         said = notes != NULL && notesAround(a) != notes;
     }
     // Most EPUB files say nothing. A note then: a short mark that leads forward to a short text which is no heading (the rest
     // is asked when the text is known). What can be told without the text comes first: this is asked at every tap on a link.
-    if (!said && (heading || !looksLikeMark(mark) || ldomXPointerEx(a, 0).compare(ldomXPointerEx(dest, 0)) >= 0))
+    if (!said && (heading || !looksLikeMark(mark) || ldomXPointerEx(a, 0).compare(ldomXPointerEx(dest, 0)) >= 0)) {
+        told.why = heading ? "it leads to a heading" : !looksLikeMark(mark) ? "its text is no number and no sign" : "it leads back";
         return false;
+    }
     Writer writer(mark, said ? NOTE_LONGEST : NOTE_GUESSED_LONGEST);
     writer.node(block);
     // A note whose number stands in a paragraph or a heading of its own: what follows, up to the next place that is led to.
@@ -305,11 +373,13 @@ bool pbNoteOf(LVDocView * view, ldomXRange * link, PbNote & note)
             writer.node(next);
         }
     }
+    told.why = writer.tooLong() ? "the text is too long" : "there is no text";
     if (writer.tooLong())
         return false;
     note.body = writer.result();
     if (note.body.empty())
         return false;
+    told.why = NULL;
     if (said)
         return true;
     // The mark is raised, or in brackets, or the text begins with it. (The numbers of the pages in a list of them and the
@@ -317,8 +387,10 @@ bool pbNoteOf(LVDocView * view, ldomXRange * link, PbNote & note)
     if (isRaised(a) || (note.mark.length() > 2 && (note.mark[0] == '[' || note.mark[0] == '(')))
         return true;
     lString32 begins = bareMark(block->getText().substr(0, 12));
-    return begins.startsWith(mark) && (begins.length() == mark.length() || begins[mark.length()] < '0'
-                                       || begins[mark.length()] > '9');
+    if (begins.startsWith(mark) && (begins.length() == mark.length() || begins[mark.length()] < '0' || begins[mark.length()] > '9'))
+        return true;
+    told.why = "the number is not raised and the text does not begin with it";
+    return false;
 }
 
 bool pbNoteAt(LVDocView * view, const lvPoint & pt, int reach, PbNote & note)

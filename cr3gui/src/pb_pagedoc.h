@@ -113,6 +113,10 @@ public:
     /// No pictures for a frame turned by a small angle.
     std::vector<PbPixelRect> pictures;
     double pagePixels;
+    /// The photographs and drawings in the frame just drawn into px by render(), renderColor() or a strip of it: the night mode
+    /// leaves them as they are (pb_photos.h). May draw the page small, and clears pictures then.
+    void photosOf(int page, const unsigned char * px, int width, int height, int stride, int comps,
+                  std::vector<PbPixelRect> & photos);
     virtual PbPageDocKind kind() const = 0;
     virtual int pageCount() = 0;
     /// The size of a page; kept once asked.
@@ -225,6 +229,10 @@ protected:
         PbPageBox box;
     };
     std::vector<KeptBox> _boxes;
+    /// Whether the picture that is the page is paper (a scan) or a photograph, by page.
+    std::vector<std::pair<int, bool> > _papers;
+    /// The whole page drawn gray, width pixels wide (32..4 * width high); false when it cannot be.
+    bool smallPicture(int page, int width, std::vector<unsigned char> & small, int & height, PbPageView & view);
 
     struct KeptSkew {
         int page;

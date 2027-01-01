@@ -7,6 +7,7 @@
 #include <crgui.h>
 #include <vector>
 #include "cr3pocketbook.h"
+#include "pb_linepic.h"
 
 /// The button under a finger, -1: none.
 inline int pbButtonAt(const std::vector<lvRect> & buttons, int x, int y)
@@ -42,10 +43,7 @@ public:
             return;
         const lvRect & rc = buttons[_at];
         const int t = rc.height() / 20 + 1;
-        canvas->FillRect(rc.left, rc.top, rc.right, rc.top + t, 0x000000);
-        canvas->FillRect(rc.left, rc.bottom - t, rc.right, rc.bottom, 0x000000);
-        canvas->FillRect(rc.left, rc.top, rc.left + t, rc.bottom, 0x000000);
-        canvas->FillRect(rc.right - t, rc.top, rc.right, rc.bottom, 0x000000);
+        picFrame(*canvas, rc, picRadius(rc.height()), t, 0x000000, 0xFFFFFF);
     }
     /// The key table of a window with such a panel (keymaps.ini, [panel]); its own one where keys choose nothing.
     static CRGUIAcceleratorTableRef keysOf(CRGUIWindowManager * wm, CRGUIAcceleratorTableRef own)

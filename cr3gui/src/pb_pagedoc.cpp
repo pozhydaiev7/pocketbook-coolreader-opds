@@ -2243,6 +2243,68 @@ static bool pbContentOfPicture(const unsigned char * small, int W, int H, int & 
     return true;
 }
 
+bool PbPageDoc::smallPicture(int page, int width, std::vector<unsigned char> & small, int & height, PbPageView & view)
+{
+    PbPageSize size;
+    if (!pageSize(page, size))
+        return false;
+    height = (int)lrintf(size.height * width / size.width);
+    if (height < 32)
+        height = 32;
+    if (height > width * 4)
+        height = width * 4;
+    small.resize((size_t)width * height);
+    view = PbPageView();
+    view.cx = size.width * 0.5f;
+    view.cy = size.height * 0.5f;
+    view.zoom = width / size.width;
+    const float zoomY = height / size.height;
+    if (zoomY < view.zoom)
+        view.zoom = zoomY;
+    return render(page, view, &small[0], width, height, width);
+}
+
+void PbPageDoc::photosOf(int page, const unsigned char * px, int width, int height, int stride, int comps,
+                         std::vector<PbPixelRect> & photos)
+{
+    photos.clear();
+    // (a page of hundreds of small pictures: icons, letters; nothing to look at one by one)
+    if (pictures.empty() || pictures.size() > 200)
+        return;
+    std::vector<PbPixelRect> list(pictures);
+    const double whole = pagePixels;
+    pbJoinPictures(list);
+    const PbPixelRect all = pbPagePicture(list, whole);
+    bool paper = false;
+    if (!all.empty()) {
+        size_t i = 0;
+        while (i < _papers.size() && _papers[i].first != page)
+            i++;
+        if (i < _papers.size()) {
+            paper = _papers[i].second;
+        } else {
+            const PbPixelRect seen(std::max(all.x0, 0), std::max(all.y0, 0), std::min(all.x1, width), std::min(all.y1, height));
+            const bool cut = seen.area() < std::min(all.area(), whole) * 0.9;
+            std::vector<unsigned char> small;
+            PbPageView view;
+            int H = 0;
+            const int W = 512;
+            PbPixelRect there;
+            if (cut && smallPicture(page, W, small, H, view)) {
+                std::vector<PbPixelRect> smallList(pictures);
+                pbJoinPictures(smallList);
+                there = pbPagePicture(smallList, pagePixels);
+                there = PbPixelRect(std::max(there.x0, 0), std::max(there.y0, 0), std::min(there.x1, W), std::min(there.y1, H));
+            }
+            paper = there.empty() ? pbIsPaper(px, stride, comps, seen) : pbIsPaper(&small[0], W, 1, there);
+            if (_papers.size() >= 64)
+                _papers.erase(_papers.begin());
+            _papers.push_back(std::make_pair(page, paper));
+        }
+    }
+    pbPhotosOf(px, width, height, stride, comps, list, whole, paper, photos);
+}
+
 bool PbPageDoc::contentBox(int page, PbPageBox & box)
 {
     for (size_t i = 0; i < _boxes.size(); i++)
@@ -2261,20 +2323,10 @@ bool PbPageDoc::contentBox(int page, PbPageBox & box)
 
     // a small picture of the whole page is enough to see where its content is
     const int W = 256;
-    int H = (int)lrintf(size.height * W / size.width);
-    if (H < 32)
-        H = 32;
-    if (H > 1024)
-        H = 1024;
-    std::vector<unsigned char> small((size_t)W * H);
+    int H = 0;
+    std::vector<unsigned char> small;
     PbPageView view;
-    view.cx = size.width * 0.5f;
-    view.cy = size.height * 0.5f;
-    view.zoom = W / size.width;
-    const float zoomY = H / size.height;
-    if (zoomY < view.zoom)
-        view.zoom = zoomY;
-    if (render(page, view, &small[0], W, H, W)) {
+    if (smallPicture(page, W, small, H, view)) {
         int x0, y0, x1, y1, level;
         if (pbContentOfPicture(&small[0], W, H, x0, y0, x1, y1, level)) {
             // back from the small picture to the page: its middle is the middle of the page

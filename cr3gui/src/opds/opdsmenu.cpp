@@ -618,7 +618,7 @@ void OpdsItem::Draw(LVDrawBuf & buf, lvRect & rc, CRRectSkinRef skin, CRRectSkin
         // it is the same in every skin
         int margin = tf->getHeight() / 5;
         lvRect bar(r.left, r.top + margin, r.right, r.bottom - margin);
-        picFrame(buf, bar, tf->getHeight() / 3, std::max(2, tf->getHeight() / 18), 0x000000, 0xFFFFFF);
+        picFrame(buf, bar, picRadius(bar.height()), std::max(2, tf->getHeight() / 18), 0x000000, 0xFFFFFF);
         lString32 t = fitText(tf, _title, bar.width() - 2 * pad);
         tf->DrawTextString(&buf, bar.left + (bar.width() - textWidth(tf, t)) / 2,
                            bar.top + (bar.height() - tf->getHeight()) / 2,

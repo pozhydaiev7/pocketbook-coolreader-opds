@@ -191,6 +191,23 @@ static void quotes(const std::string & dir, const std::string & archive)
     load(after, file);
     CK("merged into the file: the same", after.getRecords().length() == 36 && find(after, "/a/q44.fb2")->quoteCount() == 1);
 
+    // taken out of the lists of the recent books: all of it stays, in the file too, with the records after it; read again, it is back
+    {
+        const int percent = percentOf(after, "/a/q3.fb2");
+        find(after, "/a/q3.fb2")->setUnlisted(true);
+        store(after, file);
+        CRFileHist unlisted;
+        load(unlisted, file);
+        CRFileHistRecord * three = find(unlisted, "/a/q3.fb2");
+        CK("out of the lists: no recent book, its place stays", three != NULL && three->isUnlisted() && !unlisted.isRecent(3) && unlisted.isRecent(4)
+           && percentOf(unlisted, "/a/q3.fb2") == percent);
+        CK("no record after it is lost", unlisted.getRecords().length() == after.getRecords().length());
+        unlisted.savePosition(u("/a/q3.fb2"), three->getFileSize(), three->getTitle(), three->getAuthor(), three->getSeries(), ldomXPointer());
+        CK("read again: back, the first one", find(unlisted, "/a/q3.fb2") == unlisted.getRecords()[0] && unlisted.isRecent(0));
+        find(after, "/a/q3.fb2")->setUnlisted(false);
+        store(after, file);
+    }
+
     // taken out of the recent books: the citations stay, the place goes
     find(after, "/a/q4.fb2")->forgetPlace();
     CRBookmark * mark = new CRBookmark();

@@ -11,7 +11,7 @@ mkdir -p "$OUT"
 # the sources are copied with LF line ends: the clone has CRLF
 T=/tmp/pagebench-src; rm -rf "$T"; mkdir -p "$T"
 for f in "$CLONE/cr3gui/src/pb_pagedoc.cpp" "$CLONE/cr3gui/src/pb_pagedoc.h" "$CLONE/cr3gui/src/pb_color.cpp" \
-        "$CLONE/cr3gui/src/pb_color.h" "$HERE/pagebench.cpp"; do
+        "$CLONE/cr3gui/src/pb_color.h" "$CLONE/cr3gui/src/pb_photos.h" "$HERE/pagebench.cpp"; do
     tr -d '\r' < "$f" > "$T/$(basename "$f")"
 done
 # (the messages to a file, the old tool removed first: see build_pdf2book.sh)

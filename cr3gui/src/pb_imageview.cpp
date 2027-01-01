@@ -324,6 +324,7 @@ bool PbImageWindow::onTouch(int x, int y, CRGUITouchEventType evType)
         _touchStart = lvPoint(x, y);
         _touchStarted = true;
         _pinching = false;
+        _pinchStart = 0;
         return true;
     }
     if (evType == CRTOUCH_MULTI_TOUCH) {
@@ -333,10 +334,11 @@ bool PbImageWindow::onTouch(int x, int y, CRGUITouchEventType evType)
         if (_touchStarted && pbTwoFingersAt(x1, y1, x2, y2)) {
             const float d = sqrtf((float)(x2 - x1) * (x2 - x1) + (float)(y2 - y1) * (y2 - y1));
             if (d >= 5) {
-                if (!_pinching) {
-                    _pinching = true;
+                if (_pinchStart <= 0)
                     _pinchStart = d;
-                }
+                // (a palm beside the finger does not move)
+                if (fabsf(d - _pinchStart) >= pbPinchMoves())
+                    _pinching = true;
                 _pinchNow = d;
             }
         }

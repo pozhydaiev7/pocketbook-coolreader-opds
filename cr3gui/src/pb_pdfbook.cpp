@@ -354,6 +354,30 @@ void pbRecentRecords(CRFileHist * history, LVArray<int> & list, bool withOpen)
             list.add(i);
 }
 
+bool pbRecentTakeOut(const lString32 & shown)
+{
+    // (a PDF read as a book is listed by the book made of it)
+    lString32 file = shown, source;
+    if (pbPdfBookIsMade(shown) && pbPdfBookSource(shown, source))
+        file = source;
+    struct TakeOut : public PbHistoryEdit {
+        const lString32 & file;
+        TakeOut(const lString32 & f) : file(f) { }
+        virtual int apply(CRFileHist & history)
+        {
+            int changed = 0;
+            LVPtrVector<CRFileHistRecord> & records = history.getRecords();
+            for (int i = 0; i < records.length(); i++)
+                if (!records[i]->isUnlisted() && pbRecentFile(records[i]) == file) {
+                    records[i]->setUnlisted(true);
+                    changed++;
+                }
+            return changed;
+        }
+    } edit(file);
+    return main_win->historyEdit(edit);
+}
+
 int pbPreviousRecord(CRFileHist * history)
 {
     LVArray<int> list;

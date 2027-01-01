@@ -140,6 +140,8 @@ with zipfile.ZipFile(sys.argv[1] + '/notes.epub', 'w', zipfile.ZIP_DEFLATED) as 
     z.writestr('n.xhtml', head % ('<p><a id="n1" href="a.xhtml">1</a> Короткая сноска из EPUB.</p><p id="n2">[2]</p><p>%s</p>' % long
         + '<section epub:type="endnotes" id="all"><h2 id="h">Примечания</h2><aside epub:type="footnote" id="n3"><p>Сноска EPUB 3.</p></aside></section>'))
 PY
+# KINDS=1: FB2 books that mark their notes in nineteen ways (mknotes.py), each alone and in a ZIP
+[ -n "$KINDS" ] && mkdir -p Books/kinds && python3 -I "$(dirname "$0")/mknotes.py" Books/kinds
 # PDF2=1: a folder with two PDF files and a book alone
 [ -n "$PDF2" ] && mkdir -p Books/Pdf && cp $B/mc.pdf Books/Pdf/ && cp $B/mc.pdf Books/Pdf/mc2.pdf && cp $B/lab.fb2 Books/Pdf/book.fb2
 true

@@ -17,7 +17,7 @@ wait 1200
 shot 03left
 tap 702 900
 wait 700
-tap 702 1620
+tap 702 1528
 wait 1200
 shot 04number
 type 100

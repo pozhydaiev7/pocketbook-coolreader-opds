@@ -1,6 +1,7 @@
 /*
  * The file manager of CoolReader on PocketBook. See pb_filemgr.h.
  */
+#include "pb_popup.h"
 #include "pb_busy.h"
 #include "pb_filemgr.h"
 
@@ -205,7 +206,6 @@ void fmScanTimer()
 
 void fmContextChosen(int index)
 {
-    pbFirmwareMenuClosed(index);
     PbFileManager::instance().contextChosen(index);
 }
 
@@ -231,7 +231,6 @@ void fmKindsTimer()
 
 void fmKindChosen(int index)
 {
-    pbFirmwareMenuClosed(index);
     PbFileManager::instance().kindChosen(index);
 }
 
@@ -806,6 +805,7 @@ void FmItem::Draw(LVDrawBuf & buf, lvRect & rc, CRRectSkinRef skin, CRRectSkinRe
         lString32 text;
         LVFontRef font;
         bool gray;
+        lString32 aside;    // at the right end of the line, whole: the text gives way to it
         Line(const lString32 & t, LVFontRef f, bool g) : text(t), font(f), gray(g) {}
     };
     std::vector<Line> lines;
@@ -815,9 +815,12 @@ void FmItem::Draw(LVDrawBuf & buf, lvRect & rc, CRRectSkinRef skin, CRRectSkinRe
         lString32 info = e.authors;
         if (e.percent >= 0)
             info << (info.empty() ? lString32() : lString32(DOT)) << num(e.percent / 100) << "%";
-        if (!e.kind.empty())
-            info << (info.empty() ? lString32() : lString32(DOT)) << u32(e.kind);
         lines.push_back(Line(info, sf, true));
+        // the kind and the size as in the rows of one line: a long list of authors does not push them out
+        lString32 & aside = lines.back().aside;
+        aside = u32(e.kind);
+        if (e.size > 0)
+            aside << (aside.empty() ? "" : "  ") << sizeText(e.size);
     } else if (isBook) {
         if (!e.authors.empty())
             lines.push_back(Line(e.authors, sf, false));
@@ -897,7 +900,15 @@ void FmItem::Draw(LVDrawBuf & buf, lvRect & rc, CRRectSkinRef skin, CRRectSkinRe
         lUInt32 old = buf.GetTextColor();
         if (lines[i].gray)
             buf.SetTextColor(OPDSUI_LABEL_COLOR);
-        lString32 t = fitText(f, lines[i].text, tr.width());
+        int width = tr.width();
+        if (!lines[i].aside.empty()) {
+            const int aw = textWidth(f, lines[i].aside);
+            if (aw < width * 2 / 3) {   // (a narrow screen: the text comes first)
+                f->DrawTextString(&buf, tr.right - aw, y, lines[i].aside.c_str(), lines[i].aside.length(), U'?', NULL, false, 0);
+                width -= aw + f->getHeight();
+            }
+        }
+        lString32 t = fitText(f, lines[i].text, width);
         f->DrawTextString(&buf, tr.left, y, t.c_str(), t.length(), U'?', NULL, false, 0);
         buf.SetTextColor(old);
         y += f->getHeight() + gap;
@@ -1813,9 +1824,6 @@ void PbFileManager::showKindMenu()
     static std::string labels[PB_NET_KINDS];
     memset(kinds, 0, sizeof(kinds));
     int n = 0;
-    kinds[n].type = ITEM_HEADER;
-    kinds[n].text = (char *)_("Add a network folder");
-    n++;
     for (int k = 0; k < PB_NET_KINDS; k++) {
         const bool available = pbNetKindAvailable(k);
         labels[k] = pbNetKindName(k);
@@ -1828,7 +1836,7 @@ void PbFileManager::showKindMenu()
     }
     kinds[n].type = 0;
     _hold = true;
-    OpenMenu(kinds, 1, ScreenWidth() / 4, ScreenHeight() / 3, fmKindChosen);
+    pbPopup(_wm, kinds, 1, tr("Add a network folder"), fmKindChosen);
 }
 
 void PbFileManager::kindChosen(int index)
@@ -2757,7 +2765,7 @@ void PbFileManager::showContextMenu(int index)
         return;
     const Entry & e = _entries[index];
     _menuIndex = index;
-    // the items: 1 open, 2 information, 3 delete, 4 and 5 the favourites, 6 cancel, 7 send to a
+    // the items: 1 open, 2 information, 3 delete, 4 and 5 the favourites, 7 send to a
     // network folder (its submenu: 100 + the server), 8 the card of a server, 9 a server out of
     // the list, 10 download, 12 a new folder, 13 mark, 14 mark all, 15 copy, 16 move, 17 rename,
     // 18 the other panel, 19 the marks off, 20 the folder of the book, 21 the search
@@ -2816,6 +2824,11 @@ void PbFileManager::showContextMenu(int index)
         if (!isFile(index)) {
             // a row of the recent books
             const bool open = main_win != NULL && u32(e.path) == pbCurrentBookFile();
+#ifdef CR3_PAGEDOC
+            // (a tester was afraid of the row under it, which deletes the file; the open book would be back at once)
+            if (_place == PLACE_RECENT)
+                menu.add(22, _("Remove from recent books"), !open);
+#endif
             menu.add(3, _("Delete the book"), !open && e.path.find("@/") == std::string::npos);
         }
         // the book sent to a network folder: to the folder of it shown last
@@ -2854,12 +2867,10 @@ void PbFileManager::showContextMenu(int index)
         labels[3] = UnicodeToUtf8(other).c_str();
         menu.add(18, labels[3].c_str());
     }
-    // the menu left without a choice (the owner: a tap beside the menu is not seen as a way out)
-    context[n].type = ITEM_ACTIVE; context[n].index = 6; context[n].text = (char *)_("Cancel"); n++;
     context[n].type = 0;
     // the rows are not drawn again under the menu
     _hold = true;
-    OpenMenu(context, 1, ScreenWidth() / 4, fmMenu->selectedRowTop(), fmContextChosen);
+    pbPopup(_wm, context, 1, e.title.empty() ? u32(e.name) : e.title, fmContextChosen);
 }
 
 void PbFileManager::contextChosen(int index)
@@ -2889,6 +2900,7 @@ void PbFileManager::contextChosen(int index)
     case 19: command = PB_FM_CMD_MARK_NONE; break;
     case 20: command = PB_FM_CMD_TO_FOLDER; break;
     case 21: command = PB_FM_CMD_FIND; break;
+    case 22: command = PB_FM_CMD_UNLIST; break;
     default:
         if (index >= 100 && index < 100 + PB_NET_MAX_SERVERS) {
             command = PB_FM_CMD_UPLOAD_TO;
@@ -3572,6 +3584,18 @@ bool PbFileManager::onCommand(CRGUIWindowManager * wm, int command, int params)
         }
         showList(wm);
         return true;
+#ifdef CR3_PAGEDOC
+    case PB_FM_CMD_UNLIST:
+        if (params >= 0 && params < (int)_entries.size()) {
+            if (pbRecentTakeOut(u32(_entries[params].path)))
+                _entries.erase(_entries.begin() + params);
+            else
+                pbMessageLater(ICON_WARNING, "CoolReader", _("The file cannot be written."), 4000);
+            clearThumbs();
+        }
+        showList(wm);
+        return true;
+#endif
     case PB_FM_CMD_NEW_FOLDER:
         typeText(TYPE_NEW_FOLDER, _("Name of the new folder"), std::string());
         return true;

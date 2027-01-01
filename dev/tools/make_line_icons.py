@@ -143,7 +143,7 @@ class Sheet:
         s = 4
         b = Image.new('L', (self.w * s, self.h * s), 0)
         t = max(2, self.h // 40)
-        ImageDraw.Draw(b).rounded_rectangle([t * s, t * s, (self.w - t) * s - 1, (self.h - t) * s - 1], self.h * s // 6, outline=255, width=t * s)
+        ImageDraw.Draw(b).rounded_rectangle([t * s, t * s, (self.w - t) * s - 1, (self.h - t) * s - 1], self.h * s // 4, outline=255, width=t * s)
         self.m = ImageChops.lighter(self.m, b.resize((self.w, self.h), Image.LANCZOS))
         return self
     def opaque(self, level=0):
@@ -160,7 +160,7 @@ class Sheet:
         p = Image.new('L', (self.w * s, self.h * s), 0)
         side = min(self.w, self.h) * s
         x, y, gap, t = (self.w * s - side) // 2, (self.h * s - side) // 2, side // 24, max(2 * s, side // 40)
-        ImageDraw.Draw(p).rounded_rectangle([x + gap, y + gap, x + side - gap - 1, y + side - gap - 1], side // 5, outline=255, width=t)
+        ImageDraw.Draw(p).rounded_rectangle([x + gap, y + gap, x + side - gap - 1, y + side - gap - 1], side // 4, outline=255, width=t)
         self.m = ImageChops.lighter(self.m, p.resize((self.w, self.h), Image.LANCZOS))
         return self.clear() if clear else self.opaque()
 

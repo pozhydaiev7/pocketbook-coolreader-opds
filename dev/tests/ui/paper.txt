@@ -8,7 +8,7 @@ shot 1page
 tap 702 900
 wait 900
 shot 2menu
-tap 702 1620
+tap 702 1528
 wait 1200
 type 40
 wait 1800

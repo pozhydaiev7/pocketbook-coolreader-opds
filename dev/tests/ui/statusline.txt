@@ -1,0 +1,16 @@
+# the action of a tap zone (1) turns the status line off and on again where it was: at the bottom
+wait 4500
+tap 1300 900
+wait 1500
+shot 0bottom
+tap 100 200
+wait 1500
+shot 1off
+tap 100 200
+wait 1500
+shot 2again
+quit
+#after ! same 0bottom 1off
+#after same 0bottom 2again
+#after grep -q "^window.status.line=1" after/system/config/cr3/cr3.ini
+#after ! grep -q "exit 139" ui.log

@@ -1,0 +1,9 @@
+# a link that is no note leads to its place, no window opens (mknotes.py)
+wait 4500
+shot 00page
+tap 88 158
+wait 2000
+shot 01gone
+quit
+#after ! same 00page 01gone
+#after ! grep -q "exit 139" ui.log

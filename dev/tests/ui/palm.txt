@@ -1,0 +1,10 @@
+# a finger that stands on a word with the palm beside it: a long tap the firmware does not tell of; then a plain long tap
+wait 3000
+shot 1page
+palm 600 700
+wait 2500
+shot 2word
+quit
+#after ! part 1page 2word 0 60 1404 1872
+#after grep -q "a long tap the firmware has not told of" after/cr3log.log
+#light 1page 2word

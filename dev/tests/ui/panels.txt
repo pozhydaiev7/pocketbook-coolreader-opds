@@ -1,0 +1,52 @@
+# the windows that stand at the bottom of a page, one after the other (looked at with the status line at the top and at the bottom)
+wait 4500
+tap 1300 900
+wait 900
+tap 1300 900
+wait 1500
+shot 00page
+long 400 900
+wait 1800
+shot 01dict
+tap 900 300
+wait 1200
+shot 02word
+tap 1331 1115
+wait 1500
+shot 03page
+tap 200 1700
+wait 1500
+tap 500 500
+wait 900
+shot 04quote
+tap 60 1820
+wait 1200
+shot 05page
+tap 702 900
+wait 1200
+shot 06menu
+tap 702 1000
+wait 1200
+shot 07page
+tap 1300 900
+wait 1200
+tap 1300 900
+wait 1200
+tap 1300 900
+wait 1200
+long 700 1500
+wait 1800
+shot 08dictlow
+tap 1331 60
+wait 1500
+shot 09page
+tap 100 200
+wait 1200
+type дом
+wait 2500
+shot 10search
+quit
+#after same 00page 03page
+#after same 00page 05page
+#after same 00page 07page
+#after ! grep -q "exit 139" ui.log

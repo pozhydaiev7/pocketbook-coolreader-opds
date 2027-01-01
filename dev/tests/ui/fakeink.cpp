@@ -9,6 +9,7 @@
 #include <pthread.h>
 #include <sys/syscall.h>
 #include <sys/time.h>
+#include <fcntl.h>
 #include <unistd.h>
 #include <inkview.h>
 #include <ft2build.h>
@@ -243,6 +244,9 @@ static bool runTimers()
 }
 
 static iv_mtinfo touch[5];
+// after every event of a finger the firmware says how many of them are on the glass (a record of a reader, dev/probe)
+static int frame;
+static void sync(int fingers) { post(EVT_MTSYNC, frame++ % 10, fingers); }
 static long long resume;
 static long long lastUpdate;
 static std::deque<std::string> later;   // the parts of a touch
@@ -289,7 +293,7 @@ static void command(const std::string & line)
     if (w == "quit") { post(EVT_EXIT); quit = true; return; }
     if (w == "longkey") { post(EVT_KEYDOWN, a, 0); post(EVT_KEYREPEAT, a, 1); post(EVT_KEYUP, a, 1); return; }
     if (w == "key") { post(EVT_KEYDOWN, a, 0); post(EVT_KEYUP, a, 0); return; }
-    if (w == "tap" || w == "long" || w == "swipe") {
+    if (w == "tap" || w == "long" || w == "swipe" || w == "drag") {
         if (open_ == MESSAGE) { closeWindow(); post(EVT_SHOW); }
         else if (open_ != NONE) { say("FAIL: a touch while a window of the firmware (%d) is open", open_); return; }
         // (a name may begin with a number: a place is numbers and nothing else)
@@ -300,9 +304,22 @@ static void command(const std::string & line)
         char s[96];
         snprintf(s, sizeof(s), ".down %d %d", a, b); later.push_back(s);
         if (w == "long") { later.push_back(".pause 650"); snprintf(s, sizeof(s), ".long %d %d", a, b); later.push_back(s); }
-        if (w == "swipe") for (int i = 1; i <= 4; i++) { snprintf(s, sizeof(s), ".move %d %d", a + (c - a) * i / 4, b + (d - b) * i / 4); later.push_back(s); a += 0; }
+        if (w == "swipe" || w == "drag") for (int i = 1; i <= 4; i++) { snprintf(s, sizeof(s), "%s %d %d", w == "drag" ? ".lead" : ".move", a + (c - a) * i / 4, b + (d - b) * i / 4); later.push_back(s); a += 0; }
+        if (w == "drag") { resume = now(); return; }    // (the finger stays down: a picture of what is under it; "lift" takes it up)
         if (w == "swipe") snprintf(s, sizeof(s), ".up %d %d", c, d); else snprintf(s, sizeof(s), ".up %d %d", a, b);
         later.push_back(s);
+        resume = now();
+        return;
+    }
+    if (w == "lift") { later.push_back(std::string(".up ") + rest); resume = now(); return; }
+    if (w == "palm") {      // a finger that stands, with the palm beside it: the firmware says nothing of a long tap then
+        if (strspn(rest, "-0123456789 ") != strlen(rest)) { if (!onScreen(rest, a, b)) return; }
+        char s[96];
+        snprintf(s, sizeof(s), ".down %d %d", a, b); later.push_back(s);
+        snprintf(s, sizeof(s), ".two %d %d %d %d", a, b, a + 500, b + 700);
+        for (int i = 0; i < 30; i++) later.push_back(s);
+        later.push_back(".two 0 0 0 0");
+        snprintf(s, sizeof(s), ".up %d %d", a, b); later.push_back(s);
         resume = now();
         return;
     }
@@ -317,17 +334,50 @@ static void command(const std::string & line)
     }
     if (w == ".two") {
         touch[0].active = touch[1].active = c != 0; touch[0].x = a; touch[0].y = b; touch[1].x = c; touch[1].y = d;
-        if (c != 0) post(EVT_MTSYNC, a, b);
+        if (c != 0) sync(2);
         resume = now() + 40;
         return;
     }
+    if (w == "find" || w == ".find") {      // the screens of a list are turned until a row of this name is there
+        static int turned;
+        char names[2000] = "";
+        if (w == "find") turned = 0;
+        if (placeOf != NULL && placeOf(rest, &a, &b, names, sizeof(names))) { say("ok: found \"%s\"", rest); resume = now(); return; }
+        if (++turned > 9 || placeOf == NULL || !placeOf("@next", &a, &b, names, sizeof(names))) { say("FAIL: \"%s\" is on no screen of the list; there are: %s", rest, names); return; }
+        char s[96];
+        snprintf(s, sizeof(s), ".down %d %d", a, b); later.push_back(s);
+        snprintf(s, sizeof(s), ".up %d %d", a, b); later.push_back(s);
+        later.push_back(".pause 700"); later.push_back(".find " + std::string(rest)); resume = now();
+        return;
+    }
+    if (w == "home") {      // the home screen for so many ms, then the program again
+        post(EVT_BACKGROUND, 1, 0); later.push_back(".pause " + std::string(rest)); later.push_back(".return"); resume = now();
+        return;
+    }
+    if (w == ".return") { post(EVT_FOREGROUND, 1, 0); post(EVT_SHOW); return; }
     if (w == ".pause") { resume = now() + a; return; }
-    if (w == ".down") { post(EVT_POINTERDOWN, a, b); resume = now() + 60; return; }
-    if (w == ".move") { post(EVT_POINTERMOVE, a, b); resume = now() + 30; return; }
+    if (w == ".down") { post(EVT_POINTERDOWN, a, b); sync(1); resume = now() + 60; return; }
+    if (w == ".move") { post(EVT_POINTERMOVE, a, b); sync(1); resume = now() + 30; return; }
+    if (w == ".lead") { post(EVT_POINTERDRAG, a, b); sync(1); resume = now() + 30; return; }
     if (w == ".long") { post(EVT_POINTERLONG, a, b); resume = now() + 150; return; }
-    if (w == ".up") { post(EVT_POINTERUP, a, b); return; }
+    if (w == ".up") { post(EVT_POINTERUP, a, b); sync(0); return; }
     if (w == "menu") {      // a row of the menu by its text; "-": closed without a choice
-        if (open_ != MENU) { say("FAIL: no menu is open"); return; }
+        if (open_ != MENU) {        // the menu of a long tap is a window of the program
+            char names[2000] = "";
+            if (strcmp(rest, "-") == 0) strcpy(rest, "@close");
+            if (!getenv("UI_NO_TOUCH")) { command(std::string("tap ") + rest); return; }
+            // by keys: as many steps down as there are rows before it
+            if (placeOf == NULL || !placeOf(rest, &a, &b, names, sizeof(names))) { say("FAIL: no row \"%s\"; there are: %s", rest, names); return; }
+            char number[16];
+            int steps = 0, x, y;
+            for (int i = 1; i < 20; i++) {
+                snprintf(number, sizeof(number), "#%d", i);
+                if (placeOf(number, &x, &y, names, sizeof(names)) && x == a && y == b) { steps = i - 1; break; }
+            }
+            for (int i = 0; i < steps; i++) { post(EVT_KEYDOWN, 18, 0); post(EVT_KEYUP, 18, 0); }
+            post(EVT_KEYDOWN, 10, 0); post(EVT_KEYUP, 10, 0);
+            return;
+        }
         int index = -1;
         const std::string want = rest;
         for (size_t i = 0; i < items.size(); i++)
@@ -347,6 +397,12 @@ static void command(const std::string & line)
         iv_dialoghandler p = answerProc;
         closeWindow();
         if (p) p(a);
+        return;
+    }
+    if (w == "leave") {     // the keyboard is closed without a text
+        if (open_ != KEYS) { say("FAIL: no keyboard is open"); return; }
+        closeWindow();
+        if (keysProc) keysProc(NULL);
         return;
     }
     if (w == "type") {
@@ -380,7 +436,15 @@ static void crashed(int number, siginfo_t * info, void * context)
     const unsigned long * sp = (const unsigned long *)m.arm_sp;
     for (int i = 0, n = 0; i < 6000 && n < 260; i++)
         if (sp[i] > 0x10000 && sp[i] < 0x900000) { fprintf(stderr, " %08lx", sp[i]); n++; }
+    // (an abort at the very end: nothing of the loader or of malloc may be called; the addresses are named outside)
+    fprintf(stderr, "\nLIBS:");
+    for (int i = 0, n = 0; i < 700 && n < 150; i++)
+        if (sp[i] >= 0x900000 && (sp[i] >> 24) == (m.arm_pc >> 24)) { fprintf(stderr, " %08lx", sp[i]); n++; }
     fprintf(stderr, "\n");
+    char part[4096];
+    const int f = open("/proc/self/maps", O_RDONLY);
+    for (int n; f >= 0 && (n = read(f, part, sizeof(part))) > 0; )
+        write(2, part, n);
 }
 
 static void catchCrash()
@@ -405,7 +469,7 @@ static void step()
     if (!events.empty()) {
         const Event e = events.front();
         events.pop_front();
-        if (e.type >= EVT_POINTERUP && e.type <= EVT_POINTERMOVE) { touch[0].active = e.type != EVT_POINTERUP; touch[0].x = e.a; touch[0].y = e.b; }
+        if ((e.type >= EVT_POINTERUP && e.type <= EVT_POINTERMOVE) || e.type == EVT_POINTERDRAG) { touch[0].active = e.type != EVT_POINTERUP; touch[0].x = e.a; touch[0].y = e.b; }
         if (e.h) e.h(e.type, e.a, e.b);
         return;
     }
@@ -476,7 +540,8 @@ void OpenScreen() { setup(); if (header_font == NULL) header_font = OpenFont("Li
 icanvas * GetCanvas() { setup(); return &canvas; }
 int ScreenWidth() { setup(); return W; }
 int ScreenHeight() { setup(); return H; }
-int PanelHeight() { return (W < H ? W : H) / 14; }
+// (137 on a PB743G, 1404 x 1872, by a record of it; of the other screens nothing is known)
+int PanelHeight() { const int s = W < H ? W : H; return s == 1404 && !getenv("UI_DPI") ? 137 : s / 14; }
 // UI_DPI; by itself that of the readers with this many dots: 5, 6, 6, 7 and 7.8 inches
 int get_screen_dpi() { setup(); const int l = W > H ? W : H; return getenv("UI_DPI") ? atoi(getenv("UI_DPI")) : l <= 800 ? 200 : l <= 1024 ? 212 : 300; }
 // UI_DEPTH: the bits a pixel of the screen, 8 by itself
@@ -733,7 +798,12 @@ int ReadGSensor(int *, int *, int *) { return 0; }
 int access(const char * path, int mode) { return strstr(path, "/ebrmain/bin/net") ? 0 : syscall(SYS_access, path, mode); }
 int QueryNetwork() { return 0xFFFF; }
 int NetConnect(const char *) { return 0; }
-iv_mtinfo * GetTouchInfo() { return touch; }
+// (the reader of the record, firmware 6.8, has this one and no GetTouchInfo)
+iv_mtinfo * GetTouchInfoI(unsigned int i) { return i < 5 ? &touch[i] : NULL; }
+// UI_LIES=1: the reader lay on its side when the program started and is taken up two seconds later
+int GetGSensorOrientation() { return getenv("UI_LIES") && now() < 4600 ? 1 : 0; }
+int IsGSensorEnabled() { return getenv("UI_LIES") ? 1 : 0; }
+void SetGSensorEnabled(int) { }
 int GetFrontlightState() { return 50; }
 void SetFrontlightState(int) {}
 void SwitchFrontlightState() {}

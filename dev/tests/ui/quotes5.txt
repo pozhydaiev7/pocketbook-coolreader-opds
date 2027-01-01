@@ -1,4 +1,4 @@
-# a book with citations taken out of the recent books: it is not in that list any more, its citations stay
+# a book with citations taken out of the recent books: it is not in that list any more, its citations and its place stay
 wait 4000
 long 702 1200
 wait 1000
@@ -33,7 +33,7 @@ wait 1200
 shot 3recent
 long 500 175
 wait 1000
-menu Удалить запись
+menu Убрать из последних
 wait 1500
 shot 4deleted
 tap 40 40
@@ -49,4 +49,4 @@ quit
 #after ! grep -q "exit 139" ui.log
 #after ! same 3recent 4deleted
 #after [ "$(grep -o 'type="comment"' after/system/state/cr3/.cr3hist | wc -l)" = 5 ]
-#after python3 -I -c "t=open('after/system/state/cr3/.cr3hist',encoding='utf-8').read(); r=[x for x in t.split('<file>') if '>lab.fb2<' in x][0]; assert 'type=\"lastpos\" percent=\"0.00%\" timestamp=\"0\"' in r, r[:900]"
+#after python3 -I -c "t=open('after/system/state/cr3/.cr3hist',encoding='utf-8').read(); r=[x for x in t.split('<file>') if '>lab.fb2<' in x][0]; assert '<doc-unlisted>1' in r and 'type=\"lastpos\" percent=\"0.00%\"' not in r, r[:900]"

@@ -2,13 +2,13 @@
 # suite.sh day|night|both [part...]: the scripts of this folder on the program of the last build, 16 at a time
 # (AT_ONCE=n; a run works all the time, the clock jumps over its waits: more at once is not faster on 16 cores).
 # parts: windows, features, files, formats, screens, keys (a reader without a touch screen); all of them without a
-# part. Besides: crawl (every row of the groups of the settings, crawl.py), skins (the windows on every skin, upright and turned, skins.py). A line for every run; the pictures: ~/PBDEV/bench/ui/last-<name>/shots.
+# part. Besides: crawl (every row of the groups of the settings, crawl.py), skins (the windows on every skin, upright and turned, skins.py), exits (a book opened and closed sixty times). A line for every run; the pictures: ~/PBDEV/bench/ui/last-<name>/shots.
 # Books: ~/PBDEV/bench/books. For the formats also books of your own there: alice.mobi, alice-kf8.mobi, alice.html
 # (gutenberg.org, book 11), mc.pdf (any PDF with a text and pictures); a book that is not there is left out.
 D=$(cd "$(dirname "$0")" && pwd); R=$(cd "$D/../../.." && pwd); B=~/PBDEV/bench/books; W=${UI_WORK:-/tmp/ui-suite}; mkdir -p $W
 PORT=${UI_PORT:-8766}    # that of the catalog, the next one that of the positions; UI_WORK, UI_PORT: for two suites at a time
 mode=${1:-day}; shift
-# ONLY=name: the runs whose name begins so
+# ONLY=name: the runs whose name begins so. UI_EXTRA='window.status.line=1\n': a setting for every run (the line at the bottom)
 parts=${*:-windows features files formats screens keys}
 export D B W R UI_SUITE=1
 P0=~/PBDEV/sources/cr3-line-master
@@ -23,8 +23,8 @@ library() {
 # name|script|book|settings|variables of run.sh
 one() {
     IFS='|' read -r n script book extra vars <<< "$1"
-    extra=${extra//@/|}    # (the sign parts the columns here)
-    [ -n "$book" ] && [ -n "${book##diag-*}" ] && [ "$book" != paper.epub ] && [ "${book#Pdf/}" = "$book" ] && [ "${book#notes.}" = "$book" ] && [ "$book" != scan.pdf ] && [ ! -f "$B/$book" ] && { echo "$n: no book $book"; return; }
+    extra=$UI_EXTRA${extra//@/|}    # (the sign parts the columns here)
+    [ -n "$book" ] && [ -n "${book##diag-*}" ] && [ "$book" != paper.epub ] && [ "${book#Pdf/}" = "$book" ] && [ "${book#kinds/}" = "$book" ] && [ "${book#notes.}" = "$book" ] && [ "$book" != scan.pdf ] && [ ! -f "$B/$book" ] && { echo "$n: no book $book"; return; }
     [ -n "$vars" ] && export $vars
     if [ "$script" = nocontents ]; then     # book.txt for a book without contents: that step is left out
         sed '/^tap 358 50/,/^shot 08chapter/c tap 1300 700\nwait 1200' $D/book.txt | sed 's/^type a$/type DRINK/' | grep -v "07contents 08chapter" > $W/$n.txt; script=$W/$n.txt
@@ -55,6 +55,16 @@ features)
     K='app.tapzone.action.tap.1=PB_SET_BOOKMARK\napp.tapzone.action.tap.3=PB_UNSET_BOOKMARK\n'; G='cr3.pocketbook.files.start=2\ncr3.pocketbook.files.simple=2\ncr3.pocketbook.pages.newfile=0\napp.tapzone.action.tap.1=PB_FILE_MANAGER\n'
     echo "marksign|marksign|lab.fb2|$K|"; echo "marksign-pdf|marksign|mc.pdf|${K}cr3.pocketbook.pages.newfile=0\n|"
     echo "orient|orient|Pdf/book.fb2|${G}cr3.pocketbook.pages.orientation=1\n|PDF2=1"; echo "recent|recent|Pdf/book.fb2|${G}app.tapzone.action.tap.long.3=RECENT_BOOKS\n|PDF2=1"
+    M='app.tapzone.action.tap.1=PB_SET_BOOKMARK\napp.tapzone.action.tap.3=BOOKMARKS\n'
+    echo "marktoggle|marktoggle|lab.fb2|$M|"; echo "marktoggle-pdf|marktoggle|mc.pdf|${M}cr3.pocketbook.pages.newfile=0\n|"
+    echo "recentout|recentout|Pdf/book.fb2|${G}app.tapzone.action.tap.long.3=RECENT_BOOKS\n|PDF2=1"; echo 'comment|comment|paper.epub|app.tapzone.action.tap.3=CITES_LIST\n|PAPER=1'
+    M='app.tapzone.action.tap.1=SEARCH\napp.tapzone.action.tap.long.4=DICT\napp.tapzone.action.tap.long.8=DICT\n'; echo "panels|panels|lab.fb2|$M|DICT=1"; echo "panels-low|panels|lab.fb2|${M}window.status.line=1\nwindow.status.clock=0\n|DICT=1"
+    M='app.tapzone.action.tap.long.5=DICT\napp.tapzone.action.tap.long.7=DICT\napp.tapzone.action.tap.long.8=DICT\napp.tapzone.action.tap.long.9=DICT\n'; echo "dictword|dictword|lab.fb2|$M|DICT=1 CRLOG=TRACE"
+    M='app.tapzone.action.tap.1=PB_STATUS_LINE\nwindow.status.line=1\nwindow.status.clock=0\n'; echo "statusline|statusline|lab.fb2|$M|"; echo "statusline-pdf|statusline|mc.pdf|${M}cr3.pocketbook.pages.newfile=0\n|"
+    echo "commentpdf|commentpdf|Pdf/book.fb2|${G}app.tapzone.action.tap.3=ALL_CITES\n|PDF2=1"; echo 'smallcovers|smallcovers||cr3.pocketbook.files.start=2\ncr3.pocketbook.files.simple=0\ncr3.pocketbook.files.cover.size=0\n|'
+    for k in $(python3 -I $D/mknotes.py --names); do echo "nk-$k|$([ "${k#no-}" = "$k" ] && echo notekind || echo nonote)|kinds/$k.fb2.zip||KINDS=1"; done
+    echo "popup|popup||cr3.pocketbook.files.start=2\ncr3.pocketbook.files.simple=2\n|"; echo "popuphome|popuphome|lab.fb2|cr3.pocketbook.files.start=2\ncr3.pocketbook.files.simple=2\ncr3.pocketbook.net.server.0.kind=0\ncr3.pocketbook.net.server.0.name=Test\ncr3.pocketbook.net.server.0.url=127.0.0.1:1\n|"; echo "menufont|menufont|lab.fb2||"; echo "menustyle|menustyle|lab.fb2||"
+    echo 'palm|palm|lab.fb2|app.tapzone.action.tap.long.5=DICT\napp.tapzone.action.tap.long.4=DICT\n|DICT=1 CRLOG=INFO'; echo "lies|lies|lab.fb2|cr3.pocketbook.rotate_mode=0\n|CRLOG=INFO UI_LIES=1"
     echo "marks|marks|solovki.epub||"; echo 'quote|quote|paper.epub||PAPER=1'; echo 'paper|paper|paper.epub|window.status.pos.page.publisher=1\n|CRLOG=INFO PAPER=1'
     echo "links|links|solovki.epub||"
     echo "quotes|quotes|cr3-test-pictures.epub||QUOTES=1 CRLOG=INFO"; echo "quotes2|quotes2|cr3-test-pictures.epub||QUOTES=1 CRLOG=INFO"
@@ -66,6 +76,8 @@ features)
     echo "opds|opds|cr3-test-pictures.epub|$C|"; echo "parts|parts|cr3-test-pictures.epub|$C|"
     echo "lists|lists|lab.fb2||"; echo "lists2|lists2|cr3-test-pictures.epub|cr3.pocketbook.files.simple=2\n|QUOTES=1"; echo "window|window|lab.fb2||"
     echo "gotopage|gotopage|lab.fb2|$Z|"; echo "gotopage-pdf|gotopage|mc.pdf|${Z}cr3.pocketbook.pages.newfile=0\n|"; echo "zoom|zoom|mc.pdf|cr3.pocketbook.pages.newfile=0\n|"
+    # an enlarged photograph is a photograph at night too
+    echo "zoomphoto|zoomphoto|mc.pdf|cr3.pocketbook.pages.newfile=0\n|"
     echo 'sync|sync|solovki.epub|cr3.pocketbook.kosync.server=http://127.0.0.1:'$((PORT + 1))'\ncr3.pocketbook.kosync.user=tester\ncr3.pocketbook.kosync.key=0123456789abcdef0123456789abcdef\ncr3.pocketbook.kosync.enabled=1\n|';;
 files)
     F='cr3.pocketbook.files.start=2\ncr3.pocketbook.files.simple=2\n'
@@ -89,7 +101,9 @@ keys)
     for s in book marks; do echo "keys_$s|keys_$s|pg1342.epub||$K"; done; echo "keys_picture|keys_picture|cr3-test-pictures.epub||$K"
     echo "keys_pdf|keys_pdf|mc.pdf|cr3.pocketbook.pages.newfile=0\n$KM|$K"; echo "keys_panels|keys_panels|mc.pdf|cr3.pocketbook.pages.newfile=0\n|$K"
     for s in files long; do echo "keys_$s|keys_$s||cr3.pocketbook.files.start=2\ncr3.pocketbook.files.simple=2\n|$K SD=1"; done;;
+exits) for i in $(seq 10 69); do echo "exit-$i|notekind|kinds/usual.fb2.zip||KINDS=1"; done;;   # a fault of the last moment comes once in a hundred
 skins) python3 -I $D/skins.py $W/skins; cat $W/skins/list;;
+fontends) python3 -I $D/fontends.py $W/fontends; cat $W/fontends/list;;
 crawl) python3 -I $D/crawl.py $W/crawl > /dev/null; for f in $W/crawl/c-*.txt; do echo "$(basename $f .txt)|$f|cr3-test-pictures.epub||"; done;;
 esac; done; } | grep "^${ONLY:-}" > $W/list
 [ -f $B/long.fb2 ] || python3 -I - $B/lab.fb2 $B/long.fb2 <<'PY'

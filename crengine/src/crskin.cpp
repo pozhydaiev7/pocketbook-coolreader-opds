@@ -865,8 +865,37 @@ lvPoint CRWindowSkin::getWindowSize( const lvPoint & clientSize )
     return lvPoint( clientSize.x + borders.left + borders.right + tsz.x, clientSize.y + borders.top + borders.bottom + tsz.y );
 }
 
+static struct { int size; bool bold, italic; int stamp; } s_menuFont = { 0, false, false, 0 };
+
+void crSetMenuFont( int size, bool bold, bool italic )
+{
+    if ( size == s_menuFont.size && bold == s_menuFont.bold && italic == s_menuFont.italic )
+        return;
+    s_menuFont.size = size;
+    s_menuFont.bold = bold;
+    s_menuFont.italic = italic;
+    s_menuFont.stamp++;
+}
+
+bool crMenuFontChosen() { return s_menuFont.size > 0 || s_menuFont.bold || s_menuFont.italic; }
+
+LVFontRef CRSkinnedItem::getFontToFit( const lString32 & text, int width )
+{
+    LVFontRef font = getFont();
+    if ( font.isNull() || _menuPart != MENU_LABEL || !crMenuFontChosen() || width < 10 )
+        return font;
+    const int w = font->getTextWidth( text.c_str(), text.length() );
+    if ( w <= width )
+        return font;
+    const int size = font->getSize(), fits = size * width / w - 1, least = size * 6 / 10;
+    return fontMan->GetFont( fits > least ? fits : least, font->getWeight(), font->getItalic() != 0, css_ff_sans_serif, font->getTypeFace() );
+}
+
 CRSkinnedItem::CRSkinnedItem()
-:   _textcolor( 0x000000 )
+:   _menuPart( NOT_MENU )
+,   _menuLabelSize( 0 )
+,   _menuStamp( 0 )
+,   _textcolor( 0x000000 )
 ,   _fontFace("Arial")
 ,   _fontSize( 24 )
 ,   _fontBold( false )
@@ -916,8 +945,20 @@ void CRSkinnedItem::setFontItalic( bool italic )
 
 LVFontRef CRSkinnedItem::getFont()
 {
+    if ( _menuPart != NOT_MENU && _menuStamp != s_menuFont.stamp ) {
+        _font.Clear();
+        _menuStamp = s_menuFont.stamp;
+    }
     if ( _font.isNull() ) {
-        _font = fontMan->GetFont( _fontSize, _fontBold ? 700 : 400, _fontItalic, css_ff_sans_serif, UnicodeToUtf8(_fontFace) );
+        int size = _fontSize;
+        bool bold = _fontBold, italic = _fontItalic;
+        if ( _menuPart != NOT_MENU && s_menuFont.size > 0 )
+            size = _menuPart == MENU_LABEL || _menuLabelSize < 1 ? s_menuFont.size : _fontSize * s_menuFont.size / _menuLabelSize;
+        if ( _menuPart == MENU_LABEL ) {
+            bold = bold || s_menuFont.bold;
+            italic = italic || s_menuFont.italic;
+        }
+        _font = fontMan->GetFont( size, bold ? 700 : 400, italic, css_ff_sans_serif, UnicodeToUtf8(_fontFace) );
     }
     return _font;
 }
@@ -1908,6 +1949,17 @@ CRMenuSkinRef CRSkinImpl::getMenuSkin( const lChar32 * path )
     // create new one
     res = CRMenuSkinRef( new CRMenuSkin() );
     readMenuSkin( p.c_str(), res.get() );
+    const lString32 name( path );
+    if ( name.startsWith( "#main" ) || name.startsWith( "#settings" ) ) {
+        // (every menu has parts of its own, one made on the base of these keeps the font of the skin)
+        const int label = res->getItemSkin().isNull() ? 0 : res->getItemSkin()->getFontSize();
+        CRRectSkinRef labels[4] = { res->getItemSkin(), res->getEvenItemSkin(), res->getSelItemSkin(), res->getEvenSelItemSkin() };
+        for ( int i=0; i<4; i++ )
+            if ( !labels[i].isNull() )
+                labels[i]->setMenuPart( CRSkinnedItem::MENU_LABEL, label );
+        if ( !res->getValueSkin().isNull() )
+            res->getValueSkin()->setMenuPart( CRSkinnedItem::MENU_VALUE, label );
+    }
     _menuCache.set( lString32(path), res );
     return res;
 }

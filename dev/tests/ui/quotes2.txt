@@ -17,7 +17,7 @@ shot 2gonetext
 tap 500 160
 wait 1000
 shot 3same
-tap 500 275
+tap Удалить цитату
 wait 1500
 shot 4left
 tap 500 275

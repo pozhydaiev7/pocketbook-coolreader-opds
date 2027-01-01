@@ -67,7 +67,8 @@ protected:
         in_filepath,
         in_filesize,
         in_dom_version,
-        in_fingerprint
+        in_fingerprint,
+        in_unlisted
     };
     state_t state;
 public:
@@ -126,6 +127,8 @@ public:
             state = in_dom_version;
         } else if ( lStr_cmp(tagname, "doc-fingerprint")==0 && state==in_file_info ) {
             state = in_fingerprint;
+        } else if ( lStr_cmp(tagname, "doc-unlisted")==0 && state==in_file_info ) {
+            state = in_unlisted;
         } else if ( lStr_cmp(tagname, "bookmark")==0 && state==in_bm_list ) {
             state = in_bm;
             _curr_bookmark = new CRBookmark();
@@ -171,6 +174,8 @@ public:
         } else if ( lStr_cmp(tagname, "doc-dom-version")==0 && state==in_dom_version ) {
             state = in_file_info;
         } else if ( lStr_cmp(tagname, "doc-fingerprint")==0 && state==in_fingerprint ) {
+            state = in_file_info;
+        } else if ( lStr_cmp(tagname, "doc-unlisted")==0 && state==in_unlisted ) {
             state = in_file_info;
         } else if ( lStr_cmp(tagname, "bookmark")==0 && state==in_bm ) {
             state = in_bm_list;
@@ -266,6 +271,9 @@ public:
             break;
         case in_fingerprint:
             _curr_file->setFingerprint( txt );
+            break;
+        case in_unlisted:
+            _curr_file->setUnlisted( txt.atoi() != 0 );
             break;
         case in_filename:
             _curr_file->setFileName( txt );
@@ -369,6 +377,8 @@ static void putRecord( LVStream * stream, CRFileHistRecord * rec )
     // (a version of the program that does not know the tag passes it by)
     if ( !rec->getFingerprint().empty() )
         putTagValue( stream, 3, "doc-fingerprint", rec->getFingerprint() );
+    if ( rec->isUnlisted() )
+        putTagValue( stream, 3, "doc-unlisted", cs32("1") );
     putTag( stream, 2, "/file-info" );
     putTag( stream, 2, "bookmark-list" );
     putBookmark( stream, rec->getLastPos() );
@@ -861,6 +871,7 @@ CRFileHistRecord * CRFileHist::savePosition( lString32 fpathname, size_t sz,
         makeTop( index );
         _records[0]->setLastPos( &bmk );
         _records[0]->setLastTime( (time_t)time(0) );
+        _records[0]->setUnlisted( false );
         return _records[0];
     }
     CRFileHistRecord * rec = new CRFileHistRecord();
@@ -904,6 +915,7 @@ CRFileHistRecord * CRFileHist::savePagesPlace( const lString32 & fpathname, lvsi
     place.setPercent( percent );
     _records[0]->setLastPos( &place );
     _records[0]->setLastTime( (time_t)time(0) );
+    _records[0]->setUnlisted( false );
     return _records[0];
 }
 

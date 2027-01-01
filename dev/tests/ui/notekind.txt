@@ -1,0 +1,13 @@
+# a tap on the mark of a note opens the window of the note, however the book marks it (mknotes.py)
+wait 4500
+shot 00page
+tap 88 158
+wait 1500
+expect @close
+shot 01note
+tap @close
+wait 1200
+shot 02page
+quit
+#after same 00page 02page
+#after ! grep -q "exit 139" ui.log

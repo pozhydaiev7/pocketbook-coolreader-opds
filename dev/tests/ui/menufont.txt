@@ -1,0 +1,38 @@
+# the font of the menus: the size, the face and the style are set and seen at once; the list of the faces has the way back
+wait 3000
+tap 702 900
+wait 800
+tap 1310 50
+wait 1000
+shot 01settings
+tap Настройки шрифта
+wait 900
+tap @next
+wait 900
+shot 02page2
+tap Размер шрифта меню
+wait 900
+shot 03sizes
+tap #2
+wait 1200
+shot 04small
+tap Размер шрифта меню
+wait 900
+tap @next
+wait 900
+shot 05large
+tap @next
+wait 900
+tap #1
+wait 1200
+shot 06big
+tap @back
+wait 900
+shot 07settings
+# (the settings are kept when their window is left)
+tap @close
+wait 1500
+quit
+#after ! part 02page2 04small 140 300 1264 1500
+#after ! part 04small 06big 140 300 1264 1500
+#after grep -q "menu.font.size=[56]" after/system/config/cr3/cr3.ini

@@ -230,6 +230,7 @@ private:
     bool _showNumber;
     int _mode;              // PbPageMode: kept with the state, read by modeOf
     int _direction;         // of the last page turn: 1 forward, -1 back
+    int _stampNight;        // whether the night mode was on for the frames of this _stamp; -1: none is drawn yet
     unsigned _stamp;        // changes with scale, leafing, frame, angle and the size of the window
     Shot _shown, _ahead;
     // the frame being set (PB_PAGEVIEW_CMD_ADJUST)
@@ -362,6 +363,8 @@ private:
     /// the file is on the screen already, or the place is the beginning).
     bool ribbonMove(int & page, int & row, int delta);
     void drawRibbon(Shot & shot, int page, int row);
+    /// What the night mode leaves as it is in the frame just drawn; nothing by day.
+    void photosOf(int page, const unsigned char * px, int width, int height, int comps, std::vector<PbPixelRect> & photos);
     void target(int direction, int & page, int & frame);
     void turn(int direction);
     void goToPage(int page);

@@ -1,0 +1,32 @@
+# a comment written in the citations of all books while the pages of a PDF are shown: the book of the citation lies under them
+wait 5000
+tap 1300 900
+wait 900
+tap 1300 900
+wait 900
+tap 200 1700
+wait 1500
+tap 700 190
+wait 900
+tap 1330 1820
+wait 1500
+shot 0saved
+tap 100 200
+wait 2500
+tap mc.pdf
+wait 6000
+tap 1300 200
+wait 1500
+shot 1books
+tap #2
+wait 1200
+tap #1
+wait 1200
+tap Добавить комментарий
+wait 1500
+type Написано поверх PDF
+wait 1500
+shot 2text
+quit
+#after grep -q "<comment-text>Написано поверх PDF" after/system/state/cr3/.cr3hist
+#after ! grep -q "exit 139" ui.log

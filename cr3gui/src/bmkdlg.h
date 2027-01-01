@@ -54,7 +54,7 @@ class CRCitesMenu : public CRFullScreenMenu
 protected:
     LVDocView * _docview;
     void goToCitePage(int selecteditem);
-    void editCite(int selecteditem);
+    void editCite(int selecteditem, bool comment = false);
     void createDefaultItem();
 public:
     /// returns index of selected item, -1 if no item selected

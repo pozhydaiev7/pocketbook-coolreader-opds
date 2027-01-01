@@ -998,6 +998,40 @@ public:
     }
 };
 
+/// a font in the list of the fonts: in its own letters, of the size of the menus
+static int menuFaceSize()
+{
+#ifdef CR_POCKETBOOK
+    if ( pbMenuFontSize() > 0 )
+        return pbMenuFontSize();
+#endif
+    return MENU_FONT_FACE_SIZE;
+}
+
+#ifdef CR_POCKETBOOK
+/// One of the settings of the font of the menus. What is chosen is seen at once: the menus are laid out again.
+class CRMenuFontMenu : public CRMenu
+{
+public:
+    CRMenuFontMenu( CRGUIWindowManager * wm, CRMenu * parent, int id, const char * label, const char * imageId, LVFontRef valueFont,
+                    CRPropRef props, const char * propName )
+        : CRMenu( wm, parent, id, label, imageId, LVFontRef(), valueFont, props, propName ) { }
+    virtual bool onItemSelect( int row, int params = 0 )
+    {
+        if ( row < 0 || row >= _items.length() )
+            return true;
+        CRMenu * root = getRootMenu();
+        CRMenu::onItemSelect( row, params );
+        pbApplyMenuFont( _wm, getProps() );
+        root->reconfigure( 0 );
+        _menu->showItem( getId() );
+        _menu->drawWhole();
+        _menu->setDirty();
+        return true;
+    }
+};
+#endif
+
 CRMenu * CRSettingsMenu::createFontFaceMenuItem( CRMenu * mainMenu, LVFontRef valueFont, int id,
                                                 const char * label, const char * imageId, const char * propName)
 {
@@ -1012,7 +1046,7 @@ CRMenu * CRSettingsMenu::createFontFaceMenuItem( CRMenu * mainMenu, LVFontRef va
     for ( int i=0; i<(int)list.length(); i++ ) {
         fontFaceMenu->addItem( new OnDemandFontMenuItem( fontFaceMenu, i,
                                                         list[i], LVImageSourceRef(), list[i].c_str(),
-                                                        MENU_FONT_FACE_SIZE, 400,
+                                                        menuFaceSize(), 400,
                                                         false, css_ff_sans_serif, UnicodeToUtf8(list[i]), defFont) );
     }
     fontFaceMenu->setFullscreen( true );
@@ -1021,6 +1055,61 @@ CRMenu * CRSettingsMenu::createFontFaceMenuItem( CRMenu * mainMenu, LVFontRef va
     mainMenu->addItem(fontFaceMenu);
     return fontFaceMenu;
 }
+
+#ifdef CR_POCKETBOOK
+void CRSettingsMenu::createMenuFontItems( CRMenu * menu, LVFontRef valueFont )
+{
+    const lString8 face = UnicodeToUtf8( getSkin()->getItemSkin()->getFontFace() );
+    props->setStringDef( PROP_POCKETBOOK_MENU_FONT_SIZE, "0" );
+    props->setStringDef( PROP_POCKETBOOK_MENU_FONT_STYLE, "0" );
+
+    int least = 0, usual = 0, most = 0;
+    pbMenuFontRange( _wm, least, usual, most );
+    // a size out of the limits (the settings of another reader) is shown as it is in use
+    const int set = props->getIntDef( PROP_POCKETBOOK_MENU_FONT_SIZE, 0 );
+    if ( set > 0 )
+        props->setInt( PROP_POCKETBOOK_MENU_FONT_SIZE, set < least ? least : set > most ? most : set );
+
+    // The value in use is the one marked, by its number, the usual one too (the owner: "Default" did not tell which
+    // it is); in the settings it is kept as "the usual one", every menu has its own of the skin then.
+    const lString32 usualMark = lString32(_("$1 (default)"));
+    if ( props->getIntDef( PROP_POCKETBOOK_MENU_FONT_SIZE, 0 ) == usual )
+        props->setString( PROP_POCKETBOOK_MENU_FONT_SIZE, "0" );
+
+    CRMenu * sizes = new CRMenuFontMenu( _wm, menu, mm_MenuFontSize, _("Menu font size"), "cr3_option_font_size", valueFont, props,
+                                         PROP_POCKETBOOK_MENU_FONT_SIZE );
+    const int own = props->getIntDef( PROP_POCKETBOOK_MENU_FONT_SIZE, 0 );
+    for ( int size = least; size <= most; size++ ) {
+        // by two from 30 on; the ends, the usual one and the one in use always
+        if ( size > 30 && size % 2 != 0 && size != most && size != usual && size != own )
+            continue;
+        const lString32 number = lString32::itoa( size );
+        lString32 label = size == usual ? usualMark : number;
+        label.replaceParam( 1, number );
+        sizes->addItem( new OnDemandFontMenuItem( sizes, size, label, LVImageSourceRef(), size == usual ? U"0" : number.c_str(), size, 400, false,
+                                                  css_ff_sans_serif, face, face ) );
+    }
+
+    CRMenu * styles = new CRMenuFontMenu( _wm, menu, mm_MenuFontStyle, _("Menu font style"), "cr3_option_font_weight", valueFont, props,
+                                          PROP_POCKETBOOK_MENU_FONT_STYLE );
+    const char * const names[4] = { _("Normal"), _("Bold"), _("Italic"), _("Bold italic") };
+    for ( int i=0; i<4; i++ ) {
+        lString32 label = i == 0 ? usualMark : lString32(names[i]);
+        label.replaceParam( 1, lString32(names[i]) );
+        styles->addItem( new OnDemandFontMenuItem( styles, i, label, LVImageSourceRef(), lString32::itoa( i ).c_str(), menuFaceSize(),
+                                                   ( i & 1 ) ? 700 : 400, ( i & 2 ) != 0, css_ff_sans_serif, face, face ) );
+    }
+
+    CRMenu * const all[2] = { sizes, styles };
+    for ( int i=0; i<2; i++ ) {
+        all[i]->setSkinName( lString32("#settings") );
+        all[i]->setFullscreen( true );
+        all[i]->setAccelerators( _menuAccelerators );
+        all[i]->reconfigure( 0 );
+        menu->addItem( all[i] );
+    }
+}
+#endif
 
 CRMenu * CRSettingsMenu::createStyleMenuItem(CRMenu * menu, LVFontRef valueFont, const char * label,
                                              const char * imageId, lString8 property, item_def_t values[])
@@ -1424,7 +1513,7 @@ CRSettingsMenu::CRSettingsMenu( CRGUIWindowManager * wm, CRPropRef newProps, int
 
     item_def_t status_line[] = {
         {_("Top"), "0"},
-        //    {"VIEWER_DLG_STATUS_LINE_BOTTOM", "Bottom", "1"},
+        {_("Bottom"), "1"},
         {_("Off"), "2"},
         {NULL, NULL},
     };
@@ -1929,6 +2018,10 @@ CRSettingsMenu::CRSettingsMenu( CRGUIWindowManager * wm, CRPropRef newProps, int
 
     createFontFaceMenuItem(fontSettingsMenu, valueFont, mm_FontFallbackFace, _("Fallback font face"),
                            "cr3_option_font_fallback_face", PROP_FALLBACK_FONT_FACE);
+
+#ifdef CR_POCKETBOOK
+    createMenuFontItems( fontSettingsMenu, valueFont );
+#endif
 
     fontSettingsMenu->reconfigure( 0 );
     mainMenu->addItem( fontSettingsMenu );

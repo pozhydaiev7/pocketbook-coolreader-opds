@@ -123,7 +123,7 @@
     <title>
      <p>Reading a book</p>
     </title>
-    <p>The status line (page header) is at the top of the screen; the settings let you compose it or turn it off.</p>
+    <p>The status line (page header) is at the top of the screen; the settings let you compose it, move it to the bottom of the screen or turn it off.</p>
     <empty-line/>
     <p>The status line can show, from left to right:</p>
     <cite>
@@ -206,7 +206,7 @@
     <p>The folder icon in the top row of the reading menu (right of "Home") opens the file manager of the program: the folders of the reader and the books in them, without going to the PocketBook library.</p>
     <p>The first screen: "<emphasis>Recent books</emphasis>", "<emphasis>Internal storage</emphasis>", "<emphasis>SD card</emphasis>" (when one is in) and the favourite folders. A tap opens a folder or a book. The arrow of the title goes one level up, and from the first screen back to the book; the cross at the right goes back to the book at once from any folder. A long list is turned with the bar at the bottom of the screen or by a swipe.</p>
     <p>A row of a book: the cover (or a plate with the format), the title, the author, the series with its number and, in small letters, what has been read, the format, the size and the date of the file. The titles, authors, series and covers are read from FB2 books (also FB2 in ZIP) and EPUB books; books of other formats are shown by their file names. The covers come a moment after the list; what has been read is kept, and the next time the folder is shown at once. A row of a folder: how many books and folders are in it.</p>
-    <p>A long press on a row opens its menu: for a book "<emphasis>Open</emphasis>", "<emphasis>Book information</emphasis>", "<emphasis>Delete the book</emphasis>" (after a question; the open book cannot be deleted); for a folder "<emphasis>Open</emphasis>" and "<emphasis>Add to favourites</emphasis>" or "<emphasis>Remove from favourites</emphasis>". The favourite folders are on the first screen. The last line of the menu, "<emphasis>Cancel</emphasis>", closes it with nothing done.</p>
+    <p>A long press on a row opens its menu: for a book "<emphasis>Open</emphasis>", "<emphasis>Book information</emphasis>", "<emphasis>Delete the book</emphasis>" (after a question; the open book cannot be deleted); for a folder "<emphasis>Open</emphasis>" and "<emphasis>Add to favourites</emphasis>" or "<emphasis>Remove from favourites</emphasis>". The favourite folders are on the first screen. The cross or a tap beside the menu closes it with nothing done.</p>
     <p>When the program is left with the file manager on the screen, the item "CoolReader" of the Applications screen opens it again at the same place. The settings of the manager are in the folder "<emphasis>File manager settings</emphasis>" of the settings menu.</p>
     <p>Every screen of the manager but the first begins with the row "<emphasis>First screen</emphasis>" (a house): from any depth it goes back to the favourite folders, the storages and the network folders. The arrow of the title goes one level up.</p>
     <p><strong>Two panels.</strong> One panel is on the screen, its number is in the title. The strip at the right edge opens the other one, which may show any other folder of the reader, of the SD card or of a server. Files are copied and moved from the panel on the screen to the folder of the other panel.</p>
@@ -247,7 +247,7 @@
     <title>
      <p>Bookmarks</p>
     </title>
-    <p>A short tap on this item of the reading menu opens the list of the bookmarks of the book; a long tap sets a bookmark on the current page. A page with a bookmark has a ribbon at the top right.</p>
+    <p>A short tap on this item of the reading menu opens the list of the bookmarks of the book; a long tap sets a bookmark on the current page. A page with a bookmark has a ribbon at the top right. The action «<emphasis>Set or delete bookmark</emphasis>» can be put on a tap zone or a key: the first tap sets the bookmark, the second one takes it off. A bookmark with a name is asked about first.</p>
     <empty-line/>
     <p>In the list you can make new bookmarks and go to the pages of the old ones. After the last bookmark there is one empty row for the next one. On a reader without a touch screen a black bar at the left shows the chosen row, the keys move it.</p>
     <empty-line/>
@@ -429,6 +429,13 @@
      <subtitle>Fallback font face</subtitle>
      <p>The font for the characters that the reading font does not have.</p>
      <p><emphasis>Value:</emphasis> list of fonts</p>
+     <subtitle>Menu font size</subtitle>
+     <p>The size of the letters in the settings, in the main menu, in the menu of a long tap and on the lower panel of the reading menu. It does not change the lists of books, the contents and the catalogs.</p>
+     <p>Only the sizes that can be read and that fit the screen of your reader are offered. The change is seen at once.</p>
+     <p><emphasis>Value:</emphasis> size</p>
+     <subtitle>Menu font style</subtitle>
+     <p>The style of the rows of the menus.</p>
+     <p><emphasis>Value:</emphasis> normal / bold / italic / bold italic</p>
     </section>
     <section>
      <title>
@@ -514,10 +521,10 @@
      <empty-line/>
      <image l:href="#i_026.png"/>
      <subtitle>Status line</subtitle>
-     <p>Show the status line with various information at the top of the reading screen.</p>
-     <p><emphasis>Value:</emphasis> on / off</p>
-     <image l:href="#i_026.png"/>
-     <subtitle>Status line settings</subtitle>
+     <p>The status line with various information, at the top or at the bottom of the reading screen. The bottom is handy when a cover casts its shadow on the top of the screen. The place is the same for books and for the pages of PDF and DjVu. The action «<emphasis>Toggle status bar</emphasis>» of a tap zone or a key turns it on where it was.</p>
+     <p><emphasis>Value:</emphasis> top / bottom / off</p>
+    <image l:href="#i_026.png"/>
+    <subtitle>Status line settings</subtitle>
      <p>What the status line shows and how it looks.</p>
      <empty-line/>
      <p><strong><emphasis>Font face</emphasis></strong> – list of fonts</p>
@@ -829,10 +836,10 @@
     </title>
     <p>Opens a book read before without leaving the program. The chosen book has a triangle mark.</p>
     <empty-line/>
-    <p>A long tap on a row opens the context menu: open the book or delete its record.</p>
+    <p>A long tap on a row opens the context menu: open the book or remove it from the recent books. The file manager has the same row in the menu of a book of its recent ones.</p>
     <cite>
      <p><strong>Note:</strong></p>
-     <p>Deleting a record also deletes the bookmarks of that book. Its cites stay: they are in «Citations of all books».</p>
+     <p>The book leaves the list only. Its place, bookmarks and cites stay: opened again, it opens at the same place and is back in the list.</p>
     </cite>
    </section>
    <section>
@@ -851,7 +858,7 @@
     <empty-line/>
     <p>A long tap on a row opens the context menu: delete the cite or go to its page.</p>
     <empty-line/>
-    <p><strong>Citations of all books.</strong> The books that have cites, the one read last first, with the number of the cites. A tap on a book shows its cites, a tap on a cite its whole text with the buttons «Go to citation» and «Delete citation». «Go to citation» opens the book at that place. «Save all to a file» writes all of them into one text file, <emphasis>quotes.txt</emphasis> in the folder <emphasis>cr3_notes</emphasis>. The last row of the cites of a book deletes them all.</p>
+    <p><strong>Citations of all books.</strong> The books that have cites, the one read last first, with the number of the cites. A tap on a book shows its cites, a tap on a cite its whole text with the comment and the buttons «Go to citation», «Add a comment» (or «Change the comment») and «Delete citation». «Go to citation» opens the book at that place. «Save all to a file» writes all of them into one text file, <emphasis>quotes.txt</emphasis> in the folder <emphasis>cr3_notes</emphasis>. The last row of the cites of a book deletes them all.</p>
     <empty-line/>
     <p>The cites of a book that was deleted, or is on a card taken out, stay in the list with the words «The book is not on the reader»: they can be read, saved and deleted. When the book is back, also under another name, it is found again once it is opened. Over the pages of a PDF or a DjVu the item «Citations list» of the main menu opens the cites of all books.</p>
    </section>
@@ -879,6 +886,8 @@
     <p><strong>taps on words</strong> – the first tap takes one word, the second one the text from it to the word tapped; every next tap moves the nearer end of the text to its word;</p>
     <p><strong>a long tap on a word</strong> – selects that word alone and begins anew: the next tap sets the other end.</p>
     <p>The buttons of the panel act on the block selected either way.</p>
+    <empty-line/>
+    <p><strong>A comment.</strong> A long tap on the confirm button (the tick) saves the cite and opens the keyboard for a comment at once. Closed without a text, it leaves the cite without one. A comment can be written, changed or erased later too: «<emphasis>Comment</emphasis>» in the menu of a cite. It is shown in the lists of the cites and goes into the file <emphasis>quotes.txt</emphasis>.</p>
     <empty-line/>
     <p>The cite panel closes only when the choice is confirmed or cancelled.</p>
    </section>
@@ -961,7 +970,7 @@
     <p><code>MCMD_RECENT_BOOK_LIST</code> – recent books; <code>MCMD_GO_PAGE</code> – go to page;</p>
     <p><code>PB_CMD_CONTENTS</code> – contents; <code>PB_CMD_ROTATE</code> – rotate;</p>
     <p><code>PB_CMD_FRONT_LIGHT</code>, <code>PB_CMD_FRONT_LIGHT_TOGGLE</code> – front light;</p>
-    <p><code>PB_CMD_SET_BOOKMARK</code>, <code>PB_CMD_UNSET_BOOKMARK</code> – set and delete a bookmark;</p>
+    <p><code>PB_CMD_SET_BOOKMARK</code>, <code>PB_CMD_UNSET_BOOKMARK</code> – set or delete the bookmark of the page, delete it;</p>
     <p><code>PB_CMD_FULL_UPDATE</code> – refresh the screen; <code>PB_CMD_INVERT_DISPLAY</code> – inverse display;</p>
     <p><code>PB_CMD_OPEN_SYSTEM_PANEL</code> – system panel; <code>PB_CMD_CLEAR_CACHE</code> – clear cache;</p>
     <p><code>MCMD_ABOUT</code> – about the book; <code>MCMD_HELP</code> – this manual; <code>MCMD_QUIT</code> – close the book.</p>

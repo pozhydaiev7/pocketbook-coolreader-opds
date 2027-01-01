@@ -1,0 +1,25 @@
+# the style of the font of the menus
+wait 3000
+tap 702 900
+wait 800
+tap 1310 50
+wait 1000
+tap Настройки шрифта
+wait 900
+tap @next
+wait 900
+tap Стиль шрифта меню
+wait 900
+shot 1styles
+tap Жирный наклонный
+wait 1200
+shot 2style
+tap @close
+wait 1500
+tap 702 900
+wait 800
+tap 1310 50
+wait 1000
+shot 4again
+quit
+#after grep -q "menu.font.style=3" after/system/config/cr3/cr3.ini

@@ -1,0 +1,7 @@
+# the reader lay on its side when the program was started and is taken up two seconds later: the book is not turned there and back
+wait 9000
+shot 1page
+quit
+#after ! grep -q "orientation 0 -> 1" after/cr3log.log
+#after [ "$(head -c 15 shots/1page.pgm | tr '\n' ' ' | cut -d' ' -f2)" = 1404 ]
+#light 1page

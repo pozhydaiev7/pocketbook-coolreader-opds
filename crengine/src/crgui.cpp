@@ -10,6 +10,7 @@
 
 *******************************************************/
 
+#include <math.h>
 #include <stdlib.h>
 #include <sys/time.h>
 //include <unistd.h>      /* pause() */
@@ -337,6 +338,16 @@ void CRGUIWindowManager::leaveToPage()
 {
     if ( _leaving )
         return;
+    CRGUIWindow * alone = getTopVisibleWindow();
+    if ( alone != NULL && alone->leavesAlone() ) {
+        // (a submenu first, then the menu it belongs to)
+        for ( int i=0; i<4 && alone != NULL && alone->leavesAlone(); i++ ) {
+            postCommand( DCMD_BUTTON_PRESSED, BTN_CLOSE );
+            processPostedEvents();
+            alone = getTopVisibleWindow();
+        }
+        return;
+    }
     _leaving = true;
     // (a screen opened from the settings, the list of the fonts, brings the settings back when it is closed; a window that
     // does not close ends this)
@@ -782,6 +793,100 @@ void CRGUIWindowBase::drawPagingBar( const lvRect & rc )
     buf.SetBackgroundColor( 0xFFFFFF );
     font->DrawTextString( &buf, rc.left + (rc.width() - width)/2, rc.top + line + (rc.height() - line - font->getHeight())/2,
                           label.c_str(), label.length(), U'?', NULL, false );
+}
+
+void crRoundCorner( int x, int y, int r, int t, int & line, int & outside )
+{
+    const float dx = r - ( x + 0.5f ), dy = r - ( y + 0.5f ), d = sqrtf( dx * dx + dy * dy );
+    float out = d - r + 0.5f, in = r - t - d + 0.5f;
+    out = out < 0 ? 0 : ( out > 1 ? 1 : out );
+    in = in < 0 ? 0 : ( in > 1 ? 1 : in );
+    outside = (int)( out * 15 + 0.5f );
+    line = 15 - outside - (int)( in * 15 + 0.5f );
+    if ( line < 0 )
+        line = 0;
+}
+
+/// the colour of a pixel, for a canvas of any depth
+static lUInt32 crPixelColor( const LVDrawBuf & buf, int x, int y )
+{
+    const lUInt32 v = buf.GetPixel( x, y );
+    const int bpp = buf.GetBitsPerPixel();
+    if ( bpp >= 16 )
+        return v & 0xFFFFFF;
+    const lUInt32 gray = bpp == 1 ? ( v ? 0xFF : 0 ) : bpp == 2 ? v * 0x55 : v & 0xFF;
+    return gray * 0x010101;
+}
+
+CRRoundCorners::CRRoundCorners( LVDrawBuf & buf, const lvRect & rc, int radius )
+    : _buf( buf ), _rc( rc ), _r( radius )
+{
+    if ( _r > rc.width() / 2 )
+        _r = rc.width() / 2;
+    if ( _r > rc.height() / 2 )
+        _r = rc.height() / 2;
+    if ( _r < 2 ) {
+        _r = 0;
+        return;
+    }
+    _under.reserve( 4 * _r * _r );
+    for ( int k = 0; k < 4; k++ )
+        for ( int y = 0; y < _r; y++ )
+            for ( int x = 0; x < _r; x++ ) {
+                const lvPoint pt = corner( k, x, y );
+                _under.add( crPixelColor( _buf, pt.x, pt.y ) );
+            }
+}
+
+/// the pixel of the corner k (left and right at the top, left and right at the bottom), counted from its outer end
+lvPoint CRRoundCorners::corner( int k, int x, int y ) const
+{
+    return lvPoint( k & 1 ? _rc.right - 1 - x : _rc.left + x, k & 2 ? _rc.bottom - 1 - y : _rc.top + y );
+}
+
+void CRRoundCorners::draw( int line, lUInt32 color, bool pale, bool dark )
+{
+    for ( int k = 0; k < 4; k++ )
+        for ( int y = 0; y < _r; y++ )
+            for ( int x = 0; x < _r; x++ ) {
+                int l, out;
+                crRoundCorner( x, y, _r, line, l, out );
+                if ( l + out == 0 )
+                    break;      // (from here on it is inside)
+                const lvPoint pt = corner( k, x, y );
+                // The page under a pixel the arc goes through is taken from beside it: in the pixel itself there is a part of
+                // the line when the window was drawn before, and it grew darker with every drawing.
+                int ux = x, uy = y;
+                for ( int a = l, b = out; out > 0 && b < 15 && ( ux > 0 || uy > 0 ); ) {
+                    if ( ux > 0 )
+                        ux--;
+                    if ( uy > 0 )
+                        uy--;
+                    crRoundCorner( ux, uy, _r, line, a, b );
+                }
+                // and the window on the other side of the line from deeper inside, for the same reason: a list may draw some
+                // of its rows only
+                int nx = x, ny = y;
+                for ( int a = l, b = out; out < 15 && a + b > 0 && nx < _r - 1 && ny < _r - 1; ) {
+                    nx++;
+                    ny++;
+                    crRoundCorner( nx, ny, _r, line, a, b );
+                }
+                const lvPoint inner = corner( k, nx, ny );
+                const lUInt32 under = _under[( k * _r + uy ) * _r + ux], now = crPixelColor( _buf, inner.x, inner.y );
+                lUInt32 v = 0;
+                for ( int shift = 0; shift < 24; shift += 8 ) {
+                    int u = ( under >> shift ) & 0xFF;
+                    // (no darker than the pale text beside the window; the same however often it is done)
+                    if ( pale && !dark && u < 0x90 )
+                        u = 0x90;
+                    else if ( pale && dark && u > 0x70 )
+                        u = 0x70;
+                    const int c = ( color >> shift ) & 0xFF, n = ( now >> shift ) & 0xFF;
+                    v |= (lUInt32)( ( u * out + c * l + n * ( 15 - out - l ) + 7 ) / 15 ) << shift;
+                }
+                _buf.FillRect( pt.x, pt.y, pt.x + 1, pt.y + 1, v );
+            }
 }
 
 /// the frame of a window over the page, inside its rectangle: the night mode inverts it with the window
@@ -1408,7 +1513,9 @@ void CRGUIWindowBase::drawTitleBar()
             addControl( new CRLeaveControl( this, leaveRc ) );
         }
     }
-    if ( hasBackTitle() ) {
+    if ( hasBackTitle() && !hasBackArrow() ) {
+        imgWidth += ITEM_MARGIN;
+    } else if ( hasBackTitle() ) {
         // the colours of the text of the title: white on black in some skins
         const lUInt32 color = titleSkin->getTextColor(), back = ( color & 0xFF ) < 0x80 ? 0xFFFFFF : 0x000000;
         lvRect arrowRc = titleRc;
@@ -1445,7 +1552,7 @@ void CRGUIWindowBase::drawTitleBar()
     // a caption longer than its place ends with an ellipsis, it stood against the page counter
     lString32 caption = _caption;
     const int room = textRect.width() - ITEM_MARGIN - hh / 4;
-    if ( ( scroll || paging ) && titleSkin->measureText( caption ).x > room ) {
+    if ( ( scroll || paging || leavesAlone() ) && titleSkin->measureText( caption ).x > room ) {
         while ( caption.length() > 1 && titleSkin->measureText( caption + U"\x2026" ).x > room )
             caption = caption.substr( 0, caption.length() - 1 );
         caption << U"\x2026";
@@ -1616,7 +1723,7 @@ void CRMenuItem::Draw( LVDrawBuf & buf, lvRect & rc, CRRectSkinRef skin, CRRectS
     }
     LVFontRef font = getFont();
     if ( font.isNull() )
-        font = skin->getFont();
+        font = skin->getFontToFit( s1, skin->getClientRect( textRect ).width() );
     const int valign = skin->getTextVAlign();
     if ( s2.empty() )
         skin->setTextVAlign( SKIN_VALIGN_CENTER );
@@ -1739,7 +1846,7 @@ void CRMenu::Draw( LVDrawBuf & buf, lvRect & rc, CRRectSkinRef skin, CRRectSkinR
     const int valign = skin->getTextVAlign();
     if ( s.empty() )
         skin->setTextVAlign( SKIN_VALIGN_CENTER );
-    skin->drawText( buf, textRect, _label );
+    skin->drawText( buf, textRect, _label, skin->getFontToFit( _label, skin->getClientRect( textRect ).width() ) );
     skin->setTextVAlign( valign );
     if ( !s.empty() ) {
         if ( valueSkin.isNull() ) {
@@ -2212,11 +2319,14 @@ lvRect CRMenu::getMenuRect()
 
 void CRMenu::fitRows()
 {
-    bool values = isPanel();
+    bool values = isPanel() && !leavesAlone();     // (the menu of a long tap has labels alone)
     for ( int i=0; !values && i<_items.length(); i++ )
         values = _items[i]->isSubmenu();
     CRMenuSkinRef skin = getSkin();
-    if ( !values || !_fullscreen || skin.isNull() || skin->getItemSkin().isNull() || skin->getValueSkin().isNull() )
+    if ( !_fullscreen || skin.isNull() || skin->getItemSkin().isNull() || skin->getValueSkin().isNull() )
+        return;
+    // a list of labels alone has the rows of its skin, unless the letters are not those of the skin
+    if ( !values && !leavesAlone() && !crMenuFontChosen() )
         return;
     const LVFontRef label = skin->getItemSkin()->getFont(), value = skin->getValueSkin()->getFont();
     if ( label.isNull() || value.isNull() )
@@ -2224,7 +2334,10 @@ void CRMenu::fitRows()
     lvRect title;
     getTitleRect( title );
     const int height = _rect.height() - 2 * frameWidth() - title.height();
-    const int least = ( label->getHeight() + value->getHeight() ) * 108;
+    int least = values ? ( label->getHeight() + value->getHeight() ) * 108 : label->getHeight() * 160;
+    // (more air for letters that are not those of the skin: large ones had the value standing on its label on 5 inches)
+    if ( values && crMenuFontChosen() )
+        least = least * 124 / 108;
     int rows = height * 100 / least;
     if ( rows > _pageItems )
         rows = _pageItems;

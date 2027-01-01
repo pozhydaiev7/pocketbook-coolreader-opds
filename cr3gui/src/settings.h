@@ -43,6 +43,8 @@ enum MainMenuItems_t {
     mm_Settings = SETTINGS_MENU_COMMANDS_START,
     mm_FontFace,
     mm_FontFallbackFace,
+    mm_MenuFontSize,
+    mm_MenuFontStyle,
     mm_FontSize,
     mm_FontAntiAliasing,
     mm_FontHinting,
@@ -214,6 +216,9 @@ class CRSettingsMenu : public CRFullScreenMenu
                                         LVFontRef valueFont, const char * propName, item_def_t values[]);
         CRMenu * createFontFaceMenuItem( CRMenu * mainMenu, LVFontRef valueFont, int id, const char * label,
                                         const char * imageId, const char * propName);
+#ifdef CR_POCKETBOOK
+        void createMenuFontItems( CRMenu * menu, LVFontRef valueFont );
+#endif
         void createStyleMenuItems( CRMenu * menu, LVFontRef valueFont, const char * prefix );
         int _menuItemId;
 };
