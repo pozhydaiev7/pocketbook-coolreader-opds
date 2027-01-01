@@ -5592,6 +5592,11 @@ public:
         // Font face, font size and font weight chosen by a sample
         if (PbFontPick::isFontPickCommand(command))
             return PbFontPick::instance().onCommand(_wm, command, params);
+        if (command == PB_CMD_FONT_COLOR) {
+            if (pbColorScreenFound())
+                PbFontPick::instance().open(_wm, PbFontPick::COLOR, params == 1, command);
+            return true;
+        }
         if (command == PB_CMD_FONT_FACE || command == PB_CMD_FONT_SIZE || command == PB_CMD_FONT_WEIGHT) {
             PbFontPick::instance().open(_wm, command == PB_CMD_FONT_FACE ? PbFontPick::FACE
                                              : command == PB_CMD_FONT_SIZE ? PbFontPick::SIZE : PbFontPick::WEIGHT,
@@ -9586,6 +9591,8 @@ int InitDoc(const char *exename, char *fileName)
 
         perfT[5] = pbPerfNow();
         CRLog::trace("creating main window...");
+        // (on a gray screen a color written into the settings by hand works as ever)
+        LVDocView::setTextColorTurned(pbColorScreenFound());
         main_win = new CRPocketBookDocView(wm, lString32(USERDATA"/share/cr3"));
         CRLog::trace("setting colors...");
         main_win->getDocView()->setBackgroundColor(0xFFFFFF);

@@ -69,6 +69,7 @@ enum CRPbCommands {
     PB_CMD_FONT_FACE,
     PB_CMD_FONT_SIZE,
     PB_CMD_FONT_WEIGHT,
+    PB_CMD_FONT_COLOR,      // (a colour screen only)
     // the list of the backgrounds of the pages (pb_paperpick.h)
     PB_CMD_PAPER,
     // a PDF read as a book: back to its pages as they are (pb_pdfbook.h)
@@ -192,7 +193,7 @@ enum CRPbCommands {
 
 #define PB_CR3_CACHE_SIZE (0x100000 * 64)
 
-#define CR_PB_VERSION "0.0.9.4-opds-alpha4"
+#define CR_PB_VERSION "0.0.9.4-opds-alpha5"
 #define CR_PB_BUILD_DATE "2026-12-31"
 
 // Two switches for a package handed to a tester by hand and not published (the colour line had

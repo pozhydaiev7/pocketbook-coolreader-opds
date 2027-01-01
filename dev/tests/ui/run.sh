@@ -99,6 +99,14 @@ d = sorted(open('shots/' + sys.argv[1] + '.pgm', 'rb').read()[-1404 * 800:]); n 
 sys.exit(not int(sys.argv[2]) <= v <= int(sys.argv[3]))
 PY
 }
+# coloured A B: on a colour screen the text of A is blue, the page under it the same as in B (white, black at night)
+coloured() { python3 -I - "$@" <<'PY'
+import sys
+a, b = [open('shots/%s.ppm' % n, 'rb').read()[-1404 * 1872 * 3:] for n in sys.argv[1:3]]; p = [a[i:i + 3] for i in range(0, len(a), 3 * 7)]
+blue = sum(v[2] > v[0] + 40 for v in p); other = sum(max(v) - min(v) > 12 and v[2] <= v[0] for v in p); ground = max(set(p), key=p.count)
+print(blue, other, tuple(ground)); sys.exit(not (blue > 200 and other < blue / 20 and ground in (b'\xff\xff\xff', b'\0\0\0') and a[:0] == b[:0]))
+PY
+}
 # plainpage A: the page has no background: most of it is white, at night black
 plainpage() { python3 -I - "$1" <<'PY'
 import sys

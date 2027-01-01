@@ -622,7 +622,7 @@ msgstr "Верхний индекс"
 
 #: ../src/settings.cpp:937 ../src/settings.cpp:945
 msgid "Black"
-msgstr "Черный"
+msgstr "Чёрный"
 
 #: ../src/settings.cpp:938 ../src/settings.cpp:946
 msgid "Gray"
@@ -3943,6 +3943,70 @@ msgstr "Проверка: буква Q"
 #: ../src/pb_paper.cpp
 msgid "Stone"
 msgstr "Камень"
+
+#: ../src/pb_fontpick.cpp
+msgid "Dark gray"
+msgstr "Тёмно-серый"
+
+#: ../src/pb_fontpick.cpp
+msgid "Brown"
+msgstr "Коричневый"
+
+#: ../src/pb_fontpick.cpp
+msgid "Dark blue"
+msgstr "Тёмно-синий"
+
+#: ../src/pb_fontpick.cpp
+msgid "Blue"
+msgstr "Синий"
+
+#: ../src/pb_fontpick.cpp
+msgid "Green"
+msgstr "Зелёный"
+
+#: ../src/pb_fontpick.cpp
+msgid "Violet"
+msgstr "Фиолетовый"
+
+#: ../src/pb_fontpick.cpp
+msgid "Chocolate"
+msgstr "Шоколадный"
+
+#: ../src/pb_fontpick.cpp
+msgid "Dark orange"
+msgstr "Тёмно-оранжевый"
+
+#: ../src/pb_fontpick.cpp
+msgid "Red"
+msgstr "Красный"
+
+#: ../src/pb_fontpick.cpp
+msgid "Wine red"
+msgstr "Бордовый"
+
+#: ../src/pb_fontpick.cpp
+msgid "Plum"
+msgstr "Сливовый"
+
+#: ../src/pb_fontpick.cpp
+msgid "Sea green"
+msgstr "Морская волна"
+
+#: ../src/pb_fontpick.cpp
+msgid "Dark green"
+msgstr "Тёмно-зелёный"
+
+#: ../src/pb_fontpick.cpp
+msgid "Olive"
+msgstr "Оливковый"
+
+#: ../src/pb_fontpick.cpp
+msgid "Font color"
+msgstr "Цвет шрифта"
+
+#: ../src/pb_fontpick.cpp
+msgid "for a color screen only"
+msgstr "только для цветного экрана"
 
 #: ../src/settings.cpp
 msgid "Menu and settings"

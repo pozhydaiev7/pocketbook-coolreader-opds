@@ -7312,6 +7312,36 @@ bool LVDocView::propApply(lString8 name, lString32 value) {
 }
 
 /// applies properties, returns list of not recognized properties
+static bool s_textColorTurned = false;
+
+void LVDocView::setTextColorTurned( bool turned )
+{
+	s_textColorTurned = turned;
+}
+
+lUInt32 LVDocView::turnedTextColor( lUInt32 cl )
+{
+	const int r = (cl >> 16) & 0xFF, g = (cl >> 8) & 0xFF, b = cl & 0xFF, light = (r * 77 + g * 150 + b * 29 + 128) >> 8;
+	const int c[3] = { r, g, b };
+	lUInt32 res = 0;
+	for ( int k = 0; k < 3; k++ ) {
+		const int v = 255 - light + c[k] - light;
+		res = (res << 8) | (lUInt32)(v < 0 ? 0 : v > 255 ? 255 : v);
+	}
+	return res;
+}
+
+static bool isDarkColor( lUInt32 cl )
+{
+	return ((cl >> 16) & 0xFF) * 77 + ((cl >> 8) & 0xFF) * 150 + (cl & 0xFF) * 29 < 128 * 256;
+}
+
+// the color of the text on a page of this color: as it is, or turned when both are dark or both are light
+static lUInt32 textColorOn( lUInt32 page, lUInt32 text )
+{
+	return isDarkColor( page ) == isDarkColor( text ) ? LVDocView::turnedTextColor( text ) : text;
+}
+
 CRPropRef LVDocView::propsApply(CRPropRef props) {
     CRLog::trace("LVDocView::propsApply( %d items )", props->getCount());
     CRPropRef unknown = LVCreatePropsContainer();
@@ -7444,19 +7474,20 @@ CRPropRef LVDocView::propsApply(CRPropRef props) {
             if (inverse) {
                 CRLog::trace("Setting inverse colors");
                 //if (name == PROP_FONT_COLOR)
-                setBackgroundColor(textColor);
+                // (a text with a color: the page would get that color)
+                setBackgroundColor(s_textColorTurned ? (isDarkColor(backColor) ? 0xFFFFFF : 0x000000) : textColor);
                 //if (name == PROP_BACKGROUND_COLOR)
-                m_textColor = backColor;
+                m_textColor = s_textColorTurned ? textColorOn(m_backgroundColor, textColor) : backColor;
                 clearImageCache();
                 //if (name == PROP_BACKGROUND_COLOR)
-                setStatusColor(backColor);
+                setStatusColor(m_textColor);
                 REQUEST_RENDER("propsApply  color") // TODO: only colors to be changed
             } else {
                 CRLog::trace("Setting normal colors");
                 //if (name == PROP_BACKGROUND_COLOR)
                 setBackgroundColor(backColor);
                 //if (name == PROP_FONT_COLOR)
-                m_textColor = textColor;
+                m_textColor = s_textColorTurned ? textColorOn(backColor, textColor) : textColor;
                 clearImageCache();
                 //if (name == PROP_STATUS_FONT_COLOR)
                 setStatusColor(statusColor);

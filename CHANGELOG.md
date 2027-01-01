@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.0.9.4-opds-alpha5 — 2027-01-01
+
+- **The color of the text is chosen in the menu** on a reader with a colour screen (the owner: not by editing the ini file): *Font
+  settings* > *Font color*, sixteen dark colors with a sample (`PbFontPick::COLOR`), chosen for a Kaleido screen: its 4096 colors, paler and
+  half as sharp as black. One written into the settings by hand stays in
+  the list by its number. On a gray screen the item is gray and does nothing, and such a color works as ever.
+  - The inverse of the display changed the colors of the text and of the page: with a blue text the page of the night was blue. On
+    a colour screen the page is black now and the text light in the same tint (`LVDocView::turnedTextColor`, `propsApply`).
+  - Emulator: `fontcolor` (a colour screen, day and night), `fontgray`.
+
 ## 0.0.9.4-opds-alpha4 — 2027-01-01
 
 - **A background under the text of a book** (the owner: old paper, as CoolReader for Android has it): *Display settings* >

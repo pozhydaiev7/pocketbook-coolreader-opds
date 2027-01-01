@@ -1,0 +1,23 @@
+# the same item on a gray screen: gray, a tap does nothing; a colour written into the settings by hand works as ever
+wait 4500
+tap 1300 900
+wait 1500
+shot 0page
+tap 702 900
+wait 1200
+tap 1310 50
+wait 1500
+tap Настройки шрифта
+wait 1200
+shot 1font
+tap Цвет шрифта
+wait 1200
+shot 2same
+tap @close
+wait 1500
+shot 3page
+quit
+#after same 1font 2same
+#after same 0page 3page
+#after grep -qi "^font.color.default=.*666666" after/system/config/cr3/cr3.ini
+#after ! grep -q "exit 139" ui.log

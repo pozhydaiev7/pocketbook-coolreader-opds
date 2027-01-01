@@ -9,7 +9,8 @@
  * laid out again.
  *
  * Opened by the items "Default font face", "Default font size" and "Font weight" of the settings
- * menu (PB_CMD_FONT_FACE, PB_CMD_FONT_SIZE, PB_CMD_FONT_WEIGHT).
+ * menu (PB_CMD_FONT_FACE, PB_CMD_FONT_SIZE, PB_CMD_FONT_WEIGHT), and by "Font color" on a reader with a colour screen
+ * (PB_CMD_FONT_COLOR).
  */
 #ifndef PB_FONTPICK_H
 #define PB_FONTPICK_H
@@ -32,7 +33,7 @@ enum PbFontPickCommands {
 class PbFontPick : public opdsui::OpdsPanel
 {
 public:
-    enum Kind { FACE, SIZE, WEIGHT };
+    enum Kind { FACE, SIZE, WEIGHT, COLOR };
 
     static PbFontPick & instance();
     static bool isFontPickCommand(int command) { return command >= PB_FONTPICK_CMD_FIRST && command <= PB_FONTPICK_CMD_LAST; }
@@ -45,10 +46,14 @@ public:
 
     /// the sample
     virtual void drawPanel(LVDrawBuf & buf, const lvRect & rc, lUInt32 textColor);
+    /// the color of a row
+    virtual void drawPicture(LVDrawBuf & buf, const lvRect & rc, int id);
+    /// the name of a color of the text, as the settings keep it; one that is not in the list: its number
+    static lString32 colorLabel(CRPropRef props);
 
 private:
     PbFontPick() : _kind(SIZE), _fromSettings(false), _settingsItem(0), _current(0), _tried(0), _screen(-1), _perScreen(0),
-                   _size(0), _weight(400), _menu(NULL) {}
+                   _size(0), _weight(400), _color(0), _menu(NULL) {}
 
     Kind _kind;
     bool _fromSettings;
@@ -63,6 +68,7 @@ private:
     lString8 _face;
     int _size;
     int _weight;
+    lUInt32 _color;
     lString32 _sample; // text of the sample
     // The list on the screen; its font is used for the caption of the sample. (The font itself was kept
     // here, in an object that lives until the end of the process: with the list open when the program

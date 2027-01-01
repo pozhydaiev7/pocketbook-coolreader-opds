@@ -1,0 +1,48 @@
+# the colour of the text on a colour screen: a list with a sample, the page in the colour chosen, a colour from the settings file, black again
+wait 4500
+tap 1300 900
+wait 1500
+shot 0black
+tap 702 900
+wait 1200
+tap 1310 50
+wait 1500
+tap Настройки шрифта
+wait 1200
+shot 1font
+tap Цвет шрифта
+wait 1200
+shot 2list
+find Синий
+tap Синий
+wait 1200
+shot 3blue
+tap @back
+wait 1200
+shot 4font
+tap @close
+wait 1500
+shot 5page
+tap 702 900
+wait 1200
+tap 1310 50
+wait 1500
+tap Настройки шрифта
+wait 1200
+tap Цвет шрифта
+wait 1200
+tap @prev
+wait 900
+tap Чёрный
+wait 1200
+tap @back
+wait 1200
+tap @close
+wait 1500
+shot 6black
+quit
+#after coloured 5page 0black
+#after same 0black 6black
+#after ! same 1font 4font
+#after grep -q "^font.color.default=#000000" after/system/config/cr3/cr3.ini
+#after ! grep -q "exit 139" ui.log

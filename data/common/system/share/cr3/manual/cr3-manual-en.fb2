@@ -402,6 +402,10 @@
       <p>This item replaces the former «Normal / Bold» and «Font embolding»; the saved values are converted at the first start.</p>
      </cite>
      <image l:href="#i_026.png"/>
+     <subtitle>Font color</subtitle>
+     <p>The color of the text of a book, on a reader with a colour screen: sixteen dark colors, from black and grays to browns, reds, blues and greens. There are no pale ones: thin letters look lighter on coloured electronic ink anyway. There is a sample under the list. In the night mode the text is light in the same tint and the page stays black. On a black and white reader the item is gray and does nothing.</p>
+     <p><emphasis>Value:</emphasis> a color of the list</p>
+     <image l:href="#i_026.png"/>
      <subtitle>Font antialiasing</subtitle>
      <p>Smooths the jagged edges of the characters.</p>
      <p><emphasis>Value:</emphasis> on for all fonts / on for big fonts only / off</p>

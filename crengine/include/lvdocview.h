@@ -923,6 +923,11 @@ public:
     }
     /// returns text color
     lUInt32 getTextColor() const { return m_textColor; }
+    /// a color of the text for the inverse of the display: as light as it was dark, in the same tint
+    static lUInt32 turnedTextColor( lUInt32 cl );
+    /// true: a text has its color on a light page and the turned one on a dark page, and the inverse of the display changes the page
+    /// alone, from light to dark; false (as ever): the inverse changes the places of the two colors
+    static void setTextColorTurned( bool turned );
     /// sets text color
     void setTextColor( lUInt32 cl )
     {

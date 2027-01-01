@@ -22,6 +22,9 @@
 #include "pb_notes.h"
 #include "pb_filemgr.h"
 #include "pb_paper.h"
+#include "pb_color.h"
+#include "pb_fontpick.h"
+#include "fsmenu.h"
 #include "pb_wifitransfer.h"
 #ifdef CR3_PAGEDOC
 #include "pb_pdfbook.h"
@@ -394,6 +397,20 @@ public:
     virtual lString32 getSubmenuValue()
     {
         return pbPaperLabel( _all->getStringDef( PROP_BACKGROUND_IMAGE, "" ) );
+    }
+};
+// The color of the text (pb_fontpick.h), its value is the name of the color.
+class CRSettingsColorItem : public CRSettingsPickItem
+{
+    CRPropRef _all;
+public:
+    CRSettingsColorItem( CRMenu * menu, int id, const char * label, const char * imageId, CRPropRef props )
+    : CRSettingsPickItem( menu, id, label, imageId, props, PROP_FONT_COLOR ), _all( props )
+    {
+    }
+    virtual lString32 getSubmenuValue()
+    {
+        return PbFontPick::colorLabel( _all );
     }
 };
 #endif
@@ -2012,6 +2029,12 @@ CRSettingsMenu::CRSettingsMenu( CRGUIWindowManager * wm, CRPropRef newProps, int
                                                        "cr3_option_font_size", props, PROP_FONT_SIZE ) );
     fontSettingsMenu->addItem( new CRSettingsPickItem( fontSettingsMenu, PB_CMD_FONT_WEIGHT, _("Font weight"),
                                                        "cr3_option_font_weight", props, PROP_FONT_BASE_WEIGHT, true ) );
+    // (the owner: on a gray screen the item is there, gray and doing nothing)
+    if ( pbColorScreenFound() )
+        fontSettingsMenu->addItem( new CRSettingsColorItem( fontSettingsMenu, PB_CMD_FONT_COLOR, _("Font color"), "cr3_option_font_face", props ) );
+    else
+        fontSettingsMenu->addItem( new CRInactiveMenuItem( fontSettingsMenu, PB_CMD_FONT_COLOR,
+            ( lString8( _("Font color") ) + "\t" + _("for a color screen only") ).c_str() ) );
 #else
     createSettingsMenuItem(fontSettingsMenu, mm_Embolden, _("Font weight"), "cr3_option_font_weight",
                            valueFont, PROP_FONT_BASE_WEIGHT, font_weights);

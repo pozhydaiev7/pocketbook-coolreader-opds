@@ -3920,6 +3920,70 @@ msgstr "Перевірка: літера Q"
 msgid "Stone"
 msgstr "Камінь"
 
+#: ../src/pb_fontpick.cpp
+msgid "Dark gray"
+msgstr "Темно-сірий"
+
+#: ../src/pb_fontpick.cpp
+msgid "Brown"
+msgstr "Коричневий"
+
+#: ../src/pb_fontpick.cpp
+msgid "Dark blue"
+msgstr "Темно-синій"
+
+#: ../src/pb_fontpick.cpp
+msgid "Blue"
+msgstr "Синій"
+
+#: ../src/pb_fontpick.cpp
+msgid "Green"
+msgstr "Зелений"
+
+#: ../src/pb_fontpick.cpp
+msgid "Violet"
+msgstr "Фіолетовий"
+
+#: ../src/pb_fontpick.cpp
+msgid "Chocolate"
+msgstr "Шоколадний"
+
+#: ../src/pb_fontpick.cpp
+msgid "Dark orange"
+msgstr "Темно-помаранчевий"
+
+#: ../src/pb_fontpick.cpp
+msgid "Red"
+msgstr "Червоний"
+
+#: ../src/pb_fontpick.cpp
+msgid "Wine red"
+msgstr "Бордовий"
+
+#: ../src/pb_fontpick.cpp
+msgid "Plum"
+msgstr "Сливовий"
+
+#: ../src/pb_fontpick.cpp
+msgid "Sea green"
+msgstr "Морська хвиля"
+
+#: ../src/pb_fontpick.cpp
+msgid "Dark green"
+msgstr "Темно-зелений"
+
+#: ../src/pb_fontpick.cpp
+msgid "Olive"
+msgstr "Оливковий"
+
+#: ../src/pb_fontpick.cpp
+msgid "Font color"
+msgstr "Колір шрифту"
+
+#: ../src/pb_fontpick.cpp
+msgid "for a color screen only"
+msgstr "лише для кольорового екрана"
+
 #: ../src/settings.cpp
 msgid "Menu and settings"
 msgstr "Меню та налаштування"
