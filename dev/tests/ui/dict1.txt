@@ -1,4 +1,4 @@
-# the dictionary window, its own keyboard, the choice of dictionaries
+# the dictionary window: its keyboard, the cross
 wait 3500
 tap 1300 900
 wait 900
@@ -7,7 +7,7 @@ wait 700
 tap 630 50
 wait 1500
 shot 01dict
-tap 1330 1105
+tap 1197 1105
 wait 1500
 shot 02keyboard
 tap 300 1400
@@ -16,4 +16,6 @@ tap 600 1400
 wait 500
 shot 03typed
 quit
+#after ! same 01dict 02keyboard
+#after ! same 02keyboard 03typed
 #after ! grep -q "exit 139" ui.log

@@ -49,7 +49,8 @@ wait 1200
 shot 09deleted
 quit
 #after ! grep -q "exit 139" ui.log
-#after same 01page 05gone
+#after same 02set 05gone
+#after ! same 01page 02set
 #after ! same 08cites 09deleted
 #after ! grep -q 'type="comment"' after/system/state/cr3/.cr3hist
 #after grep -q "Моя закладка" after/system/state/cr3/.cr3hist

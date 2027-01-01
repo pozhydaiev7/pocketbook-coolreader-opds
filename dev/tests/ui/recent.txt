@@ -1,0 +1,30 @@
+# a PDF read as its pages is among the recent books, and so is the book read before it while the PDF is open; the list opens both
+# (zone 1: the file manager, a long tap in zone 3: the recent books)
+wait 5000
+tap 1300 900
+wait 1500
+shot 00page
+tap 100 200
+wait 2500
+tap mc.pdf
+wait 6000
+tap 1300 900
+wait 2500
+shot 01pdf
+long 1300 200
+wait 2000
+shot 02list
+tap #1
+wait 5000
+shot 03book
+long 1300 200
+wait 2000
+shot 04list
+tap #1
+wait 6000
+shot 05pdf
+quit
+#after same 00page 03book
+#after same 01pdf 05pdf
+#after grep -q "<doc-filename>mc.pdf" after/system/state/cr3/.cr3hist
+#after ! grep -q "exit 139" ui.log

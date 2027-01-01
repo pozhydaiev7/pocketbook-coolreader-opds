@@ -1,0 +1,32 @@
+# a footnote over the page (pb_notes.h), the book says what a note is: a short one, a long one turned by its bar, the cross, a tap
+# beside the window, "Go to"; a link to a chapter opens no window
+wait 4500
+shot 00page
+tap 88 158
+wait 1500
+expect @close
+shot 01short
+tap @close
+wait 1500
+shot 02closed
+tap 88 274
+wait 1500
+shot 03long
+tap @next
+wait 1200
+shot 04next
+tap 700 300
+wait 1500
+shot 05beside
+long 150 510
+wait 1500
+shot 06word
+tap @go
+wait 2500
+shot 07gone
+quit
+#after same 00page 02closed
+#after same 00page 05beside
+#after ! same 03long 04next
+#after ! same 00page 07gone
+#after ! grep -q "exit 139" ui.log

@@ -879,6 +879,34 @@ CRFileHistRecord * CRFileHist::savePosition( lString32 fpathname, size_t sz,
     return rec;
 }
 
+CRFileHistRecord * CRFileHist::savePagesPlace( const lString32 & fpathname, lvsize_t sz, int page, int percent )
+{
+    lString32 name;
+    lString32 path;
+    splitFName( fpathname, path, name );
+    int index = findEntry( name, path, sz );
+    // the same name and size in another folder: this file, moved by other means, or a copy, which keeps its own record
+    if ( index >= 0 && _records[index]->getFilePath() != path && LVFileExists( _records[index]->getFilePathName() ) )
+        index = -1;
+    if ( index >= 0 ) {
+        makeTop( index );
+    } else {
+        CRFileHistRecord * rec = new CRFileHistRecord();
+        rec->setFileName( name );
+        rec->setFileSize( sz );
+        rec->setDOMversion( gDOMVersionCurrent );
+        _records.insert( 0, rec );
+    }
+    _records[0]->setFilePath( path );
+    CRBookmark place;
+    place.setType( bmkt_lastpos );
+    place.setStartPos( cs32("#page ") + lString32::itoa( page ) );
+    place.setPercent( percent );
+    _records[0]->setLastPos( &place );
+    _records[0]->setLastTime( (time_t)time(0) );
+    return _records[0];
+}
+
 ldomXPointer CRFileHist::restorePosition( ldomDocument * doc, lString32 fpathname, size_t sz, int * lostPercent )
 {
     if ( lostPercent )

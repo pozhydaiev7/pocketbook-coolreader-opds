@@ -57,4 +57,14 @@ bool pbPdfBookIsMade(const lString32 & file);
 /// The file of the reader a made book comes from; also for a book that is kept no more.
 bool pbPdfBookSource(const lString32 & book, lString32 & source);
 
+// The recent books. A PDF or a DjVu may have two records in the history: that of its pages, under its own name, and that of
+// the book made of it. The lists show the one read last.
+/// The file of the reader the record is of: for a made book the file it was made of.
+lString32 pbRecentFile(CRFileHistRecord * rec);
+/// The records the lists show, by their numbers in the history, the newest first; the record of what is read now is left
+/// out on demand.
+void pbRecentRecords(CRFileHist * history, LVArray<int> & list, bool withOpen);
+/// What was read before what is read now; -1: nothing.
+int pbPreviousRecord(CRFileHist * history);
+
 #endif // PB_PDFBOOK_H_INCLUDED

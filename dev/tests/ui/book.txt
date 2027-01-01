@@ -60,7 +60,7 @@ wait 800
 tap 630 50
 wait 1500
 shot 14dictionary
-tap 660 1105
+tap 1330 1105
 wait 1200
 shot 15dictback
 tap 702 200

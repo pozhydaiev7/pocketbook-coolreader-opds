@@ -1,0 +1,43 @@
+# the same where the book says nothing of its notes (an EPUB): a raised mark, one in brackets whose text is the paragraph after it;
+# a note of EPUB 3. A number that leads to a chapter, one that leads to a paragraph of the page and a link to the chapter of the
+# notes open no window
+wait 4500
+shot 00page
+tap 72 155
+wait 1500
+expect @close
+shot 01raised
+tap @close
+wait 1500
+tap 88 276
+wait 1500
+expect @close
+shot 02brackets
+tap @close
+wait 1500
+tap 85 748
+wait 1500
+expect @close
+shot 02epub3
+tap @close
+wait 1500
+shot 02page
+long 75 510
+wait 1500
+shot 03same
+tap 1000 900
+wait 1500
+long 75 395
+wait 2500
+shot 04chapter
+tap 75 50
+wait 2000
+tap 1000 900
+wait 1500
+long 130 866
+wait 2500
+shot 05notes
+quit
+#after same 00page 02page
+#after ! same 00page 05notes
+#after ! grep -q "exit 139" ui.log

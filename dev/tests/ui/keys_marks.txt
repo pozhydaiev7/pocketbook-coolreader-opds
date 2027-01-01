@@ -76,7 +76,7 @@ quit
 #after python3 -I $HERE/keys.py bar 01empty
 #after python3 -I $HERE/keys.py bar 04here 05first
 #after ! same 02page 06gone
-#after same 06gone 09book
+#after ! same 06gone 09book
 #after ! same 07renamed 08deleted
 #after python3 -I $HERE/keys.py none 06gone 09book
 #after [ "$(grep -c "Третья\|Первая" after/system/state/cr3/.cr3hist)" = 0 ]

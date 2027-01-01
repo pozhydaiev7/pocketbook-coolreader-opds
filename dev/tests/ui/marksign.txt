@@ -1,0 +1,21 @@
+# the sign of a bookmark on the page: set and deleted by a tap zone (1 and 3), still there when the page is shown again
+wait 4500
+tap 1300 900
+wait 1500
+shot 00page
+tap 100 200
+wait 1200
+shot 01set
+tap 1300 900
+wait 1200
+tap 100 900
+wait 1200
+shot 02back
+tap 1300 200
+wait 1200
+shot 03deleted
+quit
+#after ! same 00page 01set
+#after same 01set 02back
+#after same 00page 03deleted
+#after ! grep -q "exit 139" ui.log

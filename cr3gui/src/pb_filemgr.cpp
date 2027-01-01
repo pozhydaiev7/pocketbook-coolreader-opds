@@ -42,6 +42,13 @@
 #ifdef CR3_PAGEDOC
 #include "pb_pageview.h"
 #include "pb_pdfbook.h"
+#else
+static void pbRecentRecords(CRFileHist * history, LVArray<int> & list, bool withOpen)
+{
+    for (int i = withOpen ? 0 : 1; i < history->getRecords().length(); i++)
+        if (history->isRecent(i))
+            list.add(i);
+}
 #endif
 
 extern V3DocViewWin * main_win;
@@ -716,12 +723,12 @@ void FmItem::Draw(LVDrawBuf & buf, lvRect & rc, CRRectSkinRef skin, CRRectSkinRe
         // one line a row: the title, and the kind and what was read at the right
         lString32 aside;
         if (isBook) {
-            aside = u32(e.kind);
-            if (e.percent >= 0) {
-                if (!aside.empty())
-                    aside << "  ";
+            if (e.percent >= 0)
                 aside << num(e.percent / 100) << "%";
-            }
+            if (!e.kind.empty())
+                aside << (aside.empty() ? "" : "  ") << u32(e.kind);
+            if (e.size > 0)
+                aside << (aside.empty() ? "" : "  ") << sizeText(e.size);
         } else if (e.type == PbFileManager::E_FOLDER && e.books > 0) {
             aside = num(e.books);
         } else if (e.type == PbFileManager::E_RFILE || e.type == PbFileManager::E_FILE) {
@@ -1398,8 +1405,10 @@ void PbFileManager::readRoot()
     if (main_win != NULL) {
         LVPtrVector<CRFileHistRecord> & files = main_win->getDocView()->getHistory()->getRecords();
         CRFileHist * history = main_win->getDocView()->getHistory();
-        for (int i = 0; i < files.length(); i++)
-            if (history->isRecent(i) && LVFileExists(u32(fileOf(UnicodeToUtf8(files[i]->getFilePathName()).c_str()))))
+        LVArray<int> list;
+        pbRecentRecords(history, list, true);
+        for (int k = 0, i; k < list.length(); k++)
+            if (i = list[k], LVFileExists(u32(fileOf(UnicodeToUtf8(files[i]->getFilePathName()).c_str()))))
                 recent.books++;
     }
     _entries.push_back(recent);
@@ -2081,11 +2090,11 @@ void PbFileManager::readRecent()
     if (main_win == NULL)
         return;
     LVPtrVector<CRFileHistRecord> & files = main_win->getDocView()->getHistory()->getRecords();
-    for (int i = 0; i < files.length() && (int)_entries.size() < PB_FM_MAX_ENTRIES; i++) {
-        CRFileHistRecord * rec = files[i];
-        // (a book kept for its citations alone is no recent one)
-        if (!main_win->getDocView()->getHistory()->isRecent(i))
-            continue;
+    // (a book kept for its citations alone is no recent one)
+    LVArray<int> list;
+    pbRecentRecords(main_win->getDocView()->getHistory(), list, true);
+    for (int k = 0; k < list.length() && (int)_entries.size() < PB_FM_MAX_ENTRIES; k++) {
+        CRFileHistRecord * rec = files[list[k]];
         const std::string path = UnicodeToUtf8(rec->getFilePathName()).c_str();
         struct stat st;
         if (stat(fileOf(path).c_str(), &st) != 0)

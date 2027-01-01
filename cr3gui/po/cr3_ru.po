@@ -3911,3 +3911,19 @@ msgstr "На этой странице нет картинок"
 #: ../src
 msgid "File manager"
 msgstr "Файловый менеджер"
+
+#: ../src
+msgid "Footnotes over the page"
+msgstr "Сноски поверх страницы"
+
+#: ../src
+msgid "By a tap"
+msgstr "По касанию"
+
+#: ../src
+msgid "By a long tap"
+msgstr "По долгому касанию"
+
+#: ../src
+msgid "Go to the note"
+msgstr "Перейти"

@@ -92,3 +92,54 @@ INSERT INTO folders VALUES (1, 1, '/mnt/ext1/Zip'); INSERT INTO books_impl VALUE
 c.commit()
 PY
 true
+# DICT=1: a StarDict dictionary with a long name; its words stand close to each other, for the list of the words
+# DICT=2: the same words in a second one too
+[ -n "$DICT" ] && mkdir -p system/dictionaries/long && python3 -I - system/dictionaries/long/test $DICT <<'PY'
+import shutil, struct, sys
+base = sys.argv[1]
+words = ['чита%s' % e for e in ('бельный', 'емый', 'лка', 'льный', 'льня', 'нный', 'тель', 'тельница', 'тельский', 'ть', 'ться', 'ющий')]
+words += ['слов%s' % e for e in ('арик', 'арный', 'арь', 'енский', 'есный', 'ечко', 'ник', 'но', 'о', 'облудие', 'оформа')] + ['маяк', 'маятник', 'маячить', 'маячный']
+words += ['чу%s' % e for e in ('б', 'баться', 'вство', 'гун', 'дак', 'дачество', 'десный', 'дить', 'до', 'довище', 'жак', 'ждый', 'жой', 'лан', 'лок', 'ма', 'мичка', 'ткий', 'чело', 'шь')]
+words.sort(key=lambda w: w.encode('utf-8'))
+idx, text = b'', b''
+for w in words:
+    article = ('%s: статья словаря. ' % w + 'Толкование слова, примеры и пометы. ' * (30 if w == 'слово' else 3)).encode('utf-8')
+    idx += w.encode('utf-8') + b'\0' + struct.pack('>II', len(text), len(article)); text += article
+open(base + '.idx', 'wb').write(idx); open(base + '.dict', 'wb').write(text)
+open(base + '.ifo', 'w', encoding='utf-8').write("StarDict's dict ifo file\nversion=2.4.2\nwordcount=%d\nidxfilesize=%d\n"
+    'bookname=Большой толковый словарь русского языка (пробное издание)\nsametypesequence=m\n' % (len(words), len(idx)))
+if sys.argv[2] == '2':
+    for e in ('.idx', '.dict'): shutil.copy(base + e, base + '2' + e)
+    open(base + '2.ifo', 'w', encoding='utf-8').write(open(base + '.ifo', encoding='utf-8').read().replace('bookname=', 'bookname=Второй: '))
+PY
+# NOTES=1: two books with notes. In the FB2 the book says what a note is; in the EPUB nothing does: a mark is known by its look.
+# Every paragraph begins with its link: 1 a short note, 2 a long one, 3 a chapter (no note), 4 a word that leads to a note's text
+[ -n "$NOTES" ] && python3 -I - Books <<'PY'
+import sys, zipfile
+text = 'обычный текст абзаца после ссылки, он занимает на экране читалки немногим больше одной строки.'
+long = 'Длинная сноска не помещается внизу страницы: здесь рассказано, откуда взята цитата и кто её перевёл. ' * 25
+fb = '<?xml version="1.0" encoding="utf-8"?><FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">'
+fb += '<description><title-info><book-title>Сноски</book-title><lang>ru</lang></title-info></description><body><section><title><p>Глава</p></title>'
+for link, kind, mark in (('n1', ' type="note"', '[1]'), ('n2', ' type="note"', '[2]'), ('c2', '', '3'), ('n1', '', 'Примечание')):
+    fb += '<p><a l:href="#%s"%s>%s</a> %s</p>' % (link, kind, mark, text)
+fb += '</section><section id="c2"><title><p>Вторая глава</p></title>' + '<p>%s</p>' % text * 40 + '</section></body><body name="notes">'
+fb += '<section id="n1"><title><p>1</p></title><p>Короткая <emphasis>сноска</emphasis> &amp; всё.</p></section><section id="n2"><title><p>2</p></title><p>%s</p><p>Второй абзац.</p></section></body></FictionBook>' % long
+open(sys.argv[1] + '/notes.fb2', 'w', encoding='utf-8').write(fb)
+head = '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>c</title></head><body>%s</body></html>'
+one = '<h1>Глава</h1>'
+for link, mark in (('n.xhtml#n1', '<sup>1</sup>'), ('n.xhtml#n2', '[2]'), ('b.xhtml#c2', '3'), ('#here', '7')):
+    one += '<p><a href="%s">%s</a> %s</p>' % (link, mark, text)
+one += '<p id="here">%s</p>' % text
+one += '<p><a epub:type="noteref" href="n.xhtml#n3">прим.</a> %s</p><p><a href="n.xhtml#all">Примечания</a> %s</p>' % (text, text)
+with zipfile.ZipFile(sys.argv[1] + '/notes.epub', 'w', zipfile.ZIP_DEFLATED) as z:
+    z.writestr('mimetype', 'application/epub+zip', zipfile.ZIP_STORED)
+    z.writestr('META-INF/container.xml', '<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="c.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
+    z.writestr('c.opf', '<package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="i"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Notes</dc:title><dc:identifier id="i">n</dc:identifier><dc:language>ru</dc:language></metadata><manifest>'
+        + ''.join('<item id="%s" href="%s.xhtml" media-type="application/xhtml+xml"/>' % (c, c) for c in 'abn') + '</manifest><spine>' + ''.join('<itemref idref="%s"/>' % c for c in 'abn') + '</spine></package>')
+    z.writestr('a.xhtml', head % one); z.writestr('b.xhtml', head % ('<h1 id="c2">Вторая глава</h1>' + '<p>%s</p>' % text * 40))
+    z.writestr('n.xhtml', head % ('<p><a id="n1" href="a.xhtml">1</a> Короткая сноска из EPUB.</p><p id="n2">[2]</p><p>%s</p>' % long
+        + '<section epub:type="endnotes" id="all"><h2 id="h">Примечания</h2><aside epub:type="footnote" id="n3"><p>Сноска EPUB 3.</p></aside></section>'))
+PY
+# PDF2=1: a folder with two PDF files and a book alone
+[ -n "$PDF2" ] && mkdir -p Books/Pdf && cp $B/mc.pdf Books/Pdf/ && cp $B/mc.pdf Books/Pdf/mc2.pdf && cp $B/lab.fb2 Books/Pdf/book.fb2
+true

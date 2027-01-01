@@ -141,6 +141,8 @@ protected:
     void setDeviceDefaults();
     time_t _loadFileStart;
     lString32 _fileName;
+    lString32 _pagesFile;       // pagesRead(); empty: a book is read
+    lvsize_t _pagesFileSize;
     // Layout of the open book after a change of the settings, of the font size or a rotation:
     // the wait icon and the input made meanwhile
     bool _loadingFile;        // LVDocView::LoadDocument() is running
@@ -172,6 +174,14 @@ public:
     /// The records of books that are not open are changed: here and in the history file, which this
     /// copy of the program otherwise takes as it is (saveHistory).
     bool historyEdit( PbHistoryEdit & edit );
+    /// The pages of a PDF or a DjVu are what is read now: the file goes first among the recent books. Until a book is loaded
+    /// its record is the one this copy of the program answers for (openRecord), not that of the book left in the window
+    /// under the pages.
+    void pagesRead( const lString32 & path, int page, int pages );
+    /// The place of the book read now goes into the history; over the pages nothing (they have put theirs there).
+    void savePlace();
+    /// The record of what is read now; NULL: none.
+    CRFileHistRecord * openRecord();
     /// The first citation of the open book is there: a text file of citations left from the time the
     /// history lost the book is kept under another name, not written over.
     void quoteAdded();

@@ -14,6 +14,12 @@
 #include "recentdlg.h"
 #include "mainwnd.h"
 
+extern V3DocViewWin * main_win;
+
+#ifdef CR3_PAGEDOC
+#include "pb_pdfbook.h"
+#endif
+
 typedef LVPtrVector<CRFileHistRecord> FileList;
 
 class CRRecentBookMenuItem : public CRMenuItem
@@ -120,15 +126,21 @@ void CRRecentBooksMenu::handleContextMenu(int index)
 CRRecentBooksMenu::CRRecentBooksMenu(CRGUIWindowManager * wm, LVDocView * docview, int numItems, lvRect & rc)
     : CRFullScreenMenu( wm, MCMD_BOOKMARK_LIST, lString32(_("Open recent book")), numItems, rc )
 {
-    docview->savePosition(); // to move current file to top
+    main_win->savePlace(); // to move current file to top
     LVPtrVector<CRFileHistRecord> & files = docview->getHistory()->getRecords();
     _files = &files;
     _history = docview->getHistory();
-    // skip Null
-    for ( int i=1; i<files.length(); i++ ) {
-        // (not a book kept for its citations alone)
-        if ( !_history->isRecent( i ) )
-            continue;
+    // (not a book kept for its citations alone, and a PDF once, in the view it was read in last)
+    LVArray<int> shown;
+#ifdef CR3_PAGEDOC
+    pbRecentRecords( _history, shown, false );
+#else
+    for ( int k=1; k<files.length(); k++ )
+        if ( _history->isRecent( k ) )
+            shown.add( k );
+#endif
+    for ( int k=0; k<shown.length(); k++ ) {
+        const int i = shown[k];
         CRFileHistRecord * file = files.get( i );
         CRRecentBookMenuItem * item = new CRRecentBookMenuItem( this, i, file );
         addItem( item );
@@ -263,6 +275,20 @@ bool CRRecentBooksMenu::removeItem( int index )
         forget.size = rec->getFileSize();
         main_win->historyEdit( forget );
         gone = false;
+    }
+#endif
+#ifdef CR3_PAGEDOC
+    // the other record of a PDF (its pages, or the book made of it) would take the place of the one deleted
+    if ( rec != NULL ) {
+        const lString32 file = pbRecentFile( rec );
+        for ( int k=_files->length()-1; k>n; k-- ) {
+            if ( _files->get( k )->quoteCount() > 0 || pbRecentFile( _files->get( k ) ) != file )
+                continue;
+            _history->drop( k );
+            for ( int i=0; i<_items.length(); i++ )
+                if ( _items[i]->getId() > k )
+                    _items[i]->setId( _items[i]->getId() - 1 );
+        }
     }
 #endif
     // deleted for good: not taken back from the history file when it is written

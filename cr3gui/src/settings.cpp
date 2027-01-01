@@ -19,6 +19,7 @@
 #ifdef CR_POCKETBOOK
 #include "cr3pocketbook.h"
 #include "pb_openwith.h"
+#include "pb_notes.h"
 #include "pb_filemgr.h"
 #include "pb_wifitransfer.h"
 #ifdef CR3_PAGEDOC
@@ -2097,6 +2098,16 @@ CRSettingsMenu::CRSettingsMenu( CRGUIWindowManager * wm, CRPropRef newProps, int
     //====== End of Margins ==============
     createSettingsMenuItem(pageSettingsMenu, mm_Footnotes, _("Footnotes at page bottom"),
                            "cr3_option_page_footnotes", valueFont, PROP_FOOTNOTES, on_off_option);
+#ifdef POCKETBOOK_PRO
+    item_def_t notes_window_options[] = {
+        {_("By a tap"), "1"},
+        {_("By a long tap"), "2"},
+        {_("Off"), "0"},
+        {NULL, NULL}
+    };
+    createSettingsMenuItem(pageSettingsMenu, mm_NotesWindow, _("Footnotes over the page"),
+                           "cr3_option_page_footnotes", valueFont, PROP_POCKETBOOK_NOTES_WINDOW, notes_window_options);
+#endif
 
     pageSettingsMenu->reconfigure( 0 );
     mainMenu->addItem( pageSettingsMenu );

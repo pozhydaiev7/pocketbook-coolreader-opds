@@ -140,7 +140,8 @@
      <p>• as links to the notes at the end of the book;</p>
      <p>• in full at the bottom of the page (the part that does not fit goes to the next page).</p>
     </cite>
-    <p>A long tap on a link, a footnote or a comment opens their pop-up menu. The <strong>Prev</strong> key closes it.</p>
+    <p>A tap on the mark of a footnote shows its text over the page, at the bottom of the screen. A long note is turned with the arrows under the text or a swipe to the side. The cross or a tap beside the window closes it, "<emphasis>Go to the note</emphasis>" leads to the note at the end of the book. Without a touch screen open the links of the page and press OK on the mark of the note. The window is turned off in the page settings.</p>
+    <p>A long tap on another link or a comment opens their pop-up menu. The <strong>Prev</strong> key closes it.</p>
     <empty-line/>
     <p>The item «<emphasis>Go to link</emphasis>» or the <strong>Next</strong> key turns on the <strong>link mode</strong>. A navigation panel appears with the actions <emphasis>Back, Forward, Position, Cancel</emphasis>; its look depends on the interface skin.</p>
     <empty-line/>
@@ -246,7 +247,7 @@
     <title>
      <p>Bookmarks</p>
     </title>
-    <p>A short tap on this item of the reading menu opens the list of the bookmarks of the book; a long tap sets a bookmark on the current page.</p>
+    <p>A short tap on this item of the reading menu opens the list of the bookmarks of the book; a long tap sets a bookmark on the current page. A page with a bookmark has a ribbon at the top right.</p>
     <empty-line/>
     <p>In the list you can make new bookmarks and go to the pages of the old ones. After the last bookmark there is one empty row for the next one. On a reader without a touch screen a black bar at the left shows the chosen row, the keys move it.</p>
     <empty-line/>
@@ -271,14 +272,14 @@
     <empty-line/>
     <p>One word of the text is already underlined; the window shows its translation or a list of the nearest dictionary words. To choose another word, tap it.</p>
     <empty-line/>
-    <p>The window has a caption with the name of the dictionary and a panel of six buttons, from left to right:</p>
+    <p>The window has a caption with the name of the dictionary and a panel of buttons, from left to right:</p>
     <cite>
-     <p>• <strong>Close the dictionary window</strong>;</p>
      <p>• <strong>Search in Google</strong> (needs a network);</p>
      <p>• <strong>Search in Wiki</strong> (needs a network);</p>
      <p>• <strong>List of dictionary words</strong>;</p>
-     <p>• <strong>Back to the book to choose a word</strong>;</p>
-     <p>• <strong>Type a word and look it up</strong>.</p>
+     <p>• <strong>Back to the book to choose a word</strong> (on readers without a touch screen only);</p>
+     <p>• <strong>Type a word and look it up</strong>;</p>
+     <p>• <strong>Close the dictionary window</strong> (the cross).</p>
     </cite>
     <p>To change the dictionary, tap the caption of the window and choose a dictionary in the list.</p>
     <empty-line/>
@@ -300,7 +301,7 @@
     <p>The articles of different dictionaries are separated by a line, each with the name of its dictionary in small type. With no dictionary checked nothing is looked up, and the dictionary window says so.</p>
     <image l:href="#i_026.png"/>
     <subtitle>Paging the article and the book</subtitle>
-    <p>A long article and the list of words are paged by a vertical swipe over the dictionary window; the caption shows the page number of the article. The list of words is also paged by a tap on its right third: the upper half turns back, the lower half forward; a tap on the rest of a row opens the article of its word. Turning the pages of the book with the keys or a horizontal swipe does not close the dictionary window. With the window kept away from the chosen word, a page turned forward gets its first word selected and the window stays at the bottom; a page turned back gets a word of its end selected and the window goes to the top, so the end of the page stays in view.</p>
+    <p>A long article and the list of words are paged by a vertical swipe over the dictionary window; the caption shows the page number of the article. The list of words is also paged with the arrows at its right; a tap on a row opens the article of its word, and the button of the list leads back to the same page of the list. Turning the pages of the book with the keys or a horizontal swipe does not close the dictionary window. With the window kept away from the chosen word, a page turned forward gets its first word selected and the window stays at the bottom; a page turned back gets a word of its end selected and the window goes to the top, so the end of the page stays in view.</p>
     <image l:href="#i_026.png"/>
     <subtitle>Search keyboard</subtitle>
     <p>A word is typed on the keyboard of the program: English, Russian and Ukrainian layouts, the keys are placed as on the firmware keyboard; with the inverse display (night mode) it is dark. The firmware keyboard can be chosen instead (see «<emphasis>Settings</emphasis>» &gt; «<emphasis>Dictionary settings</emphasis>»). Devices without a touch screen always use the firmware keyboard.</p>
@@ -541,6 +542,9 @@
      <subtitle>Footnotes at page bottom</subtitle>
      <p>Show the notes at the bottom of the page, under the text of the book.</p>
      <p><emphasis>Value:</emphasis> on / off</p>
+     <subtitle>Footnotes over the page</subtitle>
+     <p>A window with the text of the note at the bottom of the screen instead of a jump to the end of the book. "By a tap": a tap on the mark of the note is enough. "By a long tap": a short tap turns the page as usual.</p>
+     <p><emphasis>Value:</emphasis> by a tap / by a long tap / off</p>
     </section>
     <section>
      <title>
@@ -626,7 +630,7 @@
      <p>While a page is read, the next one is prepared ahead, so a page turn does not wait for the page to be decoded (the item "Prepare next page" of the display settings).</p>
      <image l:href="#i_026.png"/>
      <subtitle>Menu</subtitle>
-     <p>The menu is the one of a book: icons at the top and the page bar at the bottom. The icons: home, contents (those of the file, when it has them), bookmarks (a long tap sets and takes off the bookmark of the page), dictionary, view of the page, OPDS catalog, reading statistics, rotation, settings. The bar at the bottom goes to any page; the chapters of the file are marked on it and the current one is named. The icon "view of the page" stands in the place of the search and opens a list: scale, leafing, set the frame, "View as a book", go to a page, book info, close the book. The main menu (its key, a long press of «Menu», a tap zone) is the one of a book; its first item, «View as a book», opens the book of a file with text. The action «PDF and DjVu: book or original» goes from the book to the pages and back: it can be put on a tap zone or in the main menu (a device without the key «Menu»). The search and the citations work on the text of a book: in the view of the original such rows of the main menu are gray and cannot be chosen. The list of the recent books, the manual and the table of the keys work as over a book.</p>
+     <p>The menu is the one of a book: icons at the top and the page bar at the bottom. The icons: home, contents (those of the file, when it has them), bookmarks (a long tap sets and takes off the bookmark of the page), dictionary, view of the page, OPDS catalog, reading statistics, rotation, settings. The bar at the bottom goes to any page; the chapters of the file are marked on it and the current one is named. The icon "view of the page" stands in the place of the search and opens a list: scale, leafing, set the frame, "View as a book", go to a page, book info, close the book. The main menu (its key, a long press of «Menu», a tap zone) is the one of a book; its first item, «View as a book», opens the book of a file with text. The action «PDF and DjVu: book or original» goes from the book to the pages and back: it can be put on a tap zone or in the main menu (a device without the key «Menu»). The search and the citations work on the text of a book: in the view of the original such rows of the main menu are gray and cannot be chosen. The list of the recent books, the manual and the table of the keys work as over a book. A file read in the view of the original stands in the list of the recent books beside the books.</p>
      <p>Above the page bar there is a row for the zoom: "−" and "+" make the page smaller and larger, the percent is shown between them, "Fit width" and "Whole page" change the view at once. The menu stays open meanwhile. A pinch enlarges the page too. The usual page turning goes over an enlarged page. The zoom is for all pages while the file is open; "Set the frame" keeps it for good.</p>
      <image l:href="#i_026.png"/>
      <subtitle>Dictionary and bookmarks</subtitle>

@@ -1,0 +1,23 @@
+# the orientation of the PDF pages (to the side) and that of the books (upright): a PDF, another one, a book, each from the
+# file manager (zone 1)
+#light 00page 02second
+wait 5000
+shot 00page
+tap 100 200
+wait 2500
+tap mc.pdf
+wait 6000
+tap 100 200
+wait 2500
+tap mc2.pdf
+wait 6000
+shot 02second
+tap 100 200
+wait 2500
+tap #4
+wait 5000
+shot 03book
+quit
+#after [ "$(grep -c " turned 0 -> 1" ui.log)" = 1 ]
+#after [ "$(grep -c " turned 1 -> 0" ui.log)" = 1 ]
+#after ! grep -q "exit 139" ui.log

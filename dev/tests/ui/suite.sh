@@ -23,7 +23,8 @@ library() {
 # name|script|book|settings|variables of run.sh
 one() {
     IFS='|' read -r n script book extra vars <<< "$1"
-    [ -n "$book" ] && [ -n "${book##diag-*}" ] && [ "$book" != paper.epub ] && [ "$book" != scan.pdf ] && [ ! -f "$B/$book" ] && { echo "$n: no book $book"; return; }
+    extra=${extra//@/|}    # (the sign parts the columns here)
+    [ -n "$book" ] && [ -n "${book##diag-*}" ] && [ "$book" != paper.epub ] && [ "${book#Pdf/}" = "$book" ] && [ "${book#notes.}" = "$book" ] && [ "$book" != scan.pdf ] && [ ! -f "$B/$book" ] && { echo "$n: no book $book"; return; }
     [ -n "$vars" ] && export $vars
     if [ "$script" = nocontents ]; then     # book.txt for a book without contents: that step is left out
         sed '/^tap 358 50/,/^shot 08chapter/c tap 1300 700\nwait 1200' $D/book.txt | sed 's/^type a$/type DRINK/' | grep -v "07contents 08chapter" > $W/$n.txt; script=$W/$n.txt
@@ -50,6 +51,10 @@ export -f library one
 { for part in $parts; do case $part in
 windows) for s in tour1 tour2 tour3 tour4 set1 set2 set3 main1 pic1 exit1 battery win1 win2 dict1; do echo "$s|$s|cr3-test-pictures.epub||"; done;;
 features)
+    echo "dictlist|dictlist|cr3-test-pictures.epub||DICT=1"; echo 'dictlist-all|dictlist|cr3-test-pictures.epub|cr3.pocketbook.dictionary=all:\ncr3.pocketbook.dict.multi=sd:/mnt/ext1/system/dictionaries/long/test.ifo@sd:/mnt/ext1/system/dictionaries/long/test2.ifo\n|DICT=2'; echo 'notes|notes|notes.fb2|crengine.footnotes=0\n|NOTES=1'; echo "notes2|notes2|notes.epub||NOTES=1"
+    K='app.tapzone.action.tap.1=PB_SET_BOOKMARK\napp.tapzone.action.tap.3=PB_UNSET_BOOKMARK\n'; G='cr3.pocketbook.files.start=2\ncr3.pocketbook.files.simple=2\ncr3.pocketbook.pages.newfile=0\napp.tapzone.action.tap.1=PB_FILE_MANAGER\n'
+    echo "marksign|marksign|lab.fb2|$K|"; echo "marksign-pdf|marksign|mc.pdf|${K}cr3.pocketbook.pages.newfile=0\n|"
+    echo "orient|orient|Pdf/book.fb2|${G}cr3.pocketbook.pages.orientation=1\n|PDF2=1"; echo "recent|recent|Pdf/book.fb2|${G}app.tapzone.action.tap.long.3=RECENT_BOOKS\n|PDF2=1"
     echo "marks|marks|solovki.epub||"; echo 'quote|quote|paper.epub||PAPER=1'; echo 'paper|paper|paper.epub|window.status.pos.page.publisher=1\n|CRLOG=INFO PAPER=1'
     echo "links|links|solovki.epub||"
     echo "quotes|quotes|cr3-test-pictures.epub||QUOTES=1 CRLOG=INFO"; echo "quotes2|quotes2|cr3-test-pictures.epub||QUOTES=1 CRLOG=INFO"
@@ -80,7 +85,7 @@ screens)
     for d in 2 4 8 32; do echo "wait$d|wait|long.fb2|$C|UI_DEPTH=$d UI_FRAMES=1"; done; echo "layout|layout|long.fb2||UI_FRAMES=1";;
 keys)
     K='UI_NO_TOUCH=1 UI_SIZE=758x1024 SKIN=pb626fw5'; KM='cr3.pocketbook.mainmenu.item.1=SEARCH\n'
-    for s in set opds screens quote; do echo "keys_$s|keys_$s|lab.fb2||$K"; done; echo "keys_search|keys_search|lab.fb2|$KM|$K"
+    for s in set opds screens quote; do echo "keys_$s|keys_$s|lab.fb2||$K"; done; echo "keys_search|keys_search|lab.fb2|$KM|$K"; echo "keys_note|keys_note|notes.fb2|crengine.footnotes=0\ncr3.pocketbook.mainmenu.item.1=GO_LINK\n|$K NOTES=1"
     for s in book marks; do echo "keys_$s|keys_$s|pg1342.epub||$K"; done; echo "keys_picture|keys_picture|cr3-test-pictures.epub||$K"
     echo "keys_pdf|keys_pdf|mc.pdf|cr3.pocketbook.pages.newfile=0\n$KM|$K"; echo "keys_panels|keys_panels|mc.pdf|cr3.pocketbook.pages.newfile=0\n|$K"
     for s in files long; do echo "keys_$s|keys_$s||cr3.pocketbook.files.start=2\ncr3.pocketbook.files.simple=2\n|$K SD=1"; done;;

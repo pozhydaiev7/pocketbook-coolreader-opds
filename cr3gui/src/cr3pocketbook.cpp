@@ -57,6 +57,8 @@
 #include "pb_color.h"
 #include "pb_vfpguard.h"
 #include "pb_linepic.h"
+#include "pb_notes.h"
+#include "pb_ribbon.h"
 #include <stdarg.h>
 #include <algorithm>
 #include <vector>
@@ -4148,6 +4150,7 @@ private:
     bool translateMulti(const lString32 &w);
     void openListWord(const lString8 & word, const lString8 & translation);
     bool getToolbarRect(lvRect & rc, int & slotWidth, int & imageHeight);
+    int toolbarButtons(int * buttons);
 protected:
     virtual void selectDictionary();
     virtual void launchDictBrowser(const char *urlBase);
@@ -4176,6 +4179,8 @@ public:
     int getCurItem() { return _selectedIndex; }
     void setTranslation(lString8 translation);
     void setCurItem(int index);
+    /// Left and Right of the keys: along the title as it is drawn (toolbarButtons)
+    void stepItem(int delta);
     virtual void drawTitleBar();
     virtual void Update();
     bool isArticleListActive();
@@ -4256,7 +4261,11 @@ public:
 
         return 0;
     }
-    virtual void draw() { CRMenu::draw(); _dirty = false; }
+    virtual void draw();
+    /// The rows end before the arrows that turn the page of the list (arrowsRect).
+    virtual bool getClientRect( lvRect & rc );
+    /// The strip with the arrows at the right of the list; false: there is none (without a touch screen).
+    bool arrowsRect( lvRect & rc );
     // the window of the dictionary inverts itself with the list in it
     virtual bool darkAtNight() { return false; }
     virtual bool buttonsDark() { return _wm->nightMode(); }
@@ -4632,6 +4641,8 @@ static imenu link_contextMenu[] = {
     { 0, 0, NULL, NULL }
 };
 
+bool pbOpenBookOfManager(const lString32 & path);
+
 class CRPocketBookDocView : public V3DocViewWin {
 private:
     ibitmap *_bm3x3;
@@ -4880,6 +4891,13 @@ protected:
             long long perfT0 = pbPerfNow();
             V3DocViewWin::draw();
             pbPerf.draw += pbPerfNow() - perfT0;
+            if (_docview->isCurrentPageMarked()) {
+                lvRect page = _wm->getScreen()->getRect();
+                if (_docview->getPageheaderPosition() == 1)
+                    page.top += _docview->getPageHeaderHeight();
+                pbDrawRibbon(*_wm->getScreen()->getCanvas(), pbRibbonRect(page, pbScreenDpi()), _docview->getTextColor(),
+                             _docview->getBackgroundColor());
+            }
             // the page is timed for the reading statistics when it has gone to the screen
             if (!isStandByMode)
                 pbStatsPagePending = true;
@@ -5000,6 +5018,17 @@ protected:
                     }
                 }
 #endif
+                // A footnote is shown over the page (pb_notes.h). Its mark is small: a tap is taken two millimetres around it,
+                // but not where the tap or the long tap is for the word itself.
+                const int notes = getProps()->getIntDef(PROP_POCKETBOOK_NOTES_WINDOW, PB_NOTES_TAP);
+                if (notes == PB_NOTES_TAP || (notes == PB_NOTES_LONG_TAP && CRTOUCH_DOWN_LONG == evType)) {
+                    PbNote note;
+                    const int reach = CRTOUCH_DOWN_LONG == evType || command == MCMD_DICT ? 0 : pbScreenDpi() * 2 / 25;
+                    if (pbNoteAt(_docview, pt, reach, note)) {
+                        PbNoteWindow::open(_wm, _docview, note);
+                        return true;
+                    }
+                }
                 // the text node under the finger is used by the dictionary, a link and a long tap only
                 ldomXPointer p;
                 if (command == MCMD_DICT || command == MCMD_GO_LINK || CRTOUCH_DOWN_LONG == evType)
@@ -5119,7 +5148,7 @@ public:
         CRPocketBookWindowManager::instance->cancelCacheSwap();
 #endif
         pbGlobals->saveState(getDocView()->getCurPage(), getDocView()->getPageCount());
-        _docview->savePosition();
+        savePlace();
         saveHistory(lString32::empty_str);
         pbGlobals->setFileName(fn);
         bool opened = false;
@@ -5391,6 +5420,10 @@ public:
             // as the orientation of the books
             if (params >= 0 && params <= 3)
                 rotateApply(cr_oriantations[params], false, true);
+#ifdef CR3_PAGEDOC
+            else
+                PbPageWindow::turnForBooks();
+#endif
             return true;
 #endif
         case MCMD_SEARCH:
@@ -5475,11 +5508,15 @@ public:
             // before it sends the command, a key does not)
             if (main_win->getDocView()->currentPageIsBookmarked() == NULL)
                 main_win->getDocView()->saveCurrentPageShortcutBookmark(0);
+            setDirty();     // the ribbon of the page
+            _wm->postEvent(new CRGUIUpdateEvent(false));    // (the touch menu has drawn the page already)
             return true;
 
         case PB_CMD_UNSET_BOOKMARK:
             CRLog::trace("PB_CMD_UNSET_BOOKMARK");
             main_win->getDocView()->removeCurrentPageShortcutBookmark();
+            setDirty();
+            _wm->postEvent(new CRGUIUpdateEvent(false));
             return true;
 
         case PB_CMD_ENTER_STANDBY:
@@ -5608,21 +5645,24 @@ public:
             CRPocketBookWindowManager::instance->cancelCacheSwap();
 #endif
 #ifdef CR3_PAGEDOC
-            // Over the pages of a PDF or a DjVu (the picture mode; the list of the recent books
-            // works there as over a book, a tester asked for it): the window of the pages goes
-            // first. The file it shows keeps its own page for the firmware; switchToRecentBook
-            // would write the page of the book window, which is not the page of that file.
-            if (PbPageWindow::instance != NULL) {
-                const int index = command == MCMD_SWITCH_TO_RECENT_BOOK ? _docview->getHistory()->previousBook() : params;
+            // The pages of a PDF or a DjVu are shown, or are what was chosen: opened as the file manager opens a file, which
+            // closes the window of the pages first and tells the firmware the page of the right file.
+            savePlace();
+            if (command == MCMD_SWITCH_TO_RECENT_BOOK) {
+                command = MCMD_OPEN_RECENT_BOOK;
+                params = pbPreviousRecord(_docview->getHistory());
+            }
+            {
                 LVPtrVector<CRFileHistRecord> & files = _docview->getHistory()->getRecords();
-                // nothing to open: the pages stay
-                if (index < 1 || index >= files.length() || !LVFileExists(files.get(index)->getFilePathName()))
+                const lString32 chosen = params >= 0 && params < files.length() ? files.get(params)->getFilePathName()
+                                                                               : lString32::empty_str;
+                if (PbPageWindow::instance != NULL || PbPageWindow::isPageFile(chosen)) {
+                    // (nothing to open: what is shown stays)
+                    if (!chosen.empty() && LVFileExists(chosen))
+                        pbOpenBookOfManager(chosen);
                     return true;
-                PbPageWindow::instance->keep();
-                pbGlobals->saveState(PbPageWindow::instance->page(), PbPageWindow::instance->pageCount());
-                pbGlobals->setFileName(files.get(index)->getFilePathName());
-                _wm->closeWindow(PbPageWindow::instance);
-            } else
+                }
+            }
 #endif
             // the book chosen in the list of the recent books, or the one read before this one
             switchToRecentBook(command == MCMD_SWITCH_TO_RECENT_BOOK ? _docview->getHistory()->previousBook() : params);
@@ -5656,6 +5696,13 @@ public:
             break;
         }
         return V3DocViewWin::onCommand( command, params );
+    }
+
+    /// "Go to" of a footnote shown over the page
+    void followLink(const lString32 & link)
+    {
+        if (_docview->goLink(link))
+            showLinksDialog(true);
     }
 
     bool showLinksDialog(bool backPreffered)
@@ -6617,6 +6664,8 @@ bool CRPbDictionaryView::getToolbarRect(lvRect & rc, int & slotWidth, int & imag
         return false;
     CRWindowSkinRef skin(_wm->getSkin()->getWindowSkin(_skinName.c_str()));
     lvRect borders = skin->getTitleSkin()->getBorderWidths();
+    int buttons[PB_DICT_IMAGE_BUTTONS];
+    const int count = toolbarButtons(buttons);
     int innerHeight = titleRc.height() - borders.top - borders.bottom;
     imageHeight = _toolBarImg->GetHeight() * PB_DICT_TOOLBAR_SCALE / 100;
     if (imageHeight > innerHeight)
@@ -6626,8 +6675,37 @@ bool CRPbDictionaryView::getToolbarRect(lvRect & rc, int & slotWidth, int & imag
         return false;
     rc = titleRc;
     rc.right = titleRc.right - borders.right;
-    rc.left = rc.right - slotWidth * PB_DICT_IMAGE_BUTTONS;
+    rc.left = rc.right - slotWidth * count;
     return true;
+}
+
+// The buttons of the title from the left to the right (PB_DICT_*). The cross stands at the end, as in the other windows; the
+// button that goes from the article to the text of the book is for the keys, a finger touches the book itself.
+int CRPbDictionaryView::toolbarButtons(int * buttons)
+{
+    static const int all[PB_DICT_IMAGE_BUTTONS] = { PB_DICT_GOOGLE, PB_DICT_WIKIPEDIA, PB_DICT_ARTICLE_LIST, PB_DICT_DEACTIVATE,
+                                                    PB_DICT_SEARCH, PB_DICT_EXIT };
+    int count = 0;
+    for (int i = 0; i < PB_DICT_IMAGE_BUTTONS; i++)
+        if (all[i] != PB_DICT_DEACTIVATE || CRMenu::keysOnly())
+            buttons[count++] = all[i];
+    return count;
+}
+
+void CRPbDictionaryView::stepItem(int delta)
+{
+    // (the name of the dictionary, then the buttons; where the article is read and has no button, from that of the list on)
+    int buttons[PB_DICT_IMAGE_BUTTONS];
+    const int count = toolbarButtons(buttons);
+    int at = 0;
+    const int now = _selectedIndex == PB_DICT_DEACTIVATE && !CRMenu::keysOnly() ? PB_DICT_ARTICLE_LIST : _selectedIndex;
+    for (int i = 0; i < count; i++)
+        if (buttons[i] == now)
+            at = i + 1;
+    if (now != _selectedIndex && delta < 0)
+        at++;
+    at = (at + delta + count + 1) % (count + 1);
+    setCurItem(at == 0 ? PB_DICT_SELECT : buttons[at - 1]);
 }
 
 void CRPbDictionaryView::drawTitleBar()
@@ -6660,16 +6738,43 @@ void CRPbDictionaryView::drawTitleBar()
     if (getToolbarRect(tbRc, slotWidth, imageHeight))
     {
         int y = tbRc.top + (tbRc.height() - imageHeight) / 2;
-        buf.Draw(_toolBarImg, tbRc.left, y, slotWidth * PB_DICT_IMAGE_BUTTONS, imageHeight);
+        // every button is a part of the image of the skin, but for the cross, which is that of the other windows
+        int buttons[PB_DICT_IMAGE_BUTTONS];
+        const int count = toolbarButtons(buttons);
+        lvRect clip;
+        buf.GetClipRect(&clip);
+        for (int i = 0; i < count; i++) {
+            lvRect slot(tbRc.left + slotWidth * i, y, tbRc.left + slotWidth * (i + 1), y + imageHeight);
+            buf.SetClipRect(&clip);
+            if (buttons[i] == PB_DICT_EXIT) {
+                _wm->drawLeaveSign(buf, slot, 0x000000, 0xFFFFFF);
+                continue;
+            }
+            lvRect part = slot;
+            if (!part.intersect(clip))
+                continue;
+            buf.SetClipRect(&part);
+            buf.Draw(_toolBarImg, slot.left - slotWidth * (buttons[i] - 1), y, slotWidth * PB_DICT_IMAGE_BUTTONS, imageHeight);
+        }
+        buf.SetClipRect(&clip);
         titleRc.right = tbRc.left;
     }
     lvRect textRect = titleRc;
     textRect.left += imgWidth;
-    lString32 caption = _caption;
+    lString32 caption = _caption, pages;
     // "1/4": the article is longer than the window, a swipe or a tap turns its pages
     if (!isArticleListActive() && getDocView()->getPageCount() > 1)
-        caption << "  " << lString32::itoa(getDocView()->getCurPage() + 1) << "/"
-                << lString32::itoa(getDocView()->getPageCount());
+        pages << "  " << lString32::itoa(getDocView()->getCurPage() + 1) << "/"
+              << lString32::itoa(getDocView()->getPageCount());
+    // a name longer than its place ends with an ellipsis
+    const int room = textRect.width() - borders.left - borders.right - hh / 8;
+    if (titleSkin->measureText(caption + pages).x > room) {
+        while (caption.length() > 1 && titleSkin->measureText(caption + U"\x2026" + pages).x > room)
+            caption = caption.substr(0, caption.length() - 1);
+        caption.trim();
+        caption << U"\x2026";
+    }
+    caption << pages;
     titleSkin->drawText( buf, textRect, caption );
     if (_pressedIndex > 0 && slotWidth > 0)
     {
@@ -6687,8 +6792,14 @@ void CRPbDictionaryView::drawTitleBar()
         lvRect selRc;
 
         if (_selectedIndex != 0 && slotWidth > 0) {
+            int buttons[PB_DICT_IMAGE_BUTTONS], slot = -1;
+            for (int i = toolbarButtons(buttons) - 1; i >= 0; i--)
+                if (buttons[i] == _selectedIndex)
+                    slot = i;
+            if (slot < 0)
+                return;     // (the article is read)
             selRc = tbRc;
-            selRc.left = tbRc.left + slotWidth * (_selectedIndex -1);
+            selRc.left = tbRc.left + slotWidth * slot;
             selRc.right = selRc.left + slotWidth;
             CRLog::trace("CRPbDictionaryView::drawTitleBar() _selectedIndex=%d, ( %d, %d, %d, %d )", _selectedIndex, selRc.left, selRc.top, selRc.right, selRc.bottom );
         } else {
@@ -7070,11 +7181,11 @@ bool CRPbDictionaryView::onCommand( int command, int params )
         return onItemSelect();
     case PB_CMD_RIGHT:
         _touchUsed = false;
-      setCurItem(getCurItem() + 1);
+        stepItem(1);
         return true;
     case PB_CMD_LEFT:
         _touchUsed = false;
-        setCurItem(getCurItem() - 1);
+        stepItem(-1);
         return true;
     case PB_CMD_SELECT_DICT:
         onDictionarySelect();
@@ -7122,8 +7233,9 @@ bool CRPbDictionaryView::onTouchEvent( int x, int y, CRGUITouchEventType evType 
       int slotWidth = 0, imageHeight = 0;
       if ( inTitle && getToolbarRect( tbRc, slotWidth, imageHeight ) && x >= tbRc.left )
       {
-        int index = ( x - tbRc.left ) / slotWidth + 1;
-        _pressedIndex = index > PB_DICT_IMAGE_BUTTONS ? PB_DICT_IMAGE_BUTTONS : index;
+        int buttons[PB_DICT_IMAGE_BUTTONS];
+        const int index = ( x - tbRc.left ) / slotWidth + 1, count = toolbarButtons( buttons );
+        _pressedIndex = index > count ? count : index;
         setDirty();
         Update();
       }
@@ -7194,9 +7306,9 @@ bool CRPbDictionaryView::onTouchEvent( int x, int y, CRGUITouchEventType evType 
             return true;
           }
 
-          int index = ( pn.x - tbRc.left ) / slotWidth + 1;
-          if ( index > _itemsCount - 1 )
-            index = _itemsCount - 1;
+          int buttons[PB_DICT_IMAGE_BUTTONS];
+          const int count = toolbarButtons( buttons ), slot = ( pn.x - tbRc.left ) / slotWidth;
+          const int index = buttons[slot < count ? slot : count - 1];
           CRLog::trace("onTouchEvent() toolbar button %d", index );
           switch ( index )
           {
@@ -7240,16 +7352,12 @@ bool CRPbDictionaryView::onTouchEvent( int x, int y, CRGUITouchEventType evType 
             break;
 
           case PB_DICT_ARTICLE_LIST:
-            // The right third of the list turns its page: the upper half back, the lower half
-            // forward. alpha2 took it away, for the owner had tapped the translation beside the
-            // word and the list leafed; the users missed it, and the owner had it back in alpha4.
-            // The list is also leafed by a vertical swipe (above) and by the keys.
-            tmpRc = clientRc;
-            tmpRc.left += clientRc.width() * 2 / 3;
-            if ( tmpRc.isPointInside( pn ) )
+            // The arrows at the right turn the page of the list; a vertical swipe (above) and the keys do it too. The right
+            // third of the rows did, with nothing to show it: a word tapped there did not open (a tester: "a word opens every
+            // other time").
+            if ( _dictMenu->arrowsRect( tmpRc ) && x >= tmpRc.left )
             {
-              tmpRc.bottom -= clientRc.height() / 2;
-              command = tmpRc.isPointInside( pn ) ? PB_CMD_UP : PB_CMD_DOWN;
+              command = y < ( tmpRc.top + tmpRc.bottom ) / 2 ? PB_CMD_UP : PB_CMD_DOWN;
               CRLog::trace("CRDV::onTouchEvent() PB_DICT_ARTICLE_LIST leafed %s", command == PB_CMD_UP ? "back" : "forward" );
               return _dictMenu->onCommand( command, 1 );
             }
@@ -7720,10 +7828,16 @@ void CRPbDictionaryView::openListWord(const lString8 & word, const lString8 & tr
 {
     lString32 w = Utf8ToUnicode(word);
     if (_selectedDicts) {
+        PbDictSource * ofList = _dict;
         _word.clear();
         translate(w);
-        if (_translateResult != 0 && _selectedIndex != PB_DICT_ARTICLE_LIST)
+        if (_translateResult != 0 && _selectedIndex != PB_DICT_ARTICLE_LIST) {
+            // the list stays as it was here too, and so does the dictionary its next page comes from
+            _haveNewWord = false;
+            if (ofList != NULL && ofList->open())
+                _dict = ofList;
             return;
+        }
     }
     getDocView()->setFontSize( pbDictArticleFontSize() );
     _word = w;
@@ -7740,10 +7854,10 @@ void CRPbDictionaryView::openListWord(const lString8 & word, const lString8 & tr
         }
     }
     _translateResult = 2;
-    // the list button shows the words from this one on
-    _haveNewWord = true;
-    _newWord = word;
-    _newTranslation = translation;
+    // The list button brings back the list as it was, with this row marked. (It was made anew from this word on, and the
+    // rows after the first came from where the dictionary stood, after the last row of the list: the words between them were
+    // gone.)
+    _haveNewWord = false;
     _selectedIndex = PB_DICT_DEACTIVATE;
     setTranslation(CRViewDialog::makeFb2Xml(createArticle(word.c_str(), translation.c_str())));
     setDirty();
@@ -7887,6 +8001,43 @@ static int dictMenuSeparatorHeight(CRMenuSkinRef skin)
     if (skin.isNull() || skin->getSeparatorSkin().isNull())
         return 0;
     return skin->getSeparatorSkin()->getMinSize().y;
+}
+
+bool CRPbDictionaryMenu::getClientRect(lvRect & rc)
+{
+    if (!CRMenu::getClientRect(rc))
+        return false;
+    lvRect arrows;
+    if (arrowsRect(arrows))
+        rc.right = arrows.left;
+    return true;
+}
+
+bool CRPbDictionaryMenu::arrowsRect(lvRect & rc)
+{
+    if (CRMenu::keysOnly() || !CRMenu::getClientRect(rc))
+        return false;
+    int width = pbScreenDpi() * 11 / 25;
+    if (width > rc.width() / 8)
+        width = rc.width() / 8;
+    rc.left = rc.right - width;
+    return true;
+}
+
+void CRPbDictionaryMenu::draw()
+{
+    CRMenu::draw();
+    _dirty = false;
+    lvRect rc;
+    if (!arrowsRect(rc))
+        return;
+    LVDrawBuf & buf = *_wm->getScreen()->getCanvas();
+    buf.FillRect(rc, 0xFFFFFF);
+    buf.FillRect(rc.left, rc.top, rc.left + 2, rc.bottom, 0x000000);
+    const int middle = (rc.top + rc.bottom) / 2, size = rc.width() * 3 / 5;
+    buf.FillRect(rc.left, middle - 1, rc.right, middle + 1, 0xAAAAAA);
+    picDraw(buf, lvRect(rc.left, rc.top, rc.right, middle), PIC_UP, size, 0x000000, 0xFFFFFF, size / 12.0f);
+    picDraw(buf, lvRect(rc.left, middle, rc.right, rc.bottom), PIC_DOWN, size, 0x000000, 0xFFFFFF, size / 12.0f);
 }
 
 int CRPbDictionaryMenu::itemIndexAt(int y)
@@ -8039,11 +8190,14 @@ bool CRPbDictionaryMenu::onCommand( int command, int params )
         _parent->closeDictionary();
         return true;
     case MCMD_OK:
+        // the article of the row
+        _parent->setCurItem(PB_DICT_DEACTIVATE);
+        break;
     case PB_CMD_RIGHT:
-        _parent->setCurItem(_parent->getCurItem() + 1);
+        _parent->stepItem(1);
         break;
     case PB_CMD_LEFT:
-        _parent->setCurItem(_parent->getCurItem() - 1);
+        _parent->stepItem(-1);
         break;
     case PB_CMD_UP:
         if (params > 0)
@@ -9191,6 +9345,7 @@ int InitDoc(const char *exename, char *fileName)
         // so that the settings menu shows which choice is in effect
         main_win->getProps()->setIntDef(PROP_POCKETBOOK_DICT_POSITION, PB_DICT_POSITION_AUTO);
         main_win->getProps()->setIntDef(PROP_POCKETBOOK_DICT_EXACT, 0);
+        main_win->getProps()->setIntDef(PROP_POCKETBOOK_NOTES_WINDOW, PB_NOTES_TAP);
         main_win->getProps()->setIntDef(PROP_POCKETBOOK_DICT_LIST_FONT, 100);
         main_win->getProps()->setIntDef(PROP_POCKETBOOK_DICT_ARTICLE_FONT, 100);
         main_win->getProps()->setIntDef(PROP_POCKETBOOK_DICT_KEYBOARD, PB_DICT_KEYBOARD_CR);
@@ -10389,6 +10544,12 @@ static bool pbHandBookToRunningCopy(const char * book)
 
 // The book another start of the program was made for is opened in this copy, the way the first
 // file is opened (InitDoc). False, with the reason: what was open is open again.
+void pbFollowLink(const lString32 & link)
+{
+    if (CRPocketBookDocView::instance != NULL)
+        CRPocketBookDocView::instance->followLink(link);
+}
+
 static bool pbOpenHandedBook(const lString32 & fn, const char * & why)
 {
     CRPocketBookWindowManager * wm = CRPocketBookWindowManager::instance;
@@ -10409,10 +10570,9 @@ static bool pbOpenHandedBook(const lString32 & fn, const char * & why)
     // (the window of its pages goes, as for a book of the list of the recent ones). The page was
     // told to the firmware when this copy left the screen.
 #ifdef CR3_PAGEDOC
-    if (PbPageWindow::instance != NULL) {
-        PbPageWindow::instance->keep();
-        wm->closeWindow(PbPageWindow::instance);
-    } else
+    if (PbPageWindow::instance != NULL)
+        wm->closeWindow(PbPageWindow::instance);    // (it keeps its page when it goes)
+    else
 #endif
         view->savePosition();
     main_win->saveHistory(lString32::empty_str);

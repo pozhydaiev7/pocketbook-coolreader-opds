@@ -457,7 +457,7 @@ void V3DocViewWin::closing()
 
 	CRLog::trace("V3DocViewWin::closing(), before docview->savePosition()");
 	_dict = NULL;
-    _docview->savePosition();
+    savePlace();
     CRLog::trace("after docview->savePosition()");
     _props->setInt(PROP_FONT_SIZE, _docview->getFontSize());
     saveSettings(lString32::empty_str);
@@ -559,6 +559,7 @@ bool V3DocViewWin::loadDocument( lString32 filename )
         _loadFileStart = 0;
         return false;
     }
+    _pagesFile.clear();
     //_docview->swapToCache();
     _docview->restorePosition();
     // laid out already, with the loading progress: what follows is a layout of an open book.
@@ -610,7 +611,7 @@ bool V3DocViewWin::saveHistory( lString32 filename, bool exportBookmarks )
                     "wrote it: %d bytes then, %d now", _historySaved.length(), onDisk.length());
     LVStreamRef serialized = LVCreateMemoryStream(NULL, 0, false, LVOM_WRITE);
     bool made = fileRead
-        ? _docview->getHistory()->saveMergedToStream( serialized.get(), file, _docview->getOpenFileHistRecord(), 32 )
+        ? _docview->getHistory()->saveMergedToStream( serialized.get(), file, openRecord(), 32 )
         : saveHistory(serialized);
     lString8 content;
     bool known = made && streamContent(serialized, content);
@@ -642,13 +643,40 @@ bool V3DocViewWin::saveHistory( lString32 filename, bool exportBookmarks )
     return saved;
 }
 
+void V3DocViewWin::pagesRead( const lString32 & path, int page, int pages )
+{
+    struct stat st;
+    if ( stat( UnicodeToUtf8(path).c_str(), &st ) != 0 )
+        return;
+    if ( _pagesFile.empty() && _docview->getOpenFileHistRecord() != NULL ) {
+        // the book read up to now: from here on its record is that of the history file
+        _docview->savePosition();
+        saveHistory( lString32::empty_str, false );
+    }
+    _pagesFile = path;
+    _pagesFileSize = (lvsize_t)st.st_size;
+    _docview->getHistory()->savePagesPlace( path, _pagesFileSize, page + 1,
+                                            pages > 0 ? (int)( ( page + 1 ) * 10000LL / pages ) : 0 );
+}
+
+void V3DocViewWin::savePlace()
+{
+    if ( _pagesFile.empty() )
+        _docview->savePosition();
+}
+
+CRFileHistRecord * V3DocViewWin::openRecord()
+{
+    return _pagesFile.empty() ? _docview->getOpenFileHistRecord() : _docview->getHistory()->getRecord( _pagesFile, _pagesFileSize );
+}
+
 bool V3DocViewWin::historyPlaced( const std::vector<std::pair<std::string, std::string> > & files, bool copy )
 {
     if ( files.empty() || _historyFileName.empty() )
         return true;
     // what was read here goes to the file first; then the file is changed as a whole: the records
     // of the books that are not open belong to it, not to this copy of the program (saveHistory)
-    _docview->savePosition();
+    savePlace();
     saveHistory( lString32::empty_str, false );
     LVStreamRef stream = LVOpenFileStream( _historyFileName.c_str(), LVOM_READ );
     CRFileHist file;
@@ -659,6 +687,8 @@ bool V3DocViewWin::historyPlaced( const std::vector<std::pair<std::string, std::
         const lString32 from = Utf8ToUnicode( lString8( files[i].first.c_str() ) );
         const lString32 to = Utf8ToUnicode( lString8( files[i].second.c_str() ) );
         _docview->getHistory()->placed( from, to, copy );
+        if ( !copy && _pagesFile == from )
+            _pagesFile = to;
         if ( read )
             changed += file.placed( from, to, copy );
     }
@@ -673,7 +703,7 @@ bool V3DocViewWin::historyEdit( PbHistoryEdit & edit )
 {
     if ( _historyFileName.empty() )
         return true;
-    _docview->savePosition();
+    savePlace();
     edit.apply( *_docview->getHistory() );
     // what was read here goes to the file first, then the file is changed as a whole
     saveHistory( lString32::empty_str, false );
@@ -1041,14 +1071,14 @@ void V3DocViewWin::refreshHistory()
     CRFileHist file;
     if ( stream.isNull() || stream->GetSize() == 0 || !file.loadFromStream( stream ) )
         return;
-    _docview->getHistory()->takeOthersFrom( file, _docview->getOpenFileHistRecord() );
+    _docview->getHistory()->takeOthersFrom( file, openRecord() );
 }
 
 void V3DocViewWin::showRecentBooksMenu()
 {
     // the other books as the history file has them now: another copy of the program may have
     // been reading one of them
-    _docview->savePosition();
+    savePlace();
     refreshHistory();
     lvRect rc = _wm->getScreen()->getRect();
     CRRecentBooksMenu * menu_win = new CRRecentBooksMenu(_wm, _docview, 8, rc);
@@ -1162,7 +1192,7 @@ void V3DocViewWin::showBookmarksMenu( bool goMode )
 void V3DocViewWin::showCitesMenu()
 {
     // (the row of the citations of all books has their number)
-    _docview->savePosition();
+    savePlace();
     refreshHistory();
     lvRect rc = _wm->getScreen()->getRect();
     CRCitesMenu * menu_win = new CRCitesMenu(_wm, _docview, 8, rc);

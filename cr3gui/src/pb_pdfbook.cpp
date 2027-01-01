@@ -12,6 +12,7 @@
 #include <sys/time.h>
 #include <unistd.h>
 #include <utime.h>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -329,6 +330,35 @@ bool pbPdfBookSource(const lString32 & book, lString32 & source)
 {
     int pages = 0;
     return readSource(UnicodeToUtf8(book), source, pages);
+}
+
+lString32 pbRecentFile(CRFileHistRecord * rec)
+{
+    const lString32 path = rec->getFilePathName();
+    lString32 source;
+    return path.startsWith(lString32(BOOKS_DIR)) && pbPdfBookSource(path, source) ? source : path;
+}
+
+void pbRecentRecords(CRFileHist * history, LVArray<int> & list, bool withOpen)
+{
+    list.clear();
+    // (the book left under the pages of a PDF may have come before them in the history: the first record tells nothing)
+    CRFileHistRecord * open = main_win->openRecord();
+    if (open == NULL && history->getRecords().length() > 0)
+        open = history->getRecords()[0];
+    std::set<std::string> seen;
+    if (!withOpen && open != NULL)
+        seen.insert(UnicodeToUtf8(pbRecentFile(open)).c_str());
+    for (int i = 0; i < history->getRecords().length(); i++)
+        if (history->isRecent(i) && seen.insert(UnicodeToUtf8(pbRecentFile(history->getRecords()[i])).c_str()).second)
+            list.add(i);
+}
+
+int pbPreviousRecord(CRFileHist * history)
+{
+    LVArray<int> list;
+    pbRecentRecords(history, list, false);
+    return list.length() > 0 ? list[0] : -1;
 }
 
 bool pbPdfBookIsOpen()

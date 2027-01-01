@@ -21,7 +21,7 @@ What this version has over the CoolReader it comes from:
 - **StarDict and XDXF dictionaries,** a word looked up in several dictionaries at once.
 - **Reading position sync** with KOReader and other readers.
 - **Reading statistics:** by book, by day, by month and for all time.
-- **Footnotes at the bottom of the page** in EPUB, not only in FB2.
+- **Footnotes at the bottom of the page** in EPUB, not only in FB2, **or over the page:** a tap on the mark of a note shows its text in a window.
 - **Colour on colour screens:** covers, illustrations, PDF and DjVu.
 - **Right-to-left books:** Arabic, Hebrew and Persian, with pages turned from right to left.
 - **Contents** with levels that fold and a search of a chapter by its name, **bookmarks** with names, **citations** selected with a finger.
@@ -119,7 +119,7 @@ Since 0.0.8-opds.
 - **Windows in the night mode.** With *Inverse display* on, all the windows of the program are dark: the contents (since 0.0.8.4), and since 0.0.9.3 the menus, the settings, the file manager, the catalogs, the statistics. Covers stay as they are. A book that sets a white background in its styles is dark too.
 - **Main menu of your own.** *Control settings → Main menu*: choose what each of its items does.
 - **OPDS catalogs with a login.** A catalog closed by a password (a Calibre library, for example) opens with the login and the password set in its card.
-- **Bookmark names** (since 0.0.8.2). A bookmark set from the list of the bookmarks gets a name typed on the keyboard, shown in the list; *Bookmark name* of the menu of a long press changes it. A page has one bookmark.
+- **Bookmark names** (since 0.0.8.2). A bookmark set from the list of the bookmarks gets a name typed on the keyboard, shown in the list; *Bookmark name* of the menu of a long press changes it. A page has one bookmark, and a ribbon at its top right shows it (since 0.0.9.4).
 - **One CoolReader for all books** (since 0.0.8.2). A book opened while CoolReader waits in the background is taken by that CoolReader, as KOReader does, instead of a second copy of the program.
 
 ### Program update

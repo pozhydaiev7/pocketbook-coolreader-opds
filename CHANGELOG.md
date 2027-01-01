@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.0.9.4-opds-alpha1 — 2027-01-01
+
+Issue 5 of the repository: two faults and four wishes of a reader of `0.0.9.3-opds`. Both faults were reproduced in the emulator
+first.
+
+- **The orientation no longer gets stuck between PDF files and books.** With an orientation of the PDF pages of their own, a PDF
+  opened over another PDF stood upright, and the book opened after it lay on its side. The turn back is posted when the window of
+  the pages goes; the next window was there before it was made and took the turned screen for the orientation of the books. The
+  angle of the books now outlives the window (`PbPageWindow::_bookAngle`, `turnForBooks`), and the turn back is not made while
+  another file is shown as its pages.
+- **The word list of the dictionary opens the word that is tapped.** The right third of every row turned the page of the list, with
+  nothing to show it. It has a strip with two arrows at the right now, the whole row opens its word. And the list comes back as it
+  was after an article was read: it was made anew from the word chosen, and the words between that one and the end of the page
+  before were left out.
+- **The title of the dictionary window**: the cross at the right, as in the other windows; a long name of a dictionary ends with an
+  ellipsis; the button that leads to the text of the book is there for the keys only, a finger touches the book itself.
+- **A bookmark is seen on the page**: a ribbon under the status line at the right, in books and over the pages of PDF and DjVu
+  (`pb_ribbon.h`). It is drawn over the page, so a page prepared ahead is not drawn anew for it.
+- **PDF and DjVu files read as pages are among the recent books**, in the list and in the file manager, with what was read of them
+  (`CRFileHist::savePagesPlace`, `V3DocViewWin::pagesRead`). A file that was read both as pages and as a book is listed once, in the
+  view it was read in last. The book left under the pages no longer moves to the top of the history while the pages are read.
+- **The size of a book in the one-line rows of the file manager**, after its kind; the rows with covers had it.
+- **Footnotes over the page** (`pb_notes.cpp`): a tap on the mark of a note shows its text at the bottom of the screen, with a cross
+  and "Go to"; a long note is turned by arrows or a swipe. Page settings: "Footnotes over the page", by a tap, by a long tap or off.
+  Only links that lead to a note: marked so by the book (FB2, EPUB 3), or a short raised or bracketed mark that leads forward to a
+  short text. Every other link goes where it did. Without a touch screen: the links of the page, then OK.
+
+Reviewed by Fable: a link to the chapter of the notes, or to its heading, is no note; the list of the words stays in "Selected
+dictionaries" too; the place of a book is written when its pages are opened over it; what is read now is told by the window
+(`openRecord`), not by the first record of the history. Checked in the emulator by day and at night, on the eight skins and by keys
+alone; the emulator has a dictionary now (`DICT=1`), it had none, so the word list was never looked at. Not checked on a reader:
+the traces of the ribbon at a partial update, how pale the page is beside the note.
+
 ## 0.0.9.3-opds — 2026-12-31
 
 The release: the program of `0.0.9.3-opds-alpha5` with the version of the release. Test builds: `alpha1` to `alpha4`

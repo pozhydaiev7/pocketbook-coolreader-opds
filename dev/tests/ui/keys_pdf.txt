@@ -121,7 +121,8 @@ quit
 #after ! same 01page2 03larger
 #after python3 -I $HERE/keys.py bar 06empty 07mark
 #after python3 -I $HERE/keys.py bar 05place
-#after same 04again 08page2
+#after ! same 04again 08page2
+#after same 08page2 12left
 #after ! same 09found 10next
 #after same 09found 11back
 #after python3 -I $HERE/keys.py bar 13scale

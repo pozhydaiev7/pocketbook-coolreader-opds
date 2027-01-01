@@ -1,0 +1,45 @@
+# the word list of the dictionary (DICT=1, library.sh): a row opens its word wherever it is tapped, the list comes back as it was,
+# the arrows at the right turn it; the cross closes the window
+wait 3500
+tap 1300 900
+wait 900
+shot 00page
+tap 702 900
+wait 700
+tap 630 50
+wait 1500
+shot 01article
+tap 1060 1120
+wait 1200
+shot 02list
+tap 1100 1310
+wait 1200
+shot 03word
+tap 1060 1120
+wait 1200
+shot 04list
+tap 200 1380
+wait 1200
+shot 05word
+tap 1060 1120
+wait 1200
+tap 1340 1700
+wait 1200
+shot 06down
+tap 1340 1350
+wait 1200
+shot 07up
+tap 200 1660
+wait 1200
+shot 08word
+tap 1330 1105
+wait 1500
+shot 09closed
+quit
+#after ! same 02list 03word
+#after ! same 03word 05word
+#after ! same 04list 06down
+#after ! same 06down 07up
+#after ! same 07up 08word
+#after same 00page 09closed
+#after ! grep -q "exit 139" ui.log

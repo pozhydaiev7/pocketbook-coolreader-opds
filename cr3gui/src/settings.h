@@ -68,6 +68,7 @@ enum MainMenuItems_t {
     mm_SpaceCondensing,
     mm_SpaceExpanding,
     mm_Footnotes,
+    mm_NotesWindow,
     mm_SetTime,
     mm_Kerning,
     mm_Embolding,

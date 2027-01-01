@@ -120,7 +120,11 @@ public:
     /// sync knows it by.
     const lString32 & path() const { return _path; }
     /// Writes the page, the frames and the bookmarks of the file (the program goes to the background or ends).
-    void keep() { saveState(); }
+    void keep();
+    /// The file among the recent books, with what was read of it.
+    void placeInHistory();
+    /// The screen goes back to the orientation of the books (posted by the window of the pages when it goes).
+    static void turnForBooks();
     /// True when the window has a status line with a clock in it: it is drawn again when the
     /// minute changes (pbClockTimer, cr3pocketbook.cpp).
     bool showsInHead(int shows) const
@@ -257,7 +261,7 @@ private:
     lvRect _pageRc;         // the part of the window the page is drawn in: without the status line
     std::vector<PbPageTocEntry> _toc;   // the contents of the file, read once
     bool _tocRead;
-    int _bookAngle;         // the orientation to turn back to when the window goes; -1: none
+    static int _bookAngle;  // the orientation to turn back to when the pages go; -1: none
     // the words of the screen for the dictionary, made for the place and the stamp below
     struct ScreenWord {
         lString32 text;

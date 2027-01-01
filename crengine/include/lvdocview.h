@@ -628,6 +628,8 @@ public:
     lString32 getCurrentChapterName();
     lString32 getCurrentChapterName(int currentPage);
     CRBookmark *currentPageIsBookmarked();
+    /// The same answer without a write into the history (the other one saves the position first): for the drawing.
+    bool isCurrentPageMarked();
     bool removeCurrentPageShortcutBookmark();
 	/// -1 moveto previous page, 1 to next page
 	bool moveByPage( int delta );

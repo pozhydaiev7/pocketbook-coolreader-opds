@@ -37,6 +37,7 @@
 #include "viewdlg.h"
 #include "pb_fileutil.h"
 #include "pb_uitext.h"
+#include "pb_ribbon.h"
 
 extern V3DocViewWin * main_win;
 // mainwnd.cpp: a row of the table of "Book info"
@@ -370,6 +371,7 @@ bool PbPageWindow::open(CRGUIWindowManager * wm, const lString32 & path)
     // the orientation of the pages, when they have one of their own: the screen is turned now and
     // turned back to that of the books when the window goes (closing)
     window->followOrientation();
+    window->placeInHistory();
     CRLog::info("perf: picture mode: %s, %d pages; archive %.1f ms, opened in %.1f ms; page %d, scale %d, leafing %d",
                 doc->kind() == PB_PAGEDOC_PDF ? "PDF" : "DjVu", doc->pageCount(), t1 - t0, nowMs() - t1,
                 window->_page + 1, window->_scale, window->_leafing);
@@ -385,7 +387,7 @@ PbPageWindow::PbPageWindow(CRGUIWindowManager * wm, PbPageDoc * doc, const lStri
       _mode(PB_PAGE_MODE_AUTO),
       _direction(1), _stamp(1),
       _adjust(false), _adjAngle(0), _adjSplit(false), _adjPage(0), _lineRow(0), _linePage(-1), _lineFrame(-1), _lineStamp(0),
-      _touchStarted(false), _head(NULL), _tocRead(false), _bookAngle(-1),
+      _touchStarted(false), _head(NULL), _tocRead(false),
       _wordsPage(-1), _wordsFrame(-1), _wordsStamp(0), _word(-1),
       _findStamp(0), _foundTurn(0), _findSawText(false), _findHidden(false), _findLooked(0), _findStarted(0), _findShown(0), _findPanel(0),
       _findPressed(false), _listMore(false)
@@ -413,6 +415,22 @@ PbPageWindow::~PbPageWindow()
     delete _doc;
 }
 
+// The angle of the books while the screen is turned for the pages, -1: it is not. It outlives the window: one file opened
+// after another (a PDF from the file manager over a PDF) has a new window before the turn back, which is posted, is made.
+// That window took the turned screen for the orientation of the books: the second file stood upright, and the book read after
+// it lay on its side (a tester).
+int PbPageWindow::_bookAngle = -1;
+
+void PbPageWindow::turnForBooks()
+{
+    // (another window of pages is open by now: the screen stays turned for it)
+    if (instance != NULL || _bookAngle < 0)
+        return;
+    const int angle = _bookAngle;
+    _bookAngle = -1;
+    main_win->onCommand(PB_CMD_ROTATE_FOR_PAGES, angle);
+}
+
 void PbPageWindow::followOrientation()
 {
     const int angle = main_win->getProps()->getIntDef(PROP_POCKETBOOK_PAGES_ORIENTATION, -1);
@@ -431,19 +449,30 @@ void PbPageWindow::followOrientation()
     }
 }
 
+void PbPageWindow::keep()
+{
+    saveState();
+    placeInHistory();
+    main_win->saveHistory(lString32::empty_str, false);
+}
+
+void PbPageWindow::placeInHistory()
+{
+    main_win->pagesRead(_path, _page, _doc->pageCount());
+}
+
 void PbPageWindow::closing()
 {
     // "Close book" has written the file state already, before the home screen was shown
     if (pbQuitInProgress())
         return;
-    saveState();
+    keep();
     // the position sync: the page sent while Wi-Fi is on, otherwise kept
     PbKosync::instance().pagesClosing();
     // back to the orientation of the books (the angle the screen had when the pages were shown;
     // a turn chosen over the pages went to their own orientation)
-    if (_bookAngle >= 0 && _bookAngle != (int)_wm->getScreenOrientation())
-        _wm->postCommand(PB_CMD_ROTATE_FOR_PAGES, _bookAngle);
-    _bookAngle = -1;
+    if (_bookAngle >= 0)
+        _wm->postCommand(PB_CMD_ROTATE_FOR_PAGES, -1);
 }
 
 /// The settings of the group "PDF and DjVu": the scale and the leafing, one for every file
@@ -1140,6 +1169,8 @@ void PbPageWindow::draw()
     // the status line: drawn when the page is shown, so its clock is the one of this moment;
     // the frame prepared ahead holds the page alone
     drawHead(canvas);
+    if (!_adjust && !searching() && !_marks.empty() && isMarked())
+        pbDrawRibbon(*canvas, pbRibbonRect(_pageRc, get_screen_dpi()), 0x000000, 0xFFFFFF);
     if (_adjust)
         drawAdjustPanel(canvas);
     else if (searching())
@@ -1801,12 +1832,14 @@ bool PbPageWindow::onCommand(int command, int params)
     case PB_PAGEVIEW_CMD_MARK:
         toggleMark();
         setDirty();
+        _wm->postEvent(new CRGUIUpdateEvent(false));
         return true;
     case PB_CMD_SET_BOOKMARK:
     case PB_CMD_UNSET_BOOKMARK:
         // a long tap on the bookmark icon of the touch menu, or the action of a key
         toggleMark();
         setDirty();
+        _wm->postEvent(new CRGUIUpdateEvent(false));
         return true;
     case PB_PAGEVIEW_CMD_MARKS:
     case MCMD_BOOKMARK_LIST_GO_MODE:

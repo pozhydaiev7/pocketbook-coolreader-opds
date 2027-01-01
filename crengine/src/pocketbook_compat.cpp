@@ -356,6 +356,22 @@ CRBookmark * LVDocView::currentPageIsBookmarked() {
     return NULL;
 }
 
+bool LVDocView::isCurrentPageMarked() {
+    CRFileHistRecord * rec = getOpenFileHistRecord();
+    if (!rec || !getDocument())
+        return false;
+    const int curPage = getCurPage();
+    LVPtrVector<CRBookmark> & marks = rec->getBookmarks();
+    for ( int i=0; i<marks.length(); i++ ) {
+        if ( marks[i]->getShortcut() <= 0 || marks[i]->getType() != bmkt_pos )
+            continue;
+        ldomXPointer p = getDocument()->createXPointer( marks[i]->getStartPos() );
+        if ( !p.isNull() && getBookmarkPage( p ) == curPage )
+            return true;
+    }
+    return false;
+}
+
 bool LVDocView::removeCurrentPageShortcutBookmark() {
     return removeBookmark( currentPageIsBookmarked() );
 }

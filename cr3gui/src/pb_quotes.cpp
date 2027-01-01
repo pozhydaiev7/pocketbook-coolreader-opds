@@ -120,7 +120,7 @@ int PbQuotes::count(CRFileHist & history)
 void PbQuotes::read()
 {
     // the other books as the history file has them now, as for the list of the recent books
-    main_win->getDocView()->savePosition();
+    main_win->savePlace();
     main_win->refreshHistory();
     pbQuotesCollect(*main_win->getDocView()->getHistory(), _books);
     for (size_t i = 0; i < _books.size(); i++) {

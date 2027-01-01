@@ -12,6 +12,11 @@
 
 #include "linksdlg.h"
 #include "mainwnd.h"
+#ifdef POCKETBOOK_PRO
+#include "pb_notes.h"
+
+extern V3DocViewWin * main_win;
+#endif
 
 void CRLinksDialog::Update()
 {
@@ -152,6 +157,8 @@ bool CRLinksDialog::onCommand( int command, int params )
             if (NULL != button && button->isEnabled())
                 _wm->postCommand( button->getCommand(), button->getParam());
             return false;
+        } else if ( openNote() ) {
+            return true;    // (this panel is gone)
         } else if ( _docview->goSelectedLink() ) {
             activate( true );
         }
@@ -285,6 +292,27 @@ void CRLinksDialog::invalidateCurrentSelection()
     }
 }
 
+/// The link chosen leads to a footnote: shown over the page, in place of this panel (pb_notes.h).
+bool CRLinksDialog::openNote()
+{
+#ifdef POCKETBOOK_PRO
+    if ( main_win == NULL || _docwin != main_win
+            || main_win->getProps()->getIntDef( PROP_POCKETBOOK_NOTES_WINDOW, PB_NOTES_TAP ) == PB_NOTES_OFF )
+        return false;
+    PbNote note;
+    if ( !pbNoteOf( _docview, _docview->getCurrentPageSelectedLink(), note ) )
+        return false;
+    CRGUIWindowManager * wm = _wm;
+    LVDocView * view = _docview;
+    view->clearSelection();
+    wm->closeWindow( this );    // (deleted)
+    PbNoteWindow::open( wm, view, note );
+    return true;
+#else
+    return false;
+#endif
+}
+
 bool CRLinksDialog::selectLink(int index)
 {
     if ( index < _linkCount ) {
@@ -296,6 +324,8 @@ bool CRLinksDialog::selectLink(int index)
         //draw();
         invalidateCurrentSelection();
         draw();
+        if ( openNote() )
+            return true;    // (this panel is gone)
         if (_docview->goSelectedLink())
             activate(true);
     }

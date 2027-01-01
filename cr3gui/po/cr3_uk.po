@@ -3887,3 +3887,19 @@ msgstr "На цій сторінці немає картинок"
 #: ../src
 msgid "File manager"
 msgstr "Файловий менеджер"
+
+#: ../src
+msgid "Footnotes over the page"
+msgstr "Примітки поверх сторінки"
+
+#: ../src
+msgid "By a tap"
+msgstr "За дотиком"
+
+#: ../src
+msgid "By a long tap"
+msgstr "За довгим дотиком"
+
+#: ../src
+msgid "Go to the note"
+msgstr "Перейти"

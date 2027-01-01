@@ -321,6 +321,9 @@ public:
         const lString32 & author,
         const lString32 & series,
         ldomXPointer ptr );
+    /// A file read as its pages (a PDF or a DjVu), which no document of the engine stands for: its record goes first, with
+    /// what was read of it. The place inside the file is kept by the window of the pages, not here.
+    CRFileHistRecord * savePagesPlace( const lString32 & fpathname, lvsize_t sz, int page, int percent );
     /// The last position of the file. lostPercent gets -1, or, when the history has the file and the
     /// pointer of its position is not one of this document (a null pointer is returned), the percent
     /// kept with the pointer, 0..10000.

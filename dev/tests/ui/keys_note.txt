@@ -1,0 +1,36 @@
+# the keys alone: the links of the page, OK on the mark of a note shows it over the page, Right turns a long one, Back closes it;
+# OK in it goes to the note
+wait 4500
+shot 00page
+key 26
+wait 1200
+key 10
+wait 1500
+shot 01links
+key 10
+wait 1500
+shot 02note
+key 27
+wait 1500
+shot 03closed
+key 26
+wait 1200
+key 10
+wait 1500
+key 20
+wait 1000
+key 10
+wait 1500
+shot 04long
+key 20
+wait 1000
+shot 05next
+key 10
+wait 2500
+shot 06gone
+quit
+#after ! same 01links 02note
+#after same 00page 03closed
+#after ! same 04long 05next
+#after ! same 00page 06gone
+#after ! grep -q "exit 139" ui.log
