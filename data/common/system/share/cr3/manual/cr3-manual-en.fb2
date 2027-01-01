@@ -572,6 +572,14 @@
      <p>The colors of the page and of the text: black on white, or white on black (night mode). In the night mode all the windows of the program are dark too: the menus, the settings, the contents, the file manager, the catalogs, the dictionary. Covers and the pictures of books stay as they are; so do the pictures of a PDF: photographs, drawings, the cover. The page of a scan or of a DjVu is one picture: it is inverted whole when it is paper with text, and stays as it is when it is a photograph or a cover. A white background and black text set by the book itself do not spoil the night mode. The keyboard, the questions and the messages of the firmware are drawn by the reader itself and do not change.</p>
      <p><emphasis>Value:</emphasis> normal / inverse</p>
      <image l:href="#i_026.png"/>
+     <subtitle>Page background</subtitle>
+     <p>Paper, cloth, wood and other pictures under the text of a book. At first there is none. The item opens a list: every background shows a piece of itself, and there is a sample of text in the font of the book at the bottom. A tap on a background changes the sample; the one chosen is set when you leave the list.</p>
+     <p>"Strength of the background" is a scale from 0 to 10: the larger the number, the darker the paper and the sharper its pattern; 0 is a white page. Pale pictures are made stronger, so that they are seen on electronic ink. On a black and white screen a coloured background is gray; take a smaller number when it is too dark to read.</p>
+     <p>The background is under the text of a book only. The pictures of a book, its cover, the menus, the dictionary and the windows have none, nor have the pages of PDF and DjVu shown as the original. In the night mode the same background gets dark by itself.</p>
+     <p>Pictures of your own: connect the reader to a computer and copy the files into the folder system/share/cr3/textures. JPG, JPEG, PNG and GIF will do. Any size will do, a photograph of a phone too: the program makes a working copy of a large picture for the screen of the reader once, which takes some seconds the first time. The file itself is not changed. A damaged file is marked "unsuitable" in the list. In the list a picture has the name of its file. An update of the program keeps your files.</p>
+     <p>A picture for the whole screen: the shape of the screen of the reader, 3 to 4, is best; the edges of another one are cut, a small one is stretched. A picture narrower than half of the screen is repeated as tiles: 128 to 400 pixels are good for a tile, and its edges have to meet. Light pictures with a faint pattern are the best for reading.</p>
+     <p><emphasis>Value:</emphasis> none / a background of the list</p>
+     <image l:href="#i_026.png"/>
      <subtitle>Highlight bookmarks</subtitle>
      <p>How the saved cites are marked in the text of the book.</p>
      <p><emphasis>Value:</emphasis> solid / underline / none</p>

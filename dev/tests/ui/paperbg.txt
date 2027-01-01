@@ -1,0 +1,95 @@
+# the background of a page: the list with its samples, the scale, a picture of the reader, one that cannot be read, taken off again
+wait 4500
+tap 1300 900
+wait 1500
+shot 00plain
+tap 702 900
+wait 1200
+tap 1310 50
+wait 1500
+tap Настройки отображения
+wait 1200
+shot 01display
+tap Фон страницы
+wait 1500
+shot 02list
+tap Старая бумага
+wait 1200
+shot 03old
+tap 1189 1185
+wait 1200
+shot 04full
+tap 212 1185
+wait 1200
+shot 05zero
+tap 1189 1185
+wait 1200
+tap @back
+wait 1200
+shot 06display
+tap @close
+wait 1500
+shot 07page
+tap 1300 900
+wait 1200
+shot 08next
+tap 100 900
+wait 1200
+shot 09again
+# a picture of the reader, then the one that is none: the page keeps the first
+tap 702 900
+wait 1200
+tap 1310 50
+wait 1200
+tap Настройки отображения
+wait 1200
+tap Фон страницы
+wait 1200
+find Фото с телефона
+tap Фото с телефона
+wait 1200
+shot 10photo
+find Моя клетка
+tap Моя клетка
+wait 1200
+shot 10own
+find Моя клетка
+tap @back
+wait 1200
+tap Фон страницы
+wait 1200
+find broken
+tap broken
+wait 1200
+shot 11broken
+find long
+tap long
+wait 1200
+shot 12long
+tap @back
+wait 1200
+expect Фон страницы
+shot 13display
+tap Фон страницы
+wait 1200
+tap @prev
+wait 900
+tap @prev
+wait 900
+tap Нет
+wait 1200
+tap @back
+wait 1200
+tap @close
+wait 1500
+shot 14plain
+quit
+#after ! same 00plain 07page
+#after same 07page 09again
+#after ! same 03old 04full
+#after ! same 04full 05zero
+#after same 00plain 14plain
+#after ! same 10photo 10own
+#after ! grep -q "^background.image.filename=[^[:space:]]" after/system/config/cr3/cr3.ini
+#after grep -q "^cr3.pocketbook.paper.strength=10" after/system/config/cr3/cr3.ini
+#after ! grep -q "exit 139" ui.log

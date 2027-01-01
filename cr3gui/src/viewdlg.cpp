@@ -29,6 +29,7 @@
 #ifdef CR_POCKETBOOK
 #include "cr3pocketbook.h"
 #include "inkview.h"
+#include "pb_paper.h"
 #define DICTD_CONF DIRPREFIX "/mnt/ext1/system/share/cr3/dict"
 #define DICTD_CONF_ALT "/mnt/ext2/system/share/cr3/dict"
 #ifdef POCKETBOOK_PRO
@@ -872,6 +873,9 @@ void CRViewDialog::draw( int pageOffset )
     if ( !pageImage.isNull() ) {
         LVDrawBuf * pagedrawbuf = pageImage->getDrawBuf();
         _wm->getScreen()->draw( pagedrawbuf, clientRect.left, clientRect.top );
+#ifdef CR_POCKETBOOK
+        pbPaperUnder( *drawbuf, _docview, pagedrawbuf );
+#endif
     }
 }
 

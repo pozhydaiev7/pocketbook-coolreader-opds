@@ -69,6 +69,8 @@ enum CRPbCommands {
     PB_CMD_FONT_FACE,
     PB_CMD_FONT_SIZE,
     PB_CMD_FONT_WEIGHT,
+    // the list of the backgrounds of the pages (pb_paperpick.h)
+    PB_CMD_PAPER,
     // a PDF read as a book: back to its pages as they are (pb_pdfbook.h)
     PB_CMD_PDF_PAGES,
     // the screen turned for the pages of a PDF or a DjVu, the orientation of the books kept as it
@@ -167,6 +169,8 @@ enum CRPbCommands {
 // had its own, "cr3.pocketbook.pdf.*" and "cr3.pocketbook.djvu.*": those of PDF are taken over at
 // the first start (PB_OLD_PDF_* in cr3pocketbook.cpp), those of DjVu are read no more.
 #define PROP_POCKETBOOK_PAGES_SCALE "cr3.pocketbook.pages.scale"
+// how much of the background of a page is seen (pb_paper.h); its file is PROP_BACKGROUND_IMAGE of the engine
+#define PROP_POCKETBOOK_PAPER_STRENGTH "cr3.pocketbook.paper.strength"
 #define PROP_POCKETBOOK_PAGES_LEAFING "cr3.pocketbook.pages.leafing"
 // A PDF with text, a DjVu with a text layer: 1 read as a book (the text in the fonts of the reader,
 // pb_pdfbook.h), 0 shown page by page as it is. What the reader chose for a file (the menu of the
@@ -188,7 +192,7 @@ enum CRPbCommands {
 
 #define PB_CR3_CACHE_SIZE (0x100000 * 64)
 
-#define CR_PB_VERSION "0.0.9.4-opds-alpha3"
+#define CR_PB_VERSION "0.0.9.4-opds-alpha4"
 #define CR_PB_BUILD_DATE "2026-12-31"
 
 // Two switches for a package handed to a tester by hand and not published (the colour line had

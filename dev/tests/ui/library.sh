@@ -15,6 +15,24 @@ make('a one.fb2.zip', [('lab.fb2', 'lab.fb2')])
 make('b epub.zip', [('solovki.epub', 'solovki.epub')])
 make('c several.zip', [('first.fb2', 'f-star-id-on-p.fb2'), ('second/lab.fb2', 'lab.fb2')])
 PY
+# TEXTURES=1: pictures of the reader among the backgrounds of a page: a good one, one that is no picture, one too large
+[ -n "$TEXTURES" ] && mkdir -p system/share/cr3/textures && python3 -I - system/share/cr3/textures <<'PY'
+import struct, sys, zlib
+def png(path, w, h, pixel):
+    raw = b''.join(b'\0' + b''.join(bytes(pixel(x, y)) for x in range(w)) for y in range(h))
+    part = lambda k, d: struct.pack('>I', len(d)) + k + d + struct.pack('>I', zlib.crc32(k + d))
+    open(path, 'wb').write(b'\x89PNG\r\n\x1a\n' + part(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0)) + part(b'IDAT', zlib.compress(raw)) + part(b'IEND', b''))
+d = sys.argv[1]
+png(d + '/Моя клетка.png', 64, 64, lambda x, y: (255, 200, 150) if (x < 32) != (y < 32) else (235, 235, 255))
+open(d + '/broken.jpg', 'wb').write(b'\xff\xd8\xff\xe0 no picture')
+png(d + '/long.png', 5000, 4, lambda x, y: (200, 200, 200))
+# a photograph of a phone, 12 megapixels
+rows = [b'\0' + bytes(v for x in range(4000) for v in (150 + (x // 250 + k) % 2 * 80, 190, 170)) for k in range(2)]
+part = lambda k, b: struct.pack('>I', len(b)) + k + b + struct.pack('>I', zlib.crc32(k + b))
+open(d + '/Фото с телефона.png', 'wb').write(b'\x89PNG\r\n\x1a\n' + part(b'IHDR', struct.pack('>IIBBBBB', 4000, 3000, 8, 2, 0, 0, 0)) + part(b'IDAT', zlib.compress(b''.join(rows[y // 250 % 2] for y in range(3000)), 1)) + part(b'IEND', b''))
+PY
+# TEXTURES=big: large pictures too (~/PBDEV/bench/textures; of your own: a JPG of 12 and one of 108 megapixels, a progressive one...)
+[ "$TEXTURES" = big ] && cp ~/PBDEV/bench/textures/* system/share/cr3/textures/
 # PAPER=1: an EPUB with the pages of a paper book: i, ii, then 1 to 62, a page in every second paragraph
 [ -n "$PAPER" ] && python3 -I - Books/paper.epub <<'PY'
 import sys, zipfile

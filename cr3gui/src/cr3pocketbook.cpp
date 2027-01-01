@@ -56,6 +56,8 @@
 #include "pb_marknames.h"
 #include "pb_lightswipe.h"
 #include "pb_color.h"
+#include "pb_paper.h"
+#include "pb_paperpick.h"
 #include "pb_vfpguard.h"
 #include "pb_linepic.h"
 #include "pb_notes.h"
@@ -2856,7 +2858,7 @@ void CRPocketBookScreen::flush( bool full )
         // calculate really changed area
         lvRect rc;
         lvRect lineRect(_updateRect);
-        _update_gray = false;
+        _update_gray = pbPaperLaid();
         int sz = _canvas->GetRowSize();
         for ( int y = _updateRect.top; y < _updateRect.bottom; y++ ) {
             if ( y>=0 && y<_height ) {
@@ -5578,6 +5580,13 @@ public:
             return PbDebug::instance().onCommand(_wm, command, params);
         if (command == PB_CMD_DEBUG) {
             PbDebug::instance().open(_wm, params == 1);
+            return true;
+        }
+        // The background of the pages
+        if (PbPaperPick::isPaperPickCommand(command))
+            return PbPaperPick::instance().onCommand(_wm, command, params);
+        if (command == PB_CMD_PAPER) {
+            PbPaperPick::instance().open(_wm, params == 1 ? command : 0);
             return true;
         }
         // Font face, font size and font weight chosen by a sample
@@ -8896,6 +8905,7 @@ void CRPbDictionaryDialog::draw()
             docRc.top = dictRc.bottom + 1;
         canvas.SetClipRect(&docRc);
         _wm->getScreen()->draw( buf );
+        pbPaperUnder(canvas, _docview, buf);
         canvas.SetClipRect(&saveClip);
         _docDirty = false;
     }
@@ -9610,6 +9620,7 @@ int InitDoc(const char *exename, char *fileName)
         main_win->getProps()->setIntDef(PROP_TAP_ZONE_WIDTH_1, 33);
         main_win->getProps()->setIntDef(PROP_TAP_ZONE_WIDTH_2, 33);
         main_win->getProps()->setIntDef(PROP_POCKETBOOK_GRAYBUFFER_BPP, 0);
+        main_win->getProps()->setIntDef(PROP_POCKETBOOK_PAPER_STRENGTH, PB_PAPER_STRENGTH_USUAL);
         PbFileManager::setDefaults(main_win->getProps());
         PbWifiTransfer::setDefaults(main_win->getProps());
         if (pbColorScreenFound())

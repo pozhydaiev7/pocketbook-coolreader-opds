@@ -3840,6 +3840,86 @@ msgstr "Лінія кінця попереднього екрана"
 msgid "Fit width"
 msgstr "За шириною"
 
+#: ../src/pb_paper.cpp
+msgid "Page background"
+msgstr "Тло сторінки"
+
+#: ../src/pb_paper.cpp
+msgid "Strength of the background"
+msgstr "Сила тла"
+
+#: ../src/pb_paperpick.cpp
+msgid "This file cannot be a background: it is damaged, no picture, or hundreds of megapixels large."
+msgstr "Цей файл не підходить для тла: він пошкоджений, це не картинка або в ній сотні мегапікселів."
+
+#: ../src/pb_paper.cpp
+msgid "unsuitable"
+msgstr "не підходить"
+
+#: ../src/pb_paper.cpp
+msgid "Crumpled paper"
+msgstr "Зім’ятий папір"
+
+#: ../src/pb_paper.cpp
+msgid "Paper with small wrinkles"
+msgstr "Папір зі зморшками"
+
+#: ../src/pb_paper.cpp
+msgid "Paper with fibres"
+msgstr "Папір із волокнами"
+
+#: ../src/pb_paper.cpp
+msgid "White paper"
+msgstr "Білий папір"
+
+#: ../src/pb_paper.cpp
+msgid "Old paper"
+msgstr "Старий папір"
+
+#: ../src/pb_paper.cpp
+msgid "Old book"
+msgstr "Стара книга"
+
+#: ../src/pb_paper.cpp
+msgid "Yellow paper"
+msgstr "Жовтий папір"
+
+#: ../src/pb_paper.cpp
+msgid "Paper with a dark edge"
+msgstr "Папір із темним краєм"
+
+#: ../src/pb_paper.cpp
+msgid "Cloth"
+msgstr "Тканина"
+
+#: ../src/pb_paper.cpp
+msgid "Sand"
+msgstr "Пісок"
+
+#: ../src/pb_paper.cpp
+msgid "Gray sand"
+msgstr "Сірий пісок"
+
+#: ../src/pb_paper.cpp
+msgid "Green wall"
+msgstr "Зелена стіна"
+
+#: ../src/pb_paper.cpp
+msgid "Wood"
+msgstr "Дерево"
+
+#: ../src/pb_paper.cpp
+msgid "Blue fibre"
+msgstr "Сині волокна"
+
+#: ../src/pb_paper.cpp
+msgid "Test: the letter Q"
+msgstr "Перевірка: літера Q"
+
+#: ../src/pb_paper.cpp
+msgid "Stone"
+msgstr "Камінь"
+
 #: ../src/settings.cpp
 msgid "Menu and settings"
 msgstr "Меню та налаштування"

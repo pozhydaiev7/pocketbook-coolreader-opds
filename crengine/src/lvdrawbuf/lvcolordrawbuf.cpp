@@ -600,6 +600,7 @@ void LVColorDrawBuf::Draw( LVImageSourceRef img, int x, int y, int width, int he
     img->Decode( &drawcb );
     _drawnImagesCount++;
     _drawnImagesSurface += width*height;
+    noteImageRect( x, y, width, height );
 }
 
 /// fills buffer with specified color

@@ -10,6 +10,9 @@
 //
 //
 
+#ifdef CR_POCKETBOOK
+#include "pb_paper.h"
+#endif
 #include "linksdlg.h"
 #include "mainwnd.h"
 #ifdef POCKETBOOK_PRO
@@ -34,6 +37,9 @@ void CRLinksDialog::draw()
     LVDocImageRef page = _docview->getPageImage(0);
     LVDrawBuf * buf = page->getDrawBuf();
     _wm->getScreen()->draw( buf );
+#ifdef CR_POCKETBOOK
+    pbPaperUnder( *_wm->getScreen()->getCanvas(), _docview, buf );
+#endif
     if (!_controlsCreated) {
         ldomXRangeList list;
         _docview->getCurrentPageLinks( list );

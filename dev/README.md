@@ -209,12 +209,16 @@ program lives. The set takes a minute by day, a minute at night, the skins half 
 
 - Results: `~/PBDEV/bench/ui/last-<script>`: `ui.log`, `program.log`, `shots/`, `after/` (the storage after
   the run). `CRLOG=TRACE` keeps the log of the program, `UI_SIZE`, `UI_DEPTH`, `UI_BATTERY`, `UI_NO_TOUCH` describe
-  another reader. `PAPER=1`, `QUOTES=1`, `SCAN=1`, `FWLIB=1`, `DICT=1` (a dictionary), `NOTES=1` (books with footnotes), `PDF2=1`, `KINDS=1` (FB2 books that mark their notes in nineteen ways, `mknotes.py`) add books and a history to the storage (`library.sh`).
+  another reader. `PAPER=1`, `QUOTES=1`, `SCAN=1`, `FWLIB=1`, `DICT=1` (a dictionary), `NOTES=1` (books with footnotes), `PDF2=1`, `KINDS=1` (FB2 books that mark their notes in nineteen ways, `mknotes.py`) add books and a history to the storage (`library.sh`),
+  `TEXTURES=1` pictures for the background of a page (`TEXTURES=big`: large ones too, of your own, `~/PBDEV/bench/textures`).
+  `UI_COLOR=1` is a reader with a colour screen: every picture has a twin in colour, `NAME.ppm`.
   After a crash at the exit `program.log` has the addresses of the stack for `addr2line` (or `nm -C -n`).
 - The menus, questions, messages and the keyboard of the firmware are stand-ins; its fonts, its flicker, the ghosts
   of e-ink and SMB are not covered. After a fix run the scripts it touches; the whole set once, before a package.
 - `UI_EXTRA='window.status.line=1\n'` gives a setting to every run of the set. `UI_PERTURB=85` overwrites the memory the program frees: a
   use of it afterwards is seen at once.
+- Two sets at a time need `UI_WORK` and `UI_PORT` of their own and no script in common: the second run of a script deletes the
+  folder of the first one while it works. The keys of the catalog (`keys_opds`) want the usual port.
 - The pictures are for the eye: look at them when the look of a window was changed.
 
 The pictures of the skins are made by `python -I dev/tools/make_line_icons.py .`, the application icon by

@@ -1,0 +1,8 @@
+# a large picture as the background, the screen turned and back: its shape is kept both ways
+wait 6500
+tap 1300 900
+wait 1500
+shot 1upright
+quit
+#after roundsign 1upright
+#after ! grep -q "exit 139" ui.log

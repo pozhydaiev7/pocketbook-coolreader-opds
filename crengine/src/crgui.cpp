@@ -103,9 +103,9 @@ bool CRGUIWindowManager::loadSkin( lString32 pathname )
     setSkin( skin );
     loadSkinKeymaps();
 
-    const char *basename = strrchr(UnicodeToUtf8(pathname).c_str(), '/');
-    basename = basename ? basename+1 : UnicodeToUtf8(pathname).c_str();
-    pbSkinFileName = lString32(basename);
+    // (the name was read through a pointer into a string that was gone already: with that memory taken by something else the
+    // program did not know its skin, and a tap in the middle of a page opened the old menu of nine fields)
+    pbSkinFileName = LVExtractFilename(pathname);
 
     return true;
 }

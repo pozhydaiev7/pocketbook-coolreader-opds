@@ -1,0 +1,26 @@
+# pages with a background: text, pictures of the book on it, the menu over it, leafing back
+wait 4500
+tap 1300 900
+wait 1200
+shot 1text
+tap 1300 900
+wait 1200
+tap 1300 900
+wait 1200
+shot 2scheme
+tap 1300 900
+wait 1200
+tap 1300 900
+wait 1200
+shot 3chart
+tap 702 900
+wait 1500
+shot 4menu
+tap 702 900
+wait 1500
+shot 5page
+quit
+#light 2scheme 3chart 5page
+#after ! plainpage 1text
+#after same 3chart 5page
+#after ! grep -q "exit 139" ui.log

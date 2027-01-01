@@ -24,6 +24,9 @@
 
 #include "lvpngimagesource.h"
 
+#include <memory>
+#include <vector>
+
 #if (USE_LIBPNG==1)
 
 #include "lvimagedecodercallback.h"
@@ -70,6 +73,8 @@ void LVPngImageSource::Compact()
 bool LVPngImageSource::Decode( LVImageDecoderCallback * callback )
 {
     bool res = false;
+    // (the pointer does not change after the setjmp, so an error of the library leaves the memory to this function)
+    const std::unique_ptr<std::vector<lUInt32> > line(new std::vector<lUInt32>);
     png_structp png_ptr = NULL;
     png_infop info_ptr = NULL;
     _stream->SetPos( 0 );
@@ -163,6 +168,18 @@ bool LVPngImageSource::Decode( LVImageDecoderCallback * callback )
         png_read_update_info(png_ptr,info_ptr);//update after set
         png_bytep *image=NULL;
         size_t rowbytes = png_get_rowbytes(png_ptr, info_ptr);
+        if (interlace_type == PNG_INTERLACE_NONE && rowbytes > 0 && height > (size_t)16 * 1024 * 1024 / rowbytes) {
+            // a large picture line by line: whole it took four bytes a pixel, 48 MB for a photograph of a phone
+            line->assign((rowbytes + 3) / 4, 0);
+            for (lUInt32 y = 0; y < height; y++) {
+                png_read_row(png_ptr, (png_bytep)&(*line)[0], NULL);
+                callback->OnLineDecoded(this, y, &(*line)[0]);
+            }
+            png_read_end(png_ptr, info_ptr);
+            callback->OnEndDecode(this, false);
+            png_destroy_read_struct(&png_ptr, &info_ptr, NULL);
+            return true;
+        }
         size_t index_size = sizeof(png_bytep)*height;
         image = (png_bytep*)malloc(index_size           // array of pointers
                                  + height*rowbytes);    // image data

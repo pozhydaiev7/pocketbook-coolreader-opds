@@ -1,0 +1,8 @@
+# the strength of a background: the letter Q at 1, 5 and 10 has to be seen better and better (force), at 0 not at all
+wait 4500
+tap 1300 900
+wait 1500
+shot 1page
+quit
+#after ! grep -q "exit 139" ui.log
+#after force 1page ${FORCE%@*} ${FORCE#*@}

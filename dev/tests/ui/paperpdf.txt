@@ -1,0 +1,9 @@
+# the pages of a PDF as the original have no background
+wait 4500
+tap 1300 900
+wait 1200
+shot 1page
+quit
+#after test -s after/cr3log.log
+#after ! grep -q "page background tx_" after/cr3log.log
+#after ! grep -q "exit 139" ui.log

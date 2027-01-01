@@ -80,6 +80,32 @@ def off(d): return sum(abs(a[y * 1404 + x] - b[(y + d) * 1404 + x]) for y in ran
 least = min(off(d) for d in range(-n, n + 1)); print(least); sys.exit(least > 4)
 PY
 }
+# roundsign A: the dark ring in the middle of the picture (paperbig.txt) is as wide as high, whatever the shape of the screen
+roundsign() { python3 -I - "$1" <<'PY'
+import sys
+f = open('shots/' + sys.argv[1] + '.pgm', 'rb'); w, h = map(int, f.readline().split()[1:3]); d = f.read(); cx, cy = w // 2, h // 2
+base = sorted(d[(cy + 60) * w + cx - 200:(cy + 60) * w + cx + 200])[200]
+def edge(dx, dy):
+    # (half way between the paper and the darkest of the ray, which is the ring: the paper has dark places of its own)
+    ray = [sum(d[(cy + dy * r + j * abs(dx)) * w + cx + dx * r + j * abs(dy)] for j in range(-3, 4)) / 7 for r in range(60, min(cx, cy) - 4)]
+    return 60 + max(i for i, v in enumerate(ray) if v <= (base + min(ray)) / 2)
+e = [edge(-1, 0), edge(1, 0), edge(0, 1)]; print(e, base); sys.exit(min(e) < 100 or max(e) - min(e) > 6)
+PY
+}
+# force A FROM TO: how far the dark of the letter Q (paperforce.txt) stands from the paper on the empty lower half of the page, of 255
+force() { python3 -I - "$@" <<'PY'
+import sys
+d = sorted(open('shots/' + sys.argv[1] + '.pgm', 'rb').read()[-1404 * 800:]); n = len(d); v = d[n * 95 // 100] - d[n * 5 // 100]; print(v)
+sys.exit(not int(sys.argv[2]) <= v <= int(sys.argv[3]))
+PY
+}
+# plainpage A: the page has no background: most of it is white, at night black
+plainpage() { python3 -I - "$1" <<'PY'
+import sys
+d = open('shots/' + sys.argv[1] + '.pgm', 'rb').read()[-1404 * 1872:]; n = sum(v in (0, 255) for v in d[::61]) / len(d[::61])
+print(n); sys.exit(n < 0.6)
+PY
+}
 # alike A B X: two pictures alike from the column X on (the mark of the row the keys start from stands before it)
 alike() { python3 -I - "$@" <<'PY'
 import sys

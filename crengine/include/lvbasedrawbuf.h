@@ -48,7 +48,24 @@ protected:
     bool _smoothImages;
     int _drawnImagesCount;
     int _drawnImagesSurface;
+    bool _keepImageRects;
+    LVArray<lvRect> _imageRects;
+    /// what is seen of a picture drawn there is remembered, when asked for
+    void noteImageRect( int x, int y, int width, int height )
+    {
+        if ( !_keepImageRects )
+            return;
+        lvRect rc( x, y, x + width, y + height );
+        if ( !rc.intersect( _clip ) )
+            return;
+        for ( int i = 0; i < _imageRects.length(); i++ )
+            if ( _imageRects[i] == rc )
+                return;     // (the battery of the status line, drawn every minute)
+        _imageRects.add( rc );
+    }
 public:
+    virtual const LVArray<lvRect> * getDrawnImageRects() const { return _keepImageRects ? &_imageRects : NULL; }
+    virtual void keepDrawnImages() { _keepImageRects = true; }
     /// set to true for drawing in Paged mode, false for Scroll mode
     virtual void setHidePartialGlyphs( bool hide ) { _hidePartialGlyphs = hide; }
     /// set to true to invert images only (so they get inverted back to normal by nightmode)
@@ -87,7 +104,7 @@ public:
 
     LVBaseDrawBuf() : _dx(0), _dy(0), _rowsize(0), _data(NULL), _hidePartialGlyphs(true),
                         _invertImages(false), _ditherImages(false), _smoothImages(false),
-                        _drawnImagesCount(0), _drawnImagesSurface(0) { }
+                        _drawnImagesCount(0), _drawnImagesSurface(0), _keepImageRects(false) { }
     virtual ~LVBaseDrawBuf() { }
 };
 

@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.0.9.4-opds-alpha4 — 2027-01-01
+
+- **A background under the text of a book** (the owner: old paper, as CoolReader for Android has it): *Display settings* >
+  *Page background*, off at first. A list with a piece of every picture and a sample of text in the font of the book
+  (`pb_paperpick.cpp`, the way of the choice of a font), and a scale of the strength from 0 to 10, 5 at first.
+  - Twelve light textures of the Android version and three papers of our own with folds, wrinkles and fibres
+    (`dev/tools/make_papers.py`), and a test picture, the letter Q, that shows at a glance how strong a background is, are in the
+    package, in `share/cr3/textures`; a picture the reader puts there
+    (JPG, PNG, GIF) is in the list too, and an update keeps it. Narrower than half of the screen: tiles; larger: the whole screen.
+    Their dark twins are left out: the night mode makes a picture dark by itself, its relief and tint on a dark ground.
+  - The scale is made for e-ink (the owner on his reader: "10 looks like 1"). A texture as it is in its file is nearly white, its
+    pattern one of sixteen grays or none. Full strength gives every picture a ground of 165 of 255 at most and a pattern with a
+    spread of 38 at least (`PbPaperSheet::tone`), the other numbers go evenly down to white.
+  - The page is laid over the picture when it goes to the canvas (`pbPaperUnder`, `PbPaperSheet::apply`), not by the engine
+    (`setBackgroundImage`), which then prepares no page ahead and leaves a plain stripe where the clock is drawn anew. The
+    images of the pages stay plain.
+    The empty page with the paper is made once; where nothing is drawn it is copied. Pixel by pixel it took 160 ms a page on InkPad 4
+    (the log of the owner), the page turn 215 ms in place of 55.
+  - Any picture may be chosen (the owner: no limits, a working copy). A large one is read once, line by line, and its lines are
+    summed into a picture as large as the screen needs (`Reducer`, `readPicture`): 12 megapixels take the memory of that picture
+    and not 70 MB. The copy and a sketch for the list are kept in `system/state/cr3/textures`, by the name, the size and the time
+    of the file, and go when it goes (`pbPaperForget`). The PNG reader of the engine kept a picture whole; from 16 MB on it reads
+    line by line. Refused: damaged files, over 120 megapixels, over 12 when the format has to be kept whole.
+  - The pictures of the book are left as they are: a buffer of a page remembers where pictures were drawn
+    (`LVDrawBuf::getDrawnImageRects`); those as low as two lines of text, signs and formulas, are of the text.
+  - No background: the cover, PDF and DjVu as the original, all the windows, a canvas of four levels of gray.
+  - Review by Fable, its findings mended: a photograph of 12 megapixels took 70 MB at the smooth scaling, the sample was read from the file at every draw, coloured specks in the previews at night on a colour
+    screen, a file with nothing to see was accepted, the setting was offered on a screen of four levels; a light paper went to the
+    screen by the update for black and white on a page with no other grays (`pbPaperLaid`).
+  - A second review, of the working copies: nothing serious; a sketch that cannot be read is made anew, a picture that broke off
+    while it was read is not kept as its copy.
+  - Emulator: `paperbg`, `papershow` (16 levels and a colour screen too, `UI_COLOR=1`), `paperpdf`, `papergone`, by day and at night; `paperbig`,
+    `paperturn` with pictures of 12 and 108 megapixels: a ring in the picture stays round upright and turned.
+- **Fixed: a tap in the middle of a page could open the old menu of nine fields** (`CRGUIWindowManager::loadSkin`, `crgui.cpp`): the
+  name of the skin was read through a pointer into a string that was gone, as in the original program. With that memory taken by
+  something else the program did not know its skin. Found by a run on disturbed memory (`UI_PERTURB`).
+
 ## 0.0.9.4-opds-alpha3 — 2027-01-01
 
 - **The page number in the corner of PDF and DjVu is gone, with its setting** (the owner: "who ordered it?"). It is older than the

@@ -405,6 +405,7 @@ void LVGrayDrawBuf::Draw( LVImageSourceRef img, int x, int y, int width, int hei
 
     _drawnImagesCount++;
     _drawnImagesSurface += width*height;
+    noteImageRect( x, y, width, height );
 }
 
 

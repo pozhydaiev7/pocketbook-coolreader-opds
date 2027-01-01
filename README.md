@@ -14,6 +14,7 @@ What this version has over the CoolReader it comes from:
 - **New engine,** CREngine 3.2.59: book layout closer to the original, faster page turns and opening. DOCX, ODT and FB3 books are added.
 - **PDF and DjVu:** as in the original, or as an ordinary book in your own font, with the dictionary and search (when the file has text). Pages are enlarged from the reading menu.
 - **Night mode for everything:** the menus, the settings and all the other windows are dark together with the page.
+- **Page background:** old paper, cloth, wood or a picture of your own under the text of a book, as strong as you like.
 - **File manager** with two panels, covers, favourites and recent books; it copies and moves books together with their reading place, and a cross goes back to the book from any folder.
 - **Network folders:** FTP, WebDAV and shared folders of Windows.
 - **Books sent over Wi-Fi** from a phone or a computer through a browser, without a cable.
@@ -346,7 +347,9 @@ The upstream feature list, discussion and translation links are in the
 
 All source code, except the `thirdparty` directory, is provided under the terms of the
 GNU GPL, version 2 or (at your option) any later version (see [LICENSE](LICENSE) and the headers
-of the source files). The libraries in `thirdparty` keep their own licenses.
+of the source files). The libraries in `thirdparty` keep their own licenses. The page backgrounds
+`tx_*` and `bg_*` in `data/common/system/share/cr3/textures` are those of [CoolReader for Android](https://github.com/buggins/coolreader), under the same
+license.
 
 Since 0.0.8 the program shows PDF files with [MuPDF](https://mupdf.com/)
 (GNU AGPL, version 3) and DjVu files with [DjVuLibre](https://djvu.sourceforge.net/) (GNU GPL,

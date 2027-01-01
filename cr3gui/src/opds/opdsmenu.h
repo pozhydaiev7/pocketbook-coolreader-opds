@@ -74,6 +74,8 @@ public:
     virtual ~OpdsPanel() {}
     // rc: the rectangle of the panel, filled with the background of the rows already
     virtual void drawPanel(LVDrawBuf & buf, const lvRect & rc, lUInt32 textColor) = 0;
+    // rc: a strip before the title of the row with this id (OpdsItem::picture)
+    virtual void drawPicture(LVDrawBuf & buf, const lvRect & rc, int id) { (void)buf; (void)rc; (void)id; }
 };
 
 // One row of a list: title (bold) and an optional second line, or two lines of plain text.
@@ -100,6 +102,8 @@ public:
     int branch;
     int toggleCommand;
     int toggleParam;
+    // the place of the mark is a scale of so many equal parts, and the part tapped is the parameter; 0: no scale
+    int toggleSteps;
     // where the mark was drawn, in the coordinates of the screen (set by Draw)
     lvRect toggleRect;
     // where the row was drawn last, in the coordinates of the screen (set by Draw)
@@ -116,6 +120,8 @@ public:
     // rows, and the panel is drawn over all of them when this row is drawn.
     OpdsPanel * panel;
     int panelRows;
+    // Regular row without a second line: a small picture of its owner before the title.
+    OpdsPanel * picture;
 
 protected:
     // the list of the row: its fonts (a row of a list of its own draws itself, pb_filemgr.cpp)
@@ -226,6 +232,8 @@ public:
     // there the rows draw the line themselves. Its height in pixels, 0 when the skin draws it
     // or the rows are plain.
     int ownSeparator();
+    // true when the skin draws the lines between the rows, those of a panel too
+    bool rowsParted() { return ownSeparator() == 0; }
     // The screens of the list (setPageCommands) are turned as the pages of a book are: a tap in a
     // zone of the screen whose action in a book turns a page forward or back, on a row of text or
     // on the empty part of the list (a horizontal swipe turns the screens of every list). A row to choose and the title keep their taps. The screens of the notes

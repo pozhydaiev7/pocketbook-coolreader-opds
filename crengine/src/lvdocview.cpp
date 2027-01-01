@@ -888,6 +888,7 @@ void LVDocView::cachePageImage( int delta )
 	}
 	//CRLog::trace("cachePageImage: starting new render task for page [%d]", offset);
 	LVRef<LVDrawBuf> drawbuf( createPageImageBuf() );
+	drawbuf->keepDrawnImages();    // (a background of the page is not laid over them)
 	LVRef<LVThread> thread( new LVDrawThread( this, offset, p, drawbuf ) );
 	m_imageCache.set( offset, p, drawbuf, thread );
 	//CRLog::trace("cachePageImage: caching page [%d] is finished", offset);
@@ -1055,6 +1056,7 @@ bool LVDocView::preparePageImage( int delta, const char ** reason )
 		return false;
 	}
 	LVRef<LVDrawBuf> drawbuf( createPageImageBuf() );
+	drawbuf->keepDrawnImages();    // (a background of the page is not laid over them)
 	m_pageHeaderLeftOut = hasHeader;
 	Draw( *drawbuf, -1, p, true );
 	m_pageHeaderLeftOut = false;

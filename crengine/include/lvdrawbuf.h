@@ -40,6 +40,7 @@ extern "C" {
 #include <w32std.h>
 #endif
 
+#include "lvarray.h"
 #include "lvcacheableobject.h"
 #include "lvimagesource.h"
 
@@ -248,6 +249,9 @@ public:
 #endif
     /// returns scanline pointer
     virtual lUInt8 * GetScanLine( int y ) const = 0;
+    /// where pictures were drawn, for a buffer told to keep that (LVBaseDrawBuf::keepDrawnImages); else NULL
+    virtual const LVArray<lvRect> * getDrawnImageRects() const { return NULL; }
+    virtual void keepDrawnImages() { }
 
 
     virtual int getAlpha() const { return 0; }

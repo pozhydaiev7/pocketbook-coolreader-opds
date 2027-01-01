@@ -1,0 +1,76 @@
+# large pictures of the reader as the background: a working copy and a sketch of each are made once; what cannot be used is refused
+wait 4500
+tap 1300 900
+wait 1500
+tap 702 900
+wait 1200
+tap 1310 50
+wait 1200
+tap Настройки отображения
+wait 1200
+tap Фон страницы
+wait 1500
+find a photo 12
+tap a photo 12
+wait 1500
+shot 01a
+find b progressive 12
+tap b progressive 12
+wait 1500
+shot 02b
+find d photo 108
+tap d photo 108
+wait 1500
+shot 03d
+find e clear 12
+tap e clear 12
+wait 1500
+shot 04e
+find f cut
+tap f cut
+wait 1500
+shot 05f
+find g screen
+tap g screen
+wait 1500
+shot 06g
+find h gray
+tap h gray
+wait 1500
+shot 07h
+tap @prev
+wait 1500
+find c progressive 24
+tap c progressive 24
+wait 1200
+shot 08refused
+find d photo 108
+tap d photo 108
+wait 1500
+tap @back
+wait 1200
+tap @close
+wait 1500
+shot 09page
+tap 702 900
+wait 1200
+tap 1310 50
+wait 1200
+tap Настройки отображения
+wait 1200
+tap Фон страницы
+wait 1500
+shot 10list
+tap @back
+wait 1200
+tap @close
+wait 1500
+shot 11page
+quit
+#after same 09page 11page
+#after roundsign 09page
+#after test $(ls after/system/state/cr3/textures | grep -c sketch) -ge 20
+#after test $(ls after/system/state/cr3/textures | grep -c work) -ge 4
+#after ! ls after/system/state/cr3/textures | grep tmp
+#after test $(grep -c "photo 108.jpg read" after/cr3log.log) = 1
+#after ! grep -q "exit 139" ui.log

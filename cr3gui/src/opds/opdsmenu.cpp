@@ -447,7 +447,8 @@ bool OpdsMenu::onTouchEvent(int x, int y, CRGUITouchEventType evType)
             for (size_t k = 0; k < _rowItems.size(); k++) {
                 OpdsItem * item = _rowItems[k];
                 if ((CRMenuItem *)item == _items[i] && item->toggleCommand != 0 && item->toggleRect.isPointInside(pt)) {
-                    closeMenu(item->toggleCommand, item->toggleParam);
+                    const lvRect & rc = item->toggleRect;
+                    closeMenu(item->toggleCommand, item->toggleSteps > 0 ? (x - rc.left) * item->toggleSteps / rc.width() : item->toggleParam);
                     return true;
                 }
             }
@@ -518,8 +519,8 @@ void OpdsMenu::add(int command, const lString32 & title, const lString32 & subti
 
 OpdsItem::OpdsItem(OpdsMenu * menu, int id, const lString32 & title, const lString32 & subtitle, Kind kind)
     : CRMenuItem(menu, id, title, LVImageSourceRef(), LVFontRef()),
-      indent(0), mark(false), branch(-1), toggleCommand(0), toggleParam(0), button(false), panel(NULL),
-      panelRows(0), _owner(menu), _title(title), _subtitle(subtitle), _kind(kind)
+      indent(0), mark(false), branch(-1), toggleCommand(0), toggleParam(0), toggleSteps(0), button(false), panel(NULL),
+      panelRows(0), picture(NULL), _owner(menu), _title(title), _subtitle(subtitle), _kind(kind)
 {
     menu->_rowItems.push_back(this);
 }
@@ -558,6 +559,13 @@ void OpdsItem::Draw(LVDrawBuf & buf, lvRect & rc, CRRectSkinRef skin, CRRectSkin
     if (panel != NULL && panelRows > 0) {
         // the rows above are drawn already, with the lines between them: the panel goes over
         lvRect area(rc.left, rc.bottom - panelRows * rc.height(), rc.right, rc.bottom);
+        // (from the top of its first row: the last row of a screen may be lower than the others)
+        for (int k = panelRows - 1; panelRows > 1 && k < (int)_owner->_rowItems.size(); k++)
+            if (_owner->_rowItems[k] == this) {
+                const lvRect & top = _owner->_rowItems[k - panelRows + 1]->drawnRect;
+                if (!top.isEmpty() && top.top < area.top && top.top > area.top - rc.height())
+                    area.top = top.top;
+            }
         lvRect oldClip;
         buf.GetClipRect(&oldClip);
         buf.SetClipRect(&area);
@@ -643,6 +651,14 @@ void OpdsItem::Draw(LVDrawBuf & buf, lvRect & rc, CRRectSkinRef skin, CRRectSkin
         }
         if (mark)
             tr.left += drawRowMark(buf, tr.left, r.top, r.height(), tf->getHeight(), skin->getTextColor());
+        else if (picture != NULL)
+            // (the pictures of the rows stand one under another, marked or not)
+            tr.left += std::max(6, tf->getHeight() * 5 / 12) + tf->getHeight() / 4;     // (the width drawRowMark gives)
+        if (picture != NULL) {
+            const int high = r.height() * 9 / 10, wide = std::min(high * 3, tr.width() * 2 / 5), top = r.top + (r.height() - high) / 2;
+            picture->drawPicture(buf, lvRect(tr.left, top, tr.left + wide, top + high), getId());
+            tr.left += wide + pad;
+        }
         lString32 t = fitText(tf, _title, tr.width());
         tf->DrawTextString(&buf, tr.left, r.top + (r.height() - tf->getHeight()) / 2,
                            t.c_str(), t.length(), U'?', NULL, false, 0);

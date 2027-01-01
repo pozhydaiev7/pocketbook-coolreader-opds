@@ -3864,6 +3864,86 @@ msgstr "Линия конца прошлого экрана"
 msgid "Fit width"
 msgstr "По ширине"
 
+#: ../src/pb_paper.cpp
+msgid "Page background"
+msgstr "Фон страницы"
+
+#: ../src/pb_paper.cpp
+msgid "Strength of the background"
+msgstr "Сила фона"
+
+#: ../src/pb_paperpick.cpp
+msgid "This file cannot be a background: it is damaged, no picture, or hundreds of megapixels large."
+msgstr "Этот файл не подходит для фона: он повреждён, это не картинка или в ней сотни мегапикселей."
+
+#: ../src/pb_paper.cpp
+msgid "unsuitable"
+msgstr "не подходит"
+
+#: ../src/pb_paper.cpp
+msgid "Crumpled paper"
+msgstr "Мятая бумага"
+
+#: ../src/pb_paper.cpp
+msgid "Paper with small wrinkles"
+msgstr "Бумага с морщинками"
+
+#: ../src/pb_paper.cpp
+msgid "Paper with fibres"
+msgstr "Бумага с волокнами"
+
+#: ../src/pb_paper.cpp
+msgid "White paper"
+msgstr "Белая бумага"
+
+#: ../src/pb_paper.cpp
+msgid "Old paper"
+msgstr "Старая бумага"
+
+#: ../src/pb_paper.cpp
+msgid "Old book"
+msgstr "Старая книга"
+
+#: ../src/pb_paper.cpp
+msgid "Yellow paper"
+msgstr "Жёлтая бумага"
+
+#: ../src/pb_paper.cpp
+msgid "Paper with a dark edge"
+msgstr "Бумага с тёмным краем"
+
+#: ../src/pb_paper.cpp
+msgid "Cloth"
+msgstr "Ткань"
+
+#: ../src/pb_paper.cpp
+msgid "Sand"
+msgstr "Песок"
+
+#: ../src/pb_paper.cpp
+msgid "Gray sand"
+msgstr "Серый песок"
+
+#: ../src/pb_paper.cpp
+msgid "Green wall"
+msgstr "Зелёная стена"
+
+#: ../src/pb_paper.cpp
+msgid "Wood"
+msgstr "Дерево"
+
+#: ../src/pb_paper.cpp
+msgid "Blue fibre"
+msgstr "Синие волокна"
+
+#: ../src/pb_paper.cpp
+msgid "Test: the letter Q"
+msgstr "Проверка: буква Q"
+
+#: ../src/pb_paper.cpp
+msgid "Stone"
+msgstr "Камень"
+
 #: ../src/settings.cpp
 msgid "Menu and settings"
 msgstr "Меню и настройки"

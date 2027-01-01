@@ -58,6 +58,10 @@ static void say(const char * f, ...)
     fflush(out);
     va_end(a);
 }
+// UI_COLOR=1: a colour screen. The canvas tells 24 bits, its bytes stay those of gray, the colours the program sends lie
+// beside them and go into pictures of their own (NAME.ppm)
+static std::vector<unsigned char> colours;
+static void colourScreen() { colours.assign((size_t)W * H * 3, 255); }
 static void setup()
 {
     if (canvas.addr != NULL)
@@ -76,9 +80,15 @@ static void setup()
     canvas.clipy2 = H - 1;
     canvas.addr = (unsigned char *)malloc(W * H);
     memset(canvas.addr, 255, W * H);
+    if (getenv("UI_COLOR")) { canvas.depth = 24; colourScreen(); }
 }
 static int gray(int c) { return (((c >> 16) & 255) * 77 + ((c >> 8) & 255) * 150 + (c & 255) * 29) >> 8; }
-static void put(int x, int y, int v) { if (x >= 0 && y >= 0 && x < W && y < H) canvas.addr[y * W + x] = v; }
+static void put(int x, int y, int v)
+{
+    if (x < 0 || y < 0 || x >= W || y >= H) return;
+    canvas.addr[y * W + x] = v;
+    if (!colours.empty()) memset(&colours[(y * W + x) * 3], v, 3);
+}
 
 // ---- text
 static FT_Library ft;
@@ -225,6 +235,11 @@ static void picture(const std::string & name)
     fprintf(f, "P5 %d %d 255\n", W, H);
     fwrite(canvas.addr, 1, W * H, f);
     fclose(f);
+    if (!colours.empty() && (f = fopen((shots + "/" + name + ".ppm").c_str(), "wb")) != NULL) {
+        fprintf(f, "P6 %d %d 255\n", W, H);
+        fwrite(&colours[0], 1, colours.size(), f);
+        fclose(f);
+    }
     say("shot %s", name.c_str());
 }
 
@@ -591,7 +606,12 @@ void StretchBitmap(int x, int y, int w, int h, const ibitmap * s, int)
 void DrawBitmap(int x, int y, const ibitmap * s) { if (s) StretchBitmap(x, y, s->width, s->height, s, 0); }
 void Stretch(const unsigned char * s, int f, int sw, int sh, int scan, int dx, int dy, int dw, int dh, int)
 {
-    for (int j = 0; j < dh; j++) for (int i = 0; i < dw; i++) put(dx + i, dy + j, pixel(s, f, scan, i * sw / dw, j * sh / dh));
+    for (int j = 0; j < dh; j++) for (int i = 0; i < dw; i++) {
+        const int x = dx + i, y = dy + j;
+        put(x, y, pixel(s, f, scan, i * sw / dw, j * sh / dh));
+        if (!colours.empty() && (f & 0x3F) == 24 && x >= 0 && y >= 0 && x < W && y < H)
+            memcpy(&colours[(y * W + x) * 3], s + (j * sh / dh) * scan + (i * sw / dw) * 3, 3);
+    }
 }
 ibitmap * LoadBitmap(const char *) { return NULL; }
 int SaveBitmap(const char *, const ibitmap *) { return 1; }

@@ -21,6 +21,7 @@
 #include "pb_openwith.h"
 #include "pb_notes.h"
 #include "pb_filemgr.h"
+#include "pb_paper.h"
 #include "pb_wifitransfer.h"
 #ifdef CR3_PAGEDOC
 #include "pb_pdfbook.h"
@@ -378,6 +379,21 @@ public:
             _label = label + cs32("\t") + value;
         CRSettingsScreenItem::Draw( buf, rc, skin, valueSkin, selected );
         _label = label;
+    }
+};
+
+// The background of the pages, chosen on such a screen (pb_paperpick.h): its value is the name of the picture.
+class CRSettingsPaperItem : public CRSettingsPickItem
+{
+    CRPropRef _all;
+public:
+    CRSettingsPaperItem( CRMenu * menu, int id, const char * label, const char * imageId, CRPropRef props )
+    : CRSettingsPickItem( menu, id, label, imageId, props, PROP_BACKGROUND_IMAGE ), _all( props )
+    {
+    }
+    virtual lString32 getSubmenuValue()
+    {
+        return pbPaperLabel( _all->getStringDef( PROP_BACKGROUND_IMAGE, "" ) );
     }
 };
 #endif
@@ -2218,6 +2234,12 @@ CRSettingsMenu::CRSettingsMenu( CRGUIWindowManager * wm, CRPropRef newProps, int
                            "cr3_option_display_landscape", valueFont, PROP_LANDSCAPE_PAGES, landscape_pages);
     createSettingsMenuItem(displaySettingsMenu, mm_Inverse, _("Inverse display"),
                            "cr3_option_display_inverse", valueFont, PROP_DISPLAY_INVERSE, inverse_mode);
+#ifdef CR_POCKETBOOK
+    // (the owner: to read on old paper, as in CoolReader for Android; four or eight levels of gray are too few for it)
+    if ( _wm->getScreen()->getCanvas()->GetBitsPerPixel() >= 4 )
+        displaySettingsMenu->addItem( new CRSettingsPaperItem( displaySettingsMenu, PB_CMD_PAPER, _("Page background"),
+                                                           "cr3_option_display", props ) );
+#endif
 #if 0
     createSettingsMenuItem(displaySettingsMenu, mm_BookmarkIcons, _("Show bookmark icons"),
                            "cr3_option_display_bm_icons", valueFont, PROP_BOOKMARK_ICONS, bookmark_icons);

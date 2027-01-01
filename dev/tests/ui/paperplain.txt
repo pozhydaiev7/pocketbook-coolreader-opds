@@ -1,0 +1,8 @@
+# no background: its file is gone, a screen of four levels of gray
+wait 4500
+tap 1300 900
+wait 1200
+shot 1page
+quit
+#after plainpage 1page
+#after ! grep -q "exit 139" ui.log

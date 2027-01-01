@@ -61,7 +61,7 @@ def samples(lang, out):
 # ---- the pictures cut out: name in the FB2 (Russian, Ukrainian), the photograph, what to do with it
 W = 1404
 WINDOWS = [('i_013', 'i_018', 'contents'), ('i_015', 'i_020', 'bookmarks'), ('i_022', 'i_028', 'settings'), ('i_025', 'i_031', 'font'),
-           ('i_027', 'i_032', 'format'), ('i_028', 'i_033', 'page_settings'), ('i_029', 'i_034', 'margins'), ('i_030', 'i_035', 'display'),
+           ('i_027', 'i_032', 'format'), ('i_028', 'i_033', 'page_settings'), ('i_029', 'i_034', 'margins'), ('i_030', 'i_035', 'display'), ('i_030a', 'i_035a', 'paperlist'),
            ('i_031', 'i_036', 'control'), ('i_032', 'i_037', 'tapzones'), ('i_033', 'i_038', 'styles'), ('i_036', 'i_041', 'mainmenu'),
            ('i_037', 'i_042', 'recent'), ('i_039', 'i_044', 'cites'), ('i_047', 'i_057', 'info'), ('i_048', 'i_056', 'keys'), ('i_049', 'i_055', 'manual'),
            (None, 'i_024a', 'dictlist')]
