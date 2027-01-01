@@ -76,6 +76,7 @@ features)
     echo "opds|opds|cr3-test-pictures.epub|$C|"; echo "parts|parts|cr3-test-pictures.epub|$C|"
     echo "lists|lists|lab.fb2||"; echo "lists2|lists2|cr3-test-pictures.epub|cr3.pocketbook.files.simple=2\n|QUOTES=1"; echo "window|window|lab.fb2||"
     echo "gotopage|gotopage|lab.fb2|$Z|"; echo "gotopage-pdf|gotopage|mc.pdf|${Z}cr3.pocketbook.pages.newfile=0\n|"; echo "zoom|zoom|mc.pdf|cr3.pocketbook.pages.newfile=0\n|"
+    Z2="cr3.pocketbook.pages.newfile=0\n"; echo "zoomsmall|zoomsmall|mc.pdf|$Z2|"; echo "zoomsmall-frames|zoomsmall|mc.pdf|${Z2}cr3.pocketbook.pages.leafing=1\n|"; echo "zoomsmall-ribbon|zoomsmall|mc.pdf|${Z2}cr3.pocketbook.pages.leafing=2\n|"
     # an enlarged photograph is a photograph at night too
     echo "zoomphoto|zoomphoto|mc.pdf|cr3.pocketbook.pages.newfile=0\n|"
     echo 'sync|sync|solovki.epub|cr3.pocketbook.kosync.server=http://127.0.0.1:'$((PORT + 1))'\ncr3.pocketbook.kosync.user=tester\ncr3.pocketbook.kosync.key=0123456789abcdef0123456789abcdef\ncr3.pocketbook.kosync.enabled=1\n|';;

@@ -3736,7 +3736,7 @@ public:
                 DrawButtonFrame(rc, now ? t*2 : t);
             if( i == 0 || i == 2 ) {
                 // (gray: no step further)
-                const int percent = pages->zoomPercent(), color = (i == 0 ? percent > 100 : percent < 500) ? 0x00000000 : 0x00AAAAAA;
+                const int color = pages->zoomGoes(i == 0 ? PbPageWindow::ZOOM_OUT : PbPageWindow::ZOOM_IN) ? 0x00000000 : 0x00AAAAAA;
                 const int side = zoomH*3/10, w = t*2, x = (rc.left+rc.right)/2;
                 FillArea(x-side/2, middle-w/2, side, w, color);
                 if( i == 2 )
@@ -9627,8 +9627,6 @@ int InitDoc(const char *exename, char *fileName)
                              pages->getIntDef("cr3.pocketbook.pdf.scale", PB_PAGE_SCALE_AUTO));
             pages->setIntDef(PROP_POCKETBOOK_PAGES_LEAFING,
                              pages->getIntDef("cr3.pocketbook.pdf.leafing", PB_PAGE_LEAF_PAGE));
-            pages->setIntDef(PROP_POCKETBOOK_PAGES_PAGE_NUMBER,
-                             pages->getIntDef("cr3.pocketbook.pdf.page.number", 1));
             pages->setIntDef(PROP_POCKETBOOK_PAGES_TEXT, pages->getIntDef("cr3.pocketbook.pdf.text", 1));
             pages->setIntDef(PROP_POCKETBOOK_PAGES_ORIENTATION, -1);
             pages->setIntDef(PROP_POCKETBOOK_PAGES_LAST_LINE, 0);

@@ -2697,10 +2697,6 @@ msgid "DjVu view settings"
 msgstr "Настройки просмотра DjVu"
 
 #: ../src/settings.cpp
-msgid "Page number in the corner"
-msgstr "Номер страницы в углу"
-
-#: ../src/settings.cpp
 msgid "File associations"
 msgstr "Ассоциации файлов"
 

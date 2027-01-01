@@ -2034,7 +2034,7 @@ void PbPageDoc::turnedSpan(int page, const PbPageSize & size, int scale, const P
 }
 
 bool PbPageDoc::stripOf(int page, int scale, float angle, const PbPageOwnFrame & own, int width, int height,
-                        PbPageStrip & strip)
+                        PbPageStrip & strip, float factor)
 {
     strip = PbPageStrip();
     PbPageSize size;
@@ -2052,6 +2052,8 @@ bool PbPageDoc::stripOf(int page, int scale, float angle, const PbPageOwnFrame &
         strip.zoom = own.zoom;
         strip.qcx = own.cx * cosf(a) - own.cy * sinf(a);
     }
+    if (factor > 0)
+        strip.zoom *= factor;
     strip.qy0 = qy0;
     strip.height = (int)(bh * strip.zoom + 0.5f);
     if (strip.height < 1)
@@ -2100,7 +2102,8 @@ void PbPageDoc::framesOf(int page, int scale, int leafing, float angle, const Pb
         return;
     }
     float qx0 = 0, qx1 = 0, qy0 = 0, qy1 = 0;
-    turnedSpan(page, size, scale, own, width, height, angle, qx0, qx1, qy0, qy1, factor);
+    // (a smaller page: its picture is decoded for the usual size, the next step may go back to it)
+    turnedSpan(page, size, scale, own, width, height, angle, qx0, qx1, qy0, qy1, factor > 1.0f ? factor : 1.0f);
     const float a = angle * PB_PI / 180.0f;
     const float c = cosf(a), s = sinf(a);
     const float bw = qx1 - qx0 > 1 ? qx1 - qx0 : 1, bh = qy1 - qy0 > 1 ? qy1 - qy0 : 1;
@@ -2124,6 +2127,9 @@ void PbPageDoc::framesOf(int page, int scale, int leafing, float angle, const Pb
         const float less = 0.5f / zoom - 0.5f / (zoom * factor);
         firstX -= W * less;
         firstY -= H * less;
+        zoom *= factor;
+    } else if (factor > 0 && factor < 1.0f) {
+        // smaller about the middle of what the scale shows
         zoom *= factor;
     }
     std::vector<float> px, py;

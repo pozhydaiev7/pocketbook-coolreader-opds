@@ -1,0 +1,47 @@
+# the zoom of a PDF under 100 %: three steps down, a page turned, back to the chosen scale; the lowest step; two fingers
+wait 5000
+tap 1300 900
+wait 2500
+tap 702 900
+wait 1200
+shot 01menu
+tap 119 1414
+wait 2500
+tap 119 1414
+wait 2500
+tap 119 1414
+wait 2500
+shot 02seventy
+tap 300 1414
+wait 2500
+shot 03again
+tap 119 1414
+wait 2000
+tap 119 1414
+wait 2000
+tap 119 1414
+wait 2000
+tap 119 1414
+wait 2000
+tap 119 1414
+wait 2000
+shot 04fifty
+tap 119 1414
+wait 2000
+shot 05nofurther
+tap 702 700
+wait 2000
+shot 06page
+tap 1300 900
+wait 2500
+shot 07next
+pinch 700 900 300 600
+wait 2500
+shot 08pinch
+quit
+#after ! same 01menu 02seventy
+#after near 01menu 03again 1
+#after ! same 02seventy 04fifty
+#after same 04fifty 05nofurther
+#after ! same 06page 07next
+#after ! grep -q "exit 139" ui.log

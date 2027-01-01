@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.0.9.4-opds-alpha3 — 2027-01-01
+
+- **The page number in the corner of PDF and DjVu is gone, with its setting** (the owner: "who ordered it?"). It is older than the
+  status line over these pages, which came a day later and shows the same number, so there were two of them. With the line off a
+  page has no number, as a page of a book. `PbPageWindow::drawNumber`, `cr3.pocketbook.pages.page.number`.
+- **The zoom of PDF and DjVu goes under 100 %** (the owner: "why can I not make it 70 or 80"): 50 to 500, by 10 under 100
+  (`PB_PAGE_ZOOM_MIN`, `pbPageZoomStep`), with the buttons, the keys and a pinch. The page gets smaller about its middle; as wide
+  as the screen, it shows more of its height. The ribbon gets narrower and stays a ribbon, its top row in its place
+  (`stripOf`, `placeWith`). Minus is gray at 50. "Set the frame" begins from the smaller page too, and keeps it for good.
+  Emulator: `zoomsmall` in the three leafings.
+- **The status line over PDF and DjVu is the one of a book** (the owner: "the style differs a little"). It had the battery of the
+  window titles, larger than that of a book, and was higher for it (`LVDocView::getBatteryIcons`, `PbPageWindow::setupHead`).
+  A title without an author began two spaces in, in books as well (`LVDocView::drawPageHeader`).
+
 ## 0.0.9.4-opds-alpha2 — 2027-01-01
 
 Issue 6 of the repository: one fault and five wishes of a reader of `0.0.9.4-opds-alpha1`.

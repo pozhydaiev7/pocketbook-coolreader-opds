@@ -809,6 +809,7 @@ public:
     void setHeaderIcons( LVRefVec<LVImageSource> icons );
     /// set list of battery icons to display battery state
     void setBatteryIcons( const LVRefVec<LVImageSource> & icons );
+    const LVRefVec<LVImageSource> & getBatteryIcons() const { return m_batteryIcons; }
     /// sets page margins
     void setPageMargins(lvRect rc);
     /// update page margins based on current settings

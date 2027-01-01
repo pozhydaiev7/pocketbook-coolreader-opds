@@ -72,6 +72,14 @@ a, b = (open('shots/%s.pgm' % f, 'rb').read()[-1404 * 1872:] for f in sys.argv[1
 sys.exit(any(a[y * 1404 + x0:y * 1404 + x1] != b[y * 1404 + x0:y * 1404 + x1] for y in range(y0, y1)))
 PY
 }
+# near A B N: the page between the panels of the touch menu is the same, up to N rows higher or lower (a ribbon scaled and back)
+near() { python3 -I - "$@" <<'PY'
+import sys
+a, b = [open('shots/%s.pgm' % n, 'rb').read()[-1404 * 1872:] for n in sys.argv[1:3]]; n = int(sys.argv[3])
+def off(d): return sum(abs(a[y * 1404 + x] - b[(y + d) * 1404 + x]) for y in range(200, 1260, 3) for x in range(60, 1344, 7)) / (354 * 184)
+least = min(off(d) for d in range(-n, n + 1)); print(least); sys.exit(least > 4)
+PY
+}
 # alike A B X: two pictures alike from the column X on (the mark of the row the keys start from stands before it)
 alike() { python3 -I - "$@" <<'PY'
 import sys

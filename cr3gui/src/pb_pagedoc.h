@@ -189,15 +189,16 @@ public:
     /// alone); angle: the turn of the picture; own: the frame of the reader, used by
     /// PB_PAGE_SCALE_OWN when it is set (the frames then go on from it to the end of the content).
     /// PB_PAGE_SCALE_AUTO takes the angle of the page itself in place of angle.
-    /// factor: the page enlarged so many times over what the scale and the leafing show; all its frames then.
+    /// factor: the page so many times as large as the scale and the leafing show it; over 1 all its frames then.
     void framesOf(int page, int scale, int leafing, float angle, const PbPageOwnFrame & own,
                   int width, int height, std::vector<PbPageView> & frames, float factor = 1.0f);
     /// The strip of a page for a window width pixels wide (height: the window, for the picture
     /// the content is looked for on). The scale tells what is as wide as the window: the page
     /// ("whole page", "page width"), its content ("whole content", "content width", "automatic":
     /// levelled by itself), or what the own frame of the reader takes in at its zoom.
+    /// factor: the strip so many times as wide as that, under 1: a ribbon narrower than the screen.
     bool stripOf(int page, int scale, float angle, const PbPageOwnFrame & own, int width, int height,
-                 PbPageStrip & strip);
+                 PbPageStrip & strip, float factor = 1.0f);
     /// Draws the rows from..to of the strip (counted from its top) into dst: to - from rows of
     /// width pixels. A row outside of the page is white.
     bool renderStrip(int page, const PbPageStrip & strip, int from, int to, unsigned char * dst, int width,

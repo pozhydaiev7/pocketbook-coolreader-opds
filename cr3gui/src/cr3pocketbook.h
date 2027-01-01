@@ -168,7 +168,6 @@ enum CRPbCommands {
 // the first start (PB_OLD_PDF_* in cr3pocketbook.cpp), those of DjVu are read no more.
 #define PROP_POCKETBOOK_PAGES_SCALE "cr3.pocketbook.pages.scale"
 #define PROP_POCKETBOOK_PAGES_LEAFING "cr3.pocketbook.pages.leafing"
-#define PROP_POCKETBOOK_PAGES_PAGE_NUMBER "cr3.pocketbook.pages.page.number"
 // A PDF with text, a DjVu with a text layer: 1 read as a book (the text in the fonts of the reader,
 // pb_pdfbook.h), 0 shown page by page as it is. What the reader chose for a file (the menu of the
 // picture mode, the settings menu of the book) goes before this.
@@ -189,7 +188,7 @@ enum CRPbCommands {
 
 #define PB_CR3_CACHE_SIZE (0x100000 * 64)
 
-#define CR_PB_VERSION "0.0.9.4-opds-alpha2"
+#define CR_PB_VERSION "0.0.9.4-opds-alpha3"
 #define CR_PB_BUILD_DATE "2026-12-31"
 
 // Two switches for a package handed to a tester by hand and not published (the colour line had

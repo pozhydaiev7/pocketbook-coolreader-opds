@@ -32,6 +32,7 @@
 #include <string>
 #include <vector>
 #include "pb_pagedoc.h"
+#include "pb_pagecommon.h"
 #include "pb_panelcursor.h"
 
 // Command ids of the picture mode: after the lists of the font (67000..67999).
@@ -100,10 +101,15 @@ public:
     enum ZoomStep { ZOOM_OUT, ZOOM_IN, ZOOM_WIDTH, ZOOM_PAGE, ZOOM_CHOSEN };
     void zoomStep(int step);
     int zoomPercent() const { return (int)(_zoom * 100 + 0.5f); }
+    /// whether there is a step further
+    bool zoomGoes(int step) const
+    {
+        return step == ZOOM_OUT ? _zoom > PB_PAGE_ZOOM_MIN * 1.01f : _zoom < PB_PAGE_ZOOM_MAX * 0.99f;
+    }
     bool zoomIs(int step) const
     {
-        return step == ZOOM_PAGE ? _fit == PB_PAGE_SCALE_PAGE && _zoom < 1.001f
-               : step == ZOOM_WIDTH && fitsWidth() && _zoom < 1.001f;
+        return step == ZOOM_PAGE ? _fit == PB_PAGE_SCALE_PAGE && !rescaled()
+               : step == ZOOM_WIDTH && fitsWidth() && !rescaled();
     }
     /// (while the search or the setting of a frame is on, the page is theirs)
     bool canZoom() const { return !searching() && !_adjust; }
@@ -213,7 +219,9 @@ private:
     bool fitsWidth() const { return _fit == PB_PAGE_SCALE_WIDTH || _fit == PB_PAGE_SCALE_CONTENT_WIDTH || _fit == PB_PAGE_SCALE_AUTO; }
     int scale() const { return _fit >= 0 ? _fit : _scale; }
     int leafing() const { return enlarged() ? (int)PB_PAGE_LEAF_FRAMES : _leafing; }
-    bool zoomed() const { return _zoom > 1.001f || _fit >= 0; }
+    /// True when the page is larger or smaller than the scale shows it.
+    bool rescaled() const { return _zoom > 1.001f || _zoom < 0.999f; }
+    bool zoomed() const { return rescaled() || _fit >= 0; }
     /// The place (_page, _frame) of the middle of the screen, with this zoom; sets both.
     void placeWith(float zoom, int fit, int & page, int & frame);
     /// The point of a page in the middle of the screen; the place (_frame) the layout of now has for it.
@@ -227,7 +235,6 @@ private:
     std::vector<int> _marks;
     // the names of the bookmarks that have one, by the page (UTF-8); see pb_marknames.h
     std::map<int, std::string> _markNames;
-    bool _showNumber;
     int _mode;              // PbPageMode: kept with the state, read by modeOf
     int _direction;         // of the last page turn: 1 forward, -1 back
     int _stampNight;        // whether the night mode was on for the frames of this _stamp; -1: none is drawn yet
@@ -393,7 +400,6 @@ private:
     bool redrawAfterTouch();
     void adjustButtons(std::vector<lvRect> & rects);
     void drawAdjustPanel(LVDrawBuf * canvas);
-    void drawNumber(LVDrawBuf * canvas);
 };
 
 #endif // PB_PAGEVIEW_H_INCLUDED

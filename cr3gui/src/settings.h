@@ -128,7 +128,6 @@ enum MainMenuItems_t {
     // "PDF view settings" and "DjVu view settings": the picture mode (pb_pageview.h)
     mm_pagesScale,
     mm_pagesLeafing,
-    mm_pagesPageNumber,
     mm_pagesText,
     mm_pagesOrientation,
     mm_pagesLastLine,

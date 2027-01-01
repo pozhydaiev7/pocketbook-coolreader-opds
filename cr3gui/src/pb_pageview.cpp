@@ -384,7 +384,7 @@ bool PbPageWindow::open(CRGUIWindowManager * wm, const lString32 & path)
 PbPageWindow::PbPageWindow(CRGUIWindowManager * wm, PbPageDoc * doc, const lString32 & path, const lString8 & stateFile)
     : CRGUIWindowBase(wm), _doc(doc), _path(path), _stateFile(stateFile), _page(0), _frame(0),
       _scale(PB_PAGE_SCALE_PAGE), _leafing(PB_PAGE_LEAF_PAGE), _zoom(1.0f), _fit(-1), _pinching(false),
-      _pinchStart(0), _pinchNow(0), _commonScale(PB_PAGE_SCALE_AUTO), _showNumber(true),
+      _pinchStart(0), _pinchNow(0), _commonScale(PB_PAGE_SCALE_AUTO),
       _mode(PB_PAGE_MODE_AUTO),
       _direction(1), _stampNight(-1), _stamp(1),
       _adjust(false), _adjAngle(0), _adjSplit(false), _adjPage(0), _lineRow(0), _linePage(-1), _lineFrame(-1), _lineStamp(0),
@@ -486,7 +486,6 @@ void PbPageWindow::readDefaults()
     _commonScale = pbPageCommonScale(props->getIntDef(PROP_POCKETBOOK_PAGES_SCALE, PB_PAGE_SCALE_AUTO));
     _scale = _commonScale;
     _leafing = pbPageCommonLeafing(props->getIntDef(PROP_POCKETBOOK_PAGES_LEAFING, PB_PAGE_LEAF_PAGE));
-    _showNumber = props->getIntDef(PROP_POCKETBOOK_PAGES_PAGE_NUMBER, 1) != 0;
 }
 
 // The scale or the leafing chosen in the list of a file goes to the settings: the group "PDF and
@@ -623,10 +622,7 @@ void PbPageWindow::setRect(const lvRect & rc)
 
 void PbPageWindow::reactivated()
 {
-    // back from a list or from the settings menu: the page number may be turned on or off
-    CRPropRef props = main_win->getProps();
-    _showNumber = props->getIntDef(PROP_POCKETBOOK_PAGES_PAGE_NUMBER, 1) != 0;
-    // the scale and the leafing may be other ones
+    // back from a list or from the settings menu: the scale and the leafing may be other ones
     followSettings();
     // and the status line may be another one
     setupHead();
@@ -654,7 +650,7 @@ static void shiftFrame(PbPageOwnFrame & frame, float angle, float sx, float sy);
 
 // A reader: "dedicated zoom buttons (+ / - / fit to width) right on the toolbar" (issue 4). The scale was in the list
 // of the view, where a choice is for every file, and plus and minus in "Set the frame" alone. The buttons of the touch
-// menu enlarge what is on the screen, until the file is closed.
+// menu enlarge what is on the screen, or make it smaller (the owner: "why not 70, 80"), until the file is closed.
 bool PbPageWindow::middleOfScreen(int & page, OwnFrame & point)
 {
     std::vector<ScreenPart> parts;
@@ -692,6 +688,12 @@ int PbPageWindow::placeOf(int page, const OwnFrame & point)
 void PbPageWindow::placeWith(float zoom, int fit, int & page, int & frame)
 {
     page = _page;
+    if (leafing() == PB_PAGE_LEAF_RIBBON && fit == _fit && zoom < 1.001f) {
+        // The ribbon stays a ribbon: its top row stays. By the middle of the screen, which is another page in a narrow
+        // ribbon, every step would go a page further.
+        frame = (int)(_frame * zoom / _zoom + 0.5f);
+        return;
+    }
     frame = 0;
     OwnFrame point;
     if (!middleOfScreen(page, point))
@@ -707,8 +709,10 @@ void PbPageWindow::placeWith(float zoom, int fit, int & page, int & frame)
 
 void PbPageWindow::setZoom(float zoom, int fit)
 {
-    if (zoom < 1.02f)
+    if (zoom > 0.98f && zoom < 1.02f)
         zoom = 1.0f;
+    if (zoom < PB_PAGE_ZOOM_MIN)
+        zoom = PB_PAGE_ZOOM_MIN;
     if (zoom > PB_PAGE_ZOOM_MAX)
         zoom = PB_PAGE_ZOOM_MAX;
     if (zoom == _zoom && fit == _fit)
@@ -795,7 +799,8 @@ static const int RIBBON_GAP = 60;       // the gap between two pages, 1/N of the
 bool PbPageWindow::stripOfPage(int page, PbPageStrip & strip)
 {
     const int par = page & 1;
-    return _doc->stripOf(page, scale(), _angle[par], _own[par], _pageRc.width(), _pageRc.height(), strip);
+    return _doc->stripOf(page, scale(), _angle[par], _own[par], _pageRc.width(), _pageRc.height(), strip,
+                         _zoom < 1.0f ? _zoom : 1.0f);    // (an enlarged page is no part of a ribbon: leafing())
 }
 
 int PbPageWindow::ribbonGap() const
@@ -1187,8 +1192,6 @@ void PbPageWindow::draw()
         drawAdjustPanel(canvas);
     else if (searching())
         drawSearchPanel(canvas);
-    else if (_showNumber && !(_head != NULL && _head->getPageheaderPosition() == 2 && showsInHead(PGHDR_PAGE_NUMBER)))
-        drawNumber(canvas);     // (not right above the same number in the status line at the bottom)
     // Night mode (the inverse of the display, or a dark page with light text set for the books):
     // the window is drawn as by day and inverted whole, the page with its status line and its
     // panels, as the dictionary window is (CRPbDictionaryView::draw). The frames kept and the
@@ -1216,24 +1219,6 @@ static LVFontRef pageWindowFont(int size)
 {
     lString8 face = UnicodeToUtf8(main_win->getProps()->getStringDef(PROP_FONT_FACE, "Liberation Sans"));
     return fontMan->GetFont(size, 400, false, css_ff_sans_serif, face);
-}
-
-void PbPageWindow::drawNumber(LVDrawBuf * canvas)
-{
-    // "12 / 161" in the lower right corner, small, on a white patch
-    const int size = _pageRc.width() / 45 > 14 ? _pageRc.width() / 45 : 14;
-    LVFontRef font = pageWindowFont(size);
-    if (font.isNull())
-        return;
-    lString32 text = lString32::itoa(_page + 1) + U" / " + lString32::itoa(_doc->pageCount());
-    const int tw = font->getTextWidth(text.c_str(), text.length());
-    const int th = font->getHeight();
-    const int pad = size / 3;
-    const int x1 = _pageRc.right - pad, y1 = _pageRc.bottom - pad;
-    const int x0 = x1 - tw - pad * 2, y0 = y1 - th;
-    canvas->FillRect(x0, y0, x1, y1, 0xFFFFFF);
-    canvas->SetTextColor(0x000000);
-    font->DrawTextString(canvas, x0 + pad, y0, text.c_str(), text.length(), '?', NULL, false);
 }
 
 // ------------------------------------------------------------------------------------ the frame being set
@@ -2166,7 +2151,8 @@ void PbPageWindow::setupHead()
     if (_head == NULL) {
         _head = new LVDocView(_wm->getScreen()->getCanvas()->GetBitsPerPixel());
         _head->setVisiblePageCount(1);
-        _head->setBatteryIcons(_wm->getBatteryIcons());
+        // (those of the line of a book; the window manager has the larger ones, for the titles of the windows)
+        _head->setBatteryIcons(main_win->getDocView()->getBatteryIcons());
         // the title the file names, or the name of the file
         std::string title, author;
         _doc->info(title, author);
@@ -2183,7 +2169,8 @@ void PbPageWindow::setupHead()
         PROP_STATUS_LINE, PROP_STATUS_FONT_COLOR, PROP_STATUS_FONT_FACE, PROP_STATUS_FONT_SIZE,
         PROP_STATUS_FONT_EMBOLDEN, PROP_SHOW_TIME, PROP_SHOW_TIME_12HOURS, PROP_TIME_FORMAT, PROP_SHOW_TITLE,
         PROP_STATUS_CHAPTER_MARKS, PROP_SHOW_BATTERY, PROP_SHOW_BATTERY_PERCENT, PROP_SHOW_PAGE_COUNT,
-        PROP_SHOW_PAGE_NUMBER, PROP_SHOW_CHAPTER_PAGES_REMAIN, PROP_SHOW_POS_PERCENT, NULL
+        PROP_SHOW_PAGE_NUMBER, PROP_SHOW_CHAPTER_PAGES_REMAIN, PROP_SHOW_POS_PERCENT,
+        PROP_ROUNDED_CORNERS_MARGIN, NULL
     };
     CRPropRef all = main_win->getProps();
     CRPropRef part = LVCreatePropsContainer();

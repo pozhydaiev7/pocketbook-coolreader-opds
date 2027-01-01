@@ -2278,7 +2278,8 @@ void LVDocView::drawPageHeader(LVDrawBuf * drawbuf, const lvRect & headerRc,
 				text = title;
 			}
 		} else {
-            text = authors + "  " + title;
+            // (one without the other begins at the edge: the two spaces moved the title of a file with no author in)
+            text = authors.empty() ? title : title.empty() ? authors : authors + "  " + title;
 		}
 	}
 	lvRect newcr = headerRc;

@@ -2494,9 +2494,6 @@ CRSettingsMenu::CRSettingsMenu( CRGUIWindowManager * wm, CRPropRef newProps, int
         createSettingsMenuItem(pageMenu, mm_pagesLastLine, _("Line where the last screen ended"),
                                "cr3_option_pages", valueFont, PROP_POCKETBOOK_PAGES_LAST_LINE,
                                page_number_options);
-        createSettingsMenuItem(pageMenu, mm_pagesPageNumber, _("Page number in the corner"),
-                               "cr3_option_pages", valueFont, PROP_POCKETBOOK_PAGES_PAGE_NUMBER,
-                               page_number_options);
         // the screen turned for the pages of these files only (a tester reads them in landscape,
         // the books upright)
         createSettingsMenuItem(pageMenu, mm_pagesOrientation, _("Orientation of the pages"),

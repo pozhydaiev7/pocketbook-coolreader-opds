@@ -120,12 +120,14 @@ inline int pbPageRowSeen(const std::vector<PbPageView> & frames, int frame, int 
 
 // The zoom of the pages while a file is open: a factor over the scale chosen for them. It changes neither that
 // scale, which is one for every file, nor the frame the reader has set for the odd and the even pages.
+// Under 1 the page is smaller than the screen: air around it, and more of its height where it is as wide as the screen.
+#define PB_PAGE_ZOOM_MIN 0.5f
 #define PB_PAGE_ZOOM_MAX 5.0f
 
 /// The next step from this zoom: dir 1 larger, -1 smaller.
 inline float pbPageZoomStep(float zoom, int dir)
 {
-    static const float steps[] = { 1.0f, 1.25f, 1.5f, 2.0f, 2.5f, 3.0f, 4.0f, PB_PAGE_ZOOM_MAX };
+    static const float steps[] = { PB_PAGE_ZOOM_MIN, 0.6f, 0.7f, 0.8f, 0.9f, 1.0f, 1.25f, 1.5f, 2.0f, 2.5f, 3.0f, 4.0f, PB_PAGE_ZOOM_MAX };
     const int count = sizeof(steps) / sizeof(steps[0]);
     if (dir > 0) {
         for (int i = 0; i < count; i++)
@@ -136,7 +138,7 @@ inline float pbPageZoomStep(float zoom, int dir)
     for (int i = count - 1; i >= 0; i--)
         if (steps[i] < zoom * 0.98f)
             return steps[i];
-    return 1.0f;
+    return PB_PAGE_ZOOM_MIN;
 }
 
 /// The frame whose middle is nearest to a point of the page.

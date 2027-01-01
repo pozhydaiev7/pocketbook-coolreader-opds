@@ -127,7 +127,7 @@ is 9.6 MB (5.1 MB in `master`), the package 9.7 MB. First build the libraries:
   `PbPageWindow::isPageFile`. Scale (five values), leafing (two), the frame-setting screen (eight
   buttons, a drag pans), the next frame prepared ahead by a weak timer of 0.4 s, the menu as a
   touch list, contents through `PbTocList`, the page selector of the firmware, bookmarks, the
-  page number in the corner, the state of a file in `system/state/cr3/pages/<fnv>.state`, a
+  state of a file in `system/state/cr3/pages/<fnv>.state`, a
   document of a zip taken out to `system/state/cr3/pages/arc-*`, reading statistics
   (`PbStatsView::pageOfFileShown`). Commands it does not know go to the book window, except those
   that act on the text of a book.
