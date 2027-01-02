@@ -1,0 +1,24 @@
+# "Close book", and the same book tapped again while its place is on its way to a slow server: the program stays, takes books again
+# (one copy of the program), and the place gets to the server
+#light 01back
+wait 5000
+answer 2
+wait 1000
+tap 1300 900
+wait 1500
+tap 1300 900
+wait 1500
+tap 100 200
+key 27
+wait 600
+.return
+wait 9000
+shot 01back
+tap 1300 900
+wait 1500
+quit
+#after ! grep -q "exit 139\|CRASH" ui.log program.log
+#after grep -q "came back to the book before the program ended" after/cr3log.log
+#after [ "$(grep -c "gives its book to this copy" after/cr3log.log)" = 2 ]
+#after grep -q "sent beside: HTTP 200" after/cr3log.log
+#after [ ! -e after/system/state/cr3/kosync.sending ]

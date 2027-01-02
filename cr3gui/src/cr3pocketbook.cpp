@@ -531,6 +531,7 @@ static void pbCoverMake();
 static void pbCoverArm();
 #ifdef POCKETBOOK_PRO
 static void pbInstanceWithdraw();
+static void pbInstancePublish();
 static void pbTasksToLog(const char * when);
 #endif
 static void pbCoverForStandBy();
@@ -10034,6 +10035,9 @@ static void pbQuitForegrounded()
     ClearTimer(pbQuitEnd);
     pbQuitStage = 0;
     CRLog::info("Close book: the reader came back to the book before the program ended, the program stays");
+    // it gave up its name when the book was closed (pbQuitViaBackground): without one the next book would be opened by a
+    // second copy of the program beside this one
+    pbInstancePublish();
 }
 
 bool pbQuitInProgress()

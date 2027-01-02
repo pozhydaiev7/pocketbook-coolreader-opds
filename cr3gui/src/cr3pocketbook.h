@@ -198,7 +198,7 @@ enum CRPbCommands {
 
 #define PB_CR3_CACHE_SIZE (0x100000 * 64)
 
-#define CR_PB_VERSION "0.0.9.5-opds-alpha2"
+#define CR_PB_VERSION "0.0.9.5-opds-alpha3"
 #define CR_PB_BUILD_DATE "2027-01-02"
 
 // Two switches for a package handed to a tester by hand and not published (the colour line had

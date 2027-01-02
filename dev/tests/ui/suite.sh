@@ -89,6 +89,7 @@ features)
     echo 'sync|sync|solovki.epub|cr3.pocketbook.kosync.server=http://127.0.0.1:'$((PORT + 1))'\ncr3.pocketbook.kosync.user=tester\ncr3.pocketbook.kosync.key=0123456789abcdef0123456789abcdef\ncr3.pocketbook.kosync.enabled=1\n|'
     KS='cr3.pocketbook.kosync.server=http://127.0.0.1:'$((PORT + 1))'\ncr3.pocketbook.kosync.key=0123456789abcdef0123456789abcdef\ncr3.pocketbook.kosync.enabled=1\n'
     for v in slow dead; do for b in "exit UI_TIMERS_AT_EXIT=1" "home UI_BACKGROUND=1"; do echo "syncclose-$v-${b%% *}|syncclose|solovki.epub|${KS}cr3.pocketbook.kosync.user=$v\napp.tapzone.action.tap.1=PB_QUIT\n|CRLOG=INFO SYNC=$v ${b#* }"; done; done
+    echo "syncback|syncback|solovki.epub|${KS}cr3.pocketbook.kosync.user=slow\napp.tapzone.action.tap.1=PB_QUIT\n|CRLOG=INFO UI_BACKGROUND=1"
     echo "synctwo|synctwo|solovki.epub|${KS}cr3.pocketbook.kosync.user=slow\n|CRLOG=INFO";;
 files)
     F='cr3.pocketbook.files.start=2\ncr3.pocketbook.files.simple=2\n'

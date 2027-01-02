@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.0.9.5-opds-alpha3 — 2027-01-02
+
+The night build of everything since 0.0.9.4-opds: alpha1 and alpha2 were commits only.
+
+- **The same book tapped again right after "Close book" left the program without its name** (`pbQuitForegrounded`, `pbInstancePublish`): the program
+  stayed, as it should, but the next book was opened by a second copy beside it. Possible before for 0.15 s; since alpha2 for as long as the place is
+  on its way to the sync server, up to 8 s. The program names itself again. Emulator: `syncback`.
+
 ## 0.0.9.5-opds-alpha2 — 2027-01-02
 
 Work for the second core, which stood idle, asked for by the owner: only what can be shared out safely, and only where it is felt. The
