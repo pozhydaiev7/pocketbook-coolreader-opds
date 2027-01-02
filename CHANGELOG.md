@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.9.4-opds — 2027-01-02
+
+The release: the code of `0.0.9.4-opds-alpha5` with the version of the release. Test builds: `alpha1`, `alpha2`, `alpha4` and `alpha5`
+(published) and `alpha3`, their sections are below. Issues 5 and 6 of the repository are in it. The background of the pages was
+looked at on InkPad 4 in `alpha4`; the choice of the color of the text has not been on a reader with a colour screen yet.
+
 ## 0.0.9.4-opds-alpha5 — 2027-01-01
 
 - **The color of the text is chosen in the menu** on a reader with a colour screen (the owner: not by editing the ini file): *Font

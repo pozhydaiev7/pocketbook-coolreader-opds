@@ -12,7 +12,7 @@ What this version has over the CoolReader it comes from:
 
 - **New firmware:** runs on the current firmware of PocketBook, 6.11 included.
 - **New engine,** CREngine 3.2.59: book layout closer to the original, faster page turns and opening. DOCX, ODT and FB3 books are added.
-- **PDF and DjVu:** as in the original, or as an ordinary book in your own font, with the dictionary and search (when the file has text). Pages are enlarged from the reading menu.
+- **PDF and DjVu:** as in the original, or as an ordinary book in your own font, with the dictionary and search (when the file has text). Pages are zoomed from 50 to 500 % in the reading menu or with a pinch.
 - **Night mode for everything:** the menus, the settings and all the other windows are dark together with the page.
 - **Page background:** old paper, cloth, wood or a picture of your own under the text of a book, as strong as you like.
 - **File manager** with two panels, covers, favourites and recent books; it copies and moves books together with their reading place, and a cross goes back to the book from any folder.
@@ -23,9 +23,9 @@ What this version has over the CoolReader it comes from:
 - **Reading position sync** with KOReader and other readers.
 - **Reading statistics:** by book, by day, by month and for all time.
 - **Footnotes at the bottom of the page** in EPUB, not only in FB2, **or over the page:** a tap on the mark of a note shows its text in a window.
-- **Colour on colour screens:** covers, illustrations, PDF and DjVu.
+- **Colour on colour screens:** covers, illustrations, PDF and DjVu, and a color of your choice for the text.
 - **Right-to-left books:** Arabic, Hebrew and Persian, with pages turned from right to left.
-- **Contents** with levels that fold and a search of a chapter by its name, **bookmarks** with names, **citations** selected with a finger.
+- **Contents** with levels that fold and a search of a chapter by its name, **bookmarks** with names, **citations** selected with a finger, with your comments.
 - **Illustrations on the whole screen:** a long tap on a picture opens it, enlarged up to 8 times, moved with a finger and turned.
 - **Search results as a list:** every place found, with a piece of its text, the chapter and the page.
 - **A renamed book file** opens where the book was left.
