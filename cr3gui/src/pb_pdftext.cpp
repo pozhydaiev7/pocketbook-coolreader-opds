@@ -8,14 +8,21 @@
  * memory together. The second pass knows the whole file: the font size of the body text, what
  * repeats at the top and the bottom of the pages, the contents; it writes the book.
  *
+ * The pages are read by one thread or by several (pbPdfToBook). Nothing is shared between them: each has a context of the
+ * library, the document opened once more, and a file of pictures of its own. What a page gives is kept by itself
+ * (PagePart) and is put together in the order of the pages, so the book is the same, byte for byte.
+ *
  * A call of MuPDF that can throw stands in a small fz_try with plain variables only: an error of
  * the library is a longjmp, which must not pass over a C++ object.
  */
 #include "pb_pdftext.h"
 #include "pb_jpegpack.h"
+#include "pb_mupdflocks.h"
 #include "pb_color.h"
 
 #include <math.h>
+#include <pthread.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -330,13 +337,15 @@ struct Picture {
     int page;
     std::string digest;
     bool large;         // takes most of its page
-    // A picture of a page (takeImage) is written once for all the places that have it: the number
-    // of the picture whose data it is, and where those data lie in the file of the pictures.
-    // -1 and no place: a picture with data of its own that always go into the book.
-    int binary;
+    // where its data lie, and in which file of pictures (the one of the thread that read the page)
+    int file;
     long from, to;
+    // A picture of a page (takeImage) is written once for all the places that have it: the number
+    // of the picture whose data it is (Translator::take). -1: a picture that always goes into the book.
+    bool shared;
+    int binary;
     bool used;          // the book has a place that shows it
-    Picture() : page(0), large(false), binary(-1), from(0), to(0), used(false) { }
+    Picture() : page(0), large(false), file(0), from(0), to(0), shared(false), binary(-1), used(false) { }
 };
 
 struct PageInfo {
@@ -358,6 +367,26 @@ struct OutlineEntry {
     std::string title;
 };
 
+/// What the first pass takes from one page. The pictures are numbered from 0 on every page.
+struct PagePart {
+    std::vector<Item> items;
+    std::vector<Picture> pictures;
+    PageInfo info;
+    std::map<int, long> sizes;
+    long cyrillic, latin, ukrainian;
+    PbPdfTextStats stats;
+    bool after;         // what the page before was taken for when this one was read (PageInfo::hanging) ...
+    bool asked;         // ... and whether it made a difference
+    PagePart() : cyrillic(0), latin(0), ukrainian(0), after(false), asked(false)
+    {
+        info.width = info.height = 0;
+        info.chars = 0;
+        info.hanging = false;
+        info.firstItem = info.endItem = 0;
+        memset(&stats, 0, sizeof(stats));
+    }
+};
+
 class Translator {
 public:
     fz_context * ctx;
@@ -365,6 +394,8 @@ public:
     std::vector<Item> items;
     std::vector<Picture> pictures;
     std::map<std::string, int> firstOf;     // digest of a picture of a page -> the first picture with it
+    // digest of a picture of a page -> where its data lie in the file of this reader
+    std::map<std::string, std::pair<long, long> > placeOf;
     // The digests of the last large JPEG pictures, by the picture, which is held so that its
     // address stays its own: a picture under every page is not read through again for each page.
     struct KeptDigest {
@@ -381,7 +412,8 @@ public:
     std::vector<PageInfo> pages;
     std::map<int, long> sizes;      // font size in half points -> characters
     long cyrillic, latin, ukrainian;
-    FILE * binaries;
+    FILE * binaries;        // the pictures this reader takes: the packed data of one after another
+    int fileNo;             // its number (Picture::file)
     PbPdfTextStats stats;
     int page;
     float pageW, pageH;
@@ -389,14 +421,23 @@ public:
     fz_page * curPage;      // the page being read, for the pictures cut out of it
     bool colour;            // a colour screen: what has colour is packed in colour
 
-    Translator() : ctx(NULL), doc(NULL), cyrillic(0), latin(0), ukrainian(0), binaries(NULL), page(0), pageW(0), pageH(0),
-                   pageTop(0), curPage(NULL), colour(false), mathFontAsked(NULL), mathFontIs(false), pageHanging(false),
-                   pageOut(0), bodySize(10), out(NULL), anchor(-1), inPoem(false)
+    Translator() : ctx(NULL), doc(NULL), cyrillic(0), latin(0), ukrainian(0), binaries(NULL), fileNo(0), page(0), pageW(0),
+                   pageH(0), pageTop(0), curPage(NULL), colour(false), mathFontAsked(NULL), mathFontIs(false),
+                   pageHanging(false), hangingBefore(false), hangingAsked(false), pageOut(0), bodySize(10), out(NULL), anchor(-1), inPoem(false)
     {
         memset(&stats, 0, sizeof(stats));
     }
 
     // -------------------------------------------------------------------------------- pass 1
+    /// The packed data of a picture into the file of the pictures, as they stand in the book.
+    void keepData(Picture & picture, const unsigned char * data, size_t length)
+    {
+        picture.file = fileNo;
+        picture.from = ftell(binaries);
+        writeBase64(binaries, data, length);
+        picture.to = ftell(binaries);
+    }
+
     static void addChar(Runs & runs, unsigned style, int c)
     {
         if (runs.empty() || runs.back().style != style) {
@@ -586,9 +627,7 @@ public:
             picture.digest.assign((const char *)digest, 16);
             picture.large = false;
             number = (int)pictures.size();
-            fprintf(binaries, "<binary id=\"i%d\" content-type=\"image/jpeg\">", number);
-            writeBase64(binaries, data, length);
-            fputs("</binary>\n", binaries);
+            keepData(picture, data, length);
             pictures.push_back(picture);
             stats.formulas++;
         }
@@ -739,7 +778,9 @@ public:
                     } else if (left - lastRight > ch->size * 1.5f && !item.runs.empty()) {
                         // far from the piece before: the next cell of a row
                         std::string & tail = item.runs.back().text;
-                        if (!tail.empty() && tail[tail.size() - 1] == ' ')
+                        if (item.runs.back().style & S_IMAGE)
+                            addChar(item.runs, item.runs.back().style & ~(unsigned)S_IMAGE, '\t');
+                        else if (!tail.empty() && tail[tail.size() - 1] == ' ')
                             tail[tail.size() - 1] = '\t';
                         else
                             tail += '\t';
@@ -1042,6 +1083,8 @@ public:
     /// of a paragraph when the line above it is short: the page is such a list when the first
     /// is seen three times and far more often than the second.
     bool pageHanging;
+    bool hangingBefore;     // the page before is such a list
+    bool hangingAsked;      // this page was taken for one, or was not, by hangingBefore
     float pageOut;
 
     void findStyle(const std::vector<fz_stext_line *> & lines, const std::vector<int> & counts,
@@ -1084,8 +1127,8 @@ public:
                     full, shortAbove, left, right);
         // (a list goes on over pages: after a page of it one such line is enough, since a page
         // of entries of one line has few lines set in)
-        const bool goesOn = !pages.empty() && pages.back().hanging;
-        pageHanging = full >= (goesOn ? 1 : 3) && full > shortAbove * 2;
+        pageHanging = full >= (hangingBefore ? 1 : 3) && full > shortAbove * 2;
+        hangingAsked = full >= 1 && full < 3 && full > shortAbove * 2;
         pageOut = left;
     }
 
@@ -1382,12 +1425,13 @@ public:
             if (block->type == FZ_STEXT_BLOCK_TEXT) {
                 bool glue = true;
                 for (fz_stext_line * line = block->u.t.first_line; line; line = line->next) {
+                    // (a space after a picture is a run of its own: put to its number, it made a link to nothing)
                     if (!glue && !endsWithSpace(into.runs))
-                        addChar(into.runs, into.runs.back().style, ' ');
+                        addChar(into.runs, into.runs.back().style & ~(unsigned)S_IMAGE, ' ');
                     glue = takeLine(line, into, false);
                 }
                 if (!endsWithSpace(into.runs))
-                    addChar(into.runs, into.runs.back().style, ' ');
+                    addChar(into.runs, into.runs.back().style & ~(unsigned)S_IMAGE, ' ');
             } else if (block->type == FZ_STEXT_BLOCK_STRUCT && block->u.s.down) {
                 gather(block->u.s.down->first_block, into);
             }
@@ -1652,17 +1696,15 @@ public:
             // copies of it, which no card of a reader holds in one file: four minutes of work,
             // then "the book cannot be written". What is written here and has no place in the
             // book in the end (dropDecoration) is left out when the book is put together (write).
-            std::map<std::string, int>::const_iterator first = firstOf.find(picture.digest);
-            if (first != firstOf.end()) {
-                picture.binary = first->second;
+            picture.shared = true;
+            std::map<std::string, std::pair<long, long> >::const_iterator kept = placeOf.find(picture.digest);
+            if (kept != placeOf.end()) {
+                picture.file = fileNo;
+                picture.from = kept->second.first;
+                picture.to = kept->second.second;
             } else {
-                picture.binary = (int)pictures.size();
-                firstOf[picture.digest] = picture.binary;
-                picture.from = ftell(binaries);
-                fprintf(binaries, "<binary id=\"i%d\" content-type=\"image/jpeg\">", (int)pictures.size());
-                writeBase64(binaries, data, length);
-                fputs("</binary>\n", binaries);
-                picture.to = ftell(binaries);
+                keepData(picture, data, length);
+                placeOf[picture.digest] = std::make_pair(picture.from, picture.to);
             }
             Item item;
             item.kind = K_IMAGE;
@@ -1841,9 +1883,7 @@ public:
             picture.page = page;
             picture.digest.assign((const char *)digest, 16);
             picture.large = false;
-            fprintf(binaries, "<binary id=\"i%d\" content-type=\"image/jpeg\">", (int)pictures.size());
-            writeBase64(binaries, data, length);
-            fputs("</binary>\n", binaries);
+            keepData(picture, data, length);
             Item item;
             item.kind = K_IMAGE;
             item.page = page;
@@ -2149,6 +2189,88 @@ public:
         pages.push_back(info);
         stats.textMs += nowMs() - t0 - (stats.imageMs - imagesBefore);
         return ok;
+    }
+
+    /// Reads a page into a part of its own. before: the page before it is a list of entries hanging out (findStyle).
+    void readPart(int number, bool before, PagePart & part)
+    {
+        items.clear();
+        pictures.clear();
+        pages.clear();
+        sizes.clear();
+        cyrillic = latin = ukrainian = 0;
+        memset(&stats, 0, sizeof(stats));
+        // (a font is told by its address, which another one may have got since the page before)
+        mathFontAsked = NULL;
+        hangingBefore = before;
+        hangingAsked = false;
+        readPage(number);
+        part.items.swap(items);
+        part.pictures.swap(pictures);
+        part.sizes.swap(sizes);
+        part.info = pages.back();
+        part.cyrillic = cyrillic;
+        part.latin = latin;
+        part.ukrainian = ukrainian;
+        part.stats = stats;
+        part.after = before;
+        part.asked = hangingAsked;
+    }
+
+    /// The pictures of the runs get the numbers they have in the book.
+    static void renumber(Runs & runs, int by)
+    {
+        for (size_t i = 0; i < runs.size(); i++)
+            if (runs[i].style & S_IMAGE) {
+                char number[16];
+                snprintf(number, sizeof(number), "%d", atoi(runs[i].text.c_str()) + by);
+                runs[i].text = number;
+            }
+    }
+
+    /// The next page of the book: what it gives goes behind that of the pages before it. The part is emptied.
+    void take(PagePart & part)
+    {
+        const int base = (int)pictures.size();
+        for (size_t i = 0; i < part.pictures.size(); i++) {
+            Picture & picture = part.pictures[i];
+            if (picture.shared) {
+                const int number = base + (int)i;
+                picture.binary = firstOf.insert(std::make_pair(picture.digest, number)).first->second;
+            }
+            pictures.push_back(picture);
+        }
+        PageInfo info = part.info;
+        info.firstItem += items.size();
+        info.endItem += items.size();
+        for (size_t i = 0; i < part.items.size(); i++) {
+            items.push_back(Item());
+            Item & item = items.back();
+            std::swap(item, part.items[i]);
+            if (item.image >= 0)
+                item.image += base;
+            if (base > 0) {
+                renumber(item.runs, base);
+                for (size_t r = 0; r < item.rows.size(); r++)
+                    for (size_t c = 0; c < item.rows[r].size(); c++)
+                        renumber(item.rows[r][c].runs, base);
+            }
+        }
+        pages.push_back(info);
+        for (std::map<int, long>::const_iterator it = part.sizes.begin(); it != part.sizes.end(); ++it)
+            sizes[it->first] += it->second;
+        cyrillic += part.cyrillic;
+        latin += part.latin;
+        ukrainian += part.ukrainian;
+        stats.asIs += part.stats.asIs;
+        stats.segmented += part.stats.segmented;
+        stats.drawings += part.stats.drawings;
+        stats.formulas += part.stats.formulas;
+        stats.textMs += part.stats.textMs;
+        stats.loadMs += part.stats.loadMs;
+        stats.extractMs += part.stats.extractMs;
+        stats.imageMs += part.stats.imageMs;
+        part = PagePart();
     }
 
     /// For the PC tool: the items of a page (PB_PDFTEXT_DUMP=<page from 1>) as they are now.
@@ -3029,7 +3151,7 @@ public:
     }
 
     /// The first page as the cover of the book: the program shows it where it shows covers.
-    bool writeCover()
+    bool writeCover(Picture & cover)
     {
         fz_page * p = NULL;
         fz_pixmap * pix = NULL;
@@ -3064,16 +3186,33 @@ public:
             data = NULL;
         }
         bool ok = data != NULL && length > 0 && binaries != NULL;
-        if (ok) {
-            fputs("<binary id=\"cover\" content-type=\"image/jpeg\">", binaries);
-            writeBase64(binaries, data, length);
-            fputs("</binary>\n", binaries);
-        }
+        if (ok)
+            keepData(cover, data, length);
         fz_drop_buffer(ctx, packed);
         return ok;
     }
 
-    bool write(const char * pdfPath, const char * bookPath, const std::string & binPath, std::string * error)
+    /// A picture out of the file it was kept in into the book.
+    bool writePicture(const Picture & picture, const char * id, const std::vector<FILE *> & files)
+    {
+        fprintf(out, "<binary id=\"%s\" content-type=\"image/jpeg\">", id);
+        FILE * from = files[picture.file];
+        char block[1 << 15];
+        bool whole = fseek(from, picture.from, SEEK_SET) == 0;
+        for (long at = picture.from; whole && at < picture.to; ) {
+            const long left = picture.to - at;
+            const size_t want = left < (long)sizeof(block) ? (size_t)left : sizeof(block);
+            whole = fread(block, 1, want, from) == want;
+            if (whole)
+                fwrite(block, 1, want, out);
+            at += (long)want;
+        }
+        fputs("</binary>\n", out);
+        return whole;
+    }
+
+    /// files: where the pictures were kept (Picture::file).
+    bool write(const char * pdfPath, const char * bookPath, const std::vector<FILE *> & files, std::string * error)
     {
         const std::string temp = std::string(bookPath) + ".tmp";
         out = fopen(temp.c_str(), "wb");
@@ -3095,7 +3234,8 @@ public:
             if (dot != std::string::npos && dot > 0)
                 title.erase(dot);
         }
-        const bool cover = writeCover();
+        Picture coverPicture;
+        const bool cover = writeCover(coverPicture);
         const char * lang = cyrillic > latin ? (ukrainian * 40 > cyrillic ? "uk" : "ru") : "en";
         fputs("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
               "<FictionBook xmlns=\"http://www.gribuser.ru/xml/fictionbook/2.0\" xmlns:l=\"http://www.w3.org/1999/xlink\">\n"
@@ -3110,60 +3250,195 @@ public:
                      "</program-used></document-info></description>\n<body>\n", lang, PB_PDFTEXT_VERSION);
         writeBody();
         fputs("</body>\n", out);
-        // the pictures, written while the pages were read
-        if (binaries) {
-            fflush(binaries);
-            rewind(binaries);
-            fseek(binaries, 0, SEEK_END);
-            const long end = ftell(binaries);
-            // the parts between the pictures of pages that the book shows nowhere
-            long at = 0;
-            for (size_t i = 0; i <= pictures.size(); i++) {
-                long stop = end, next = end;
-                if (i < pictures.size()) {
-                    const Picture & picture = pictures[i];
-                    if (picture.to <= picture.from || picture.used)
-                        continue;
-                    stop = picture.from;
-                    next = picture.to;
-                }
-                char block[1 << 15];
-                fseek(binaries, at, SEEK_SET);
-                while (at < stop) {
-                    const size_t want = (size_t)(stop - at) < sizeof(block) ? (size_t)(stop - at) : sizeof(block);
-                    const size_t got = fread(block, 1, want, binaries);
-                    if (got == 0)
-                        break;
-                    fwrite(block, 1, got, out);
-                    at += (long)got;
-                }
-                at = next;
-            }
+        // the pictures, kept while the pages were read; those of pages that the book shows nowhere are left out
+        // (a card with no room left: the pictures are cut short without a word otherwise)
+        bool ok = true;
+        for (size_t i = 0; i < files.size(); i++)
+            ok = ok && (!files[i] || (fflush(files[i]) == 0 && ferror(files[i]) == 0));
+        for (size_t i = 0; ok && i < pictures.size(); i++) {
+            const Picture & picture = pictures[i];
+            if (picture.binary >= 0 && (picture.binary != (int)i || !picture.used))
+                continue;
+            char id[16];
+            snprintf(id, sizeof(id), "i%d", (int)i);
+            ok = writePicture(picture, id, files);
         }
+        if (ok && cover)
+            ok = writePicture(coverPicture, "cover", files);
         fputs("</FictionBook>\n", out);
         stats.bytes = ftell(out);
-        // (a card with no room left: the pictures are cut short without a word otherwise)
-        const bool ok = ferror(out) == 0 && (!binaries || ferror(binaries) == 0);
+        ok = ok && ferror(out) == 0;
         if (fclose(out) != 0 || !ok || rename(temp.c_str(), bookPath) != 0) {
             unlink(temp.c_str());
             if (error)
                 *error = "the book cannot be written";
             return false;
         }
-        (void)binPath;
         return true;
     }
 };
 
+// (32 MB of pictures and fonts kept by the library, for every reader of pages: with half of it a large picture that lies under
+// every page of a file is unpacked again and again)
 fz_context * newContext()
 {
-    fz_context * ctx = fz_new_context(NULL, NULL, 32 << 20);
+    fz_context * ctx = fz_new_context(NULL, pbMupdfLocks(), 32 << 20);
     if (!ctx)
         return NULL;
     fz_set_warning_callback(ctx, quiet, NULL);
     fz_set_error_callback(ctx, quiet, NULL);
     fz_disable_icc(ctx);
     return ctx;
+}
+
+/// The document in a context of its own.
+fz_document * openDocument(fz_context * ctx, const char * path, int & count, char * message, size_t room)
+{
+    fz_document * doc = NULL;
+    bool ok = true;
+    fz_var(doc);
+    fz_var(ok);
+    fz_try(ctx) {
+        fz_register_document_handlers(ctx);
+        doc = fz_open_document(ctx, path);
+        if (fz_needs_password(ctx, doc))
+            fz_throw(ctx, FZ_ERROR_ARGUMENT, "the file is protected by a password");
+        count = fz_count_pages(ctx, doc);
+    }
+    fz_catch(ctx) {
+        ok = false;
+        snprintf(message, room, "%s", fz_caught_message(ctx));
+    }
+    if (!ok && doc) {
+        fz_drop_document(ctx, doc);
+        doc = NULL;
+    }
+    return doc;
+}
+
+// ------------------------------------------------------------------------------------ the pages read
+/// The pages of a file shared out between its readers, a few neighbours at a time.
+class Pages
+{
+    pthread_mutex_t _lock;
+    int _next, _read;       // under the lock
+    bool _stopped;          // under the lock
+public:
+    std::vector<PagePart> parts;    // by the page; each is touched by the one who reads it, and after the join by the first
+
+    Pages(int count) : _next(0), _read(0), _stopped(false), parts(count) { pthread_mutex_init(&_lock, NULL); }
+    ~Pages() { pthread_mutex_destroy(&_lock); }
+
+    /// The next pages to read: from..to - 1. False: there are none.
+    bool next(int & from, int & to)
+    {
+        pthread_mutex_lock(&_lock);
+        const int left = (int)parts.size() - _next;
+        const bool some = !_stopped && left > 0;
+        if (some) {
+            from = _next;
+            // (the last ones one by one, so that neither waits long for the other)
+            to = _next += left > 16 ? 4 : 1;
+        }
+        pthread_mutex_unlock(&_lock);
+        return some;
+    }
+    void pageRead()
+    {
+        pthread_mutex_lock(&_lock);
+        _read++;
+        pthread_mutex_unlock(&_lock);
+    }
+    int read()
+    {
+        pthread_mutex_lock(&_lock);
+        const int n = _read;
+        pthread_mutex_unlock(&_lock);
+        return n;
+    }
+    void stop()
+    {
+        pthread_mutex_lock(&_lock);
+        _stopped = true;
+        pthread_mutex_unlock(&_lock);
+    }
+    bool stopped()
+    {
+        pthread_mutex_lock(&_lock);
+        const bool is = _stopped;
+        pthread_mutex_unlock(&_lock);
+        return is;
+    }
+};
+
+/// progress: NULL for every reader but the first.
+void readPages(Translator & reader, Pages & pages, PbPdfTextProgress progress, void * context)
+{
+    int from = 0, to = 0, last = 0;
+    bool before = false;
+    while (pages.next(from, to)) {
+        // (when another reader has the page before this run, what it is is not known yet: see pbPdfToBook)
+        if (from != last)
+            before = false;
+        last = to;
+        for (int n = from; n < to; n++) {
+            if (progress && !progress(context, pages.read(), (int)pages.parts.size()))
+                pages.stop();
+            if (pages.stopped())
+                return;
+            reader.readPart(n, before, pages.parts[n]);
+            before = pages.parts[n].info.hanging;
+            pages.pageRead();
+        }
+    }
+}
+
+/// A reader that works beside the first one, in a thread of its own.
+struct Helper {
+    Translator reader;
+    Pages * pages;
+    std::string path;
+    pthread_t thread;
+    bool started;
+    Helper() : pages(NULL), started(false) { }
+};
+
+void * helperRun(void * arg)
+{
+    Helper & helper = *(Helper *)arg;
+    int count = 0;
+    char message[8];
+    // (a document that does not open once more is read by the others)
+    helper.reader.doc = openDocument(helper.reader.ctx, helper.path.c_str(), count, message, sizeof(message));
+    if (helper.reader.doc && count == (int)helper.pages->parts.size())
+        readPages(helper.reader, *helper.pages, NULL, NULL);
+    return NULL;
+}
+
+bool helperStart(Helper & helper)
+{
+    // the signals of the process stay with its first thread; the library goes deep into itself
+    sigset_t all, before;
+    sigfillset(&all);
+    pthread_sigmask(SIG_BLOCK, &all, &before);
+    pthread_attr_t attr;
+    pthread_attr_init(&attr);
+    pthread_attr_setstacksize(&attr, 8 << 20);
+    helper.started = pthread_create(&helper.thread, &attr, helperRun, &helper) == 0;
+    pthread_attr_destroy(&attr);
+    pthread_sigmask(SIG_SETMASK, &before, NULL);
+    return helper.started;
+}
+
+void dropReader(Translator & reader)
+{
+    if (!reader.ctx)
+        return;
+    reader.dropKeptDigests();
+    if (reader.doc)
+        fz_drop_document(reader.ctx, reader.doc);
+    fz_drop_context(reader.ctx);
+    reader.ctx = NULL;
 }
 
 } // namespace
@@ -3243,43 +3518,80 @@ PbPdfKind pbPdfKind(const char * path)
 }
 
 bool pbPdfToBook(const char * pdfPath, const char * bookPath, PbPdfTextProgress progress, void * context,
-                 PbPdfTextStats * stats, std::string * error, bool colour)
+                 PbPdfTextStats * stats, std::string * error, bool colour, int threads)
 {
-    Translator t;
-    t.colour = colour;
-    t.ctx = newContext();
-    if (!t.ctx) {
+    Translator first, t;        // the first reader of the pages, and the whole of the book
+    first.colour = t.colour = colour;
+    first.ctx = newContext();
+    if (!first.ctx) {
         if (error)
             *error = "no memory";
         return false;
     }
     int count = 0;
-    bool ok = true;
     char message[256];
     message[0] = 0;
-    fz_var(count);
-    fz_var(ok);
-    fz_try(t.ctx) {
-        fz_register_document_handlers(t.ctx);
-        t.doc = fz_open_document(t.ctx, pdfPath);
-        if (fz_needs_password(t.ctx, t.doc))
-            fz_throw(t.ctx, FZ_ERROR_ARGUMENT, "the file is protected by a password");
-        count = fz_count_pages(t.ctx, t.doc);
-    }
-    fz_catch(t.ctx) {
-        ok = false;
-        snprintf(message, sizeof(message), "%s", fz_caught_message(t.ctx));
-    }
+    first.doc = openDocument(first.ctx, pdfPath, count, message, sizeof(message));
+    bool ok = first.doc != NULL;
+    t.ctx = first.ctx;
+    t.doc = first.doc;
+    // the files of the pictures by the readers: ".bin" of the first, ".bin1", ".bin2" ... of the others
     const std::string binPath = std::string(bookPath) + ".bin";
+    std::vector<std::string> paths(1, binPath);
+    std::vector<FILE *> files(1, (FILE *)NULL);
+    std::vector<Helper *> helpers;
     if (ok && count > 0) {
-        t.binaries = fopen(binPath.c_str(), "w+b");
-        for (int n = 0; n < count && ok; n++) {
-            if (progress && !progress(context, n, count)) {
-                ok = false;
-                snprintf(message, sizeof(message), "stopped");
+        t.binaries = first.binaries = files[0] = fopen(binPath.c_str(), "w+b");
+        Pages pages(count);
+        // (four pages to a reader at the least: a short file is read before another one has opened it)
+        threads = std::min(threads, count / 4);
+        if (threads > 1) {
+            // the tables of a cipher are made at its first use, without a lock: now, and not by several at once
+            fz_aes aes;
+            static const unsigned char key[16] = { 0 };
+            fz_aes_setkey_enc(&aes, key, 128);
+        }
+        for (int i = 1; i < threads && files[0]; i++) {
+            char number[16];
+            snprintf(number, sizeof(number), "%d", i);
+            FILE * file = fopen((binPath + number).c_str(), "w+b");
+            if (!file)
                 break;
+            paths.push_back(binPath + number);
+            files.push_back(file);
+            Helper * helper = new Helper;
+            helpers.push_back(helper);
+            helper->reader.ctx = newContext();
+            helper->reader.colour = colour;
+            helper->reader.binaries = file;
+            helper->reader.fileNo = i;
+            helper->pages = &pages;
+            helper->path = pdfPath;
+            if (!helper->reader.ctx || !helperStart(*helper))
+                break;
+        }
+        readPages(first, pages, progress, context);
+        t.stats.threads = 1;
+        for (size_t i = 0; i < helpers.size(); i++) {
+            if (!helpers[i]->started)
+                continue;
+            pthread_join(helpers[i]->thread, NULL);
+            if (helpers[i]->reader.doc)
+                t.stats.threads++;
+        }
+        ok = !pages.stopped();
+        if (!ok)
+            snprintf(message, sizeof(message), "stopped");
+        for (int n = 0; n < count && ok; n++) {
+            PagePart & part = pages.parts[n];
+            // A few pages are read by what the page before them was, and the first page of every run was read without
+            // knowing it: such a page is read once more when it was taken wrong.
+            const bool before = n > 0 && t.pages.back().hanging;
+            if (part.asked && part.after != before) {
+                first.readPart(n, before, part);
+                t.stats.again++;
             }
-            t.readPage(n);
+            t.take(part);
         }
     } else if (ok) {
         ok = false;
@@ -3299,18 +3611,21 @@ bool pbPdfToBook(const char * pdfPath, const char * bookPath, PbPdfTextProgress 
         t.dump("as written");
         t.readOutline();
         std::string reason;
-        ok = t.write(pdfPath, bookPath, binPath, &reason);
+        ok = t.write(pdfPath, bookPath, files, &reason);
         if (!ok)
             snprintf(message, sizeof(message), "%s", reason.c_str());
         t.stats.writeMs = nowMs() - t0;
     }
-    if (t.binaries)
-        fclose(t.binaries);
-    unlink(binPath.c_str());
-    t.dropKeptDigests();
-    if (t.doc)
-        fz_drop_document(t.ctx, t.doc);
-    fz_drop_context(t.ctx);
+    for (size_t i = 0; i < files.size(); i++) {
+        if (files[i])
+            fclose(files[i]);
+        unlink(paths[i].c_str());
+    }
+    for (size_t i = 0; i < helpers.size(); i++) {
+        dropReader(helpers[i]->reader);
+        delete helpers[i];
+    }
+    dropReader(first);
     if (stats)
         *stats = t.stats;
     if (!ok && error)

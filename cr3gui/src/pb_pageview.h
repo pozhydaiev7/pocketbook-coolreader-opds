@@ -28,6 +28,7 @@
 #define PB_PAGEVIEW_H_INCLUDED
 
 #include <crgui.h>
+#include <pthread.h>
 #include <map>
 #include <string>
 #include <vector>
@@ -119,9 +120,11 @@ public:
     static bool open(CRGUIWindowManager * wm, const lString32 & path);
     /// The next frame is drawn into memory while the one on the screen is read (the timer of the pause).
     void prepareAhead();
+    /// The timer of the thread that draws it: what it has made is taken when it is done.
+    void workTick();
     /// The page shown, from 0, and the number of pages: for the book state of the firmware.
     int page() const { return _page; }
-    int pageCount() { return _doc->pageCount(); }
+    int pageCount() const { return _count; }
     /// The file of the reader (the archive, when the document lies in one): the file the position
     /// sync knows it by.
     const lString32 & path() const { return _path; }
@@ -156,7 +159,7 @@ public:
     lString32 progressText(int page, bool tillChapterEnd);
     // For the main menu of the reader, which is the same over the pages as over a book:
     /// True when the page shown has text: the file can be read as a book from it.
-    bool canBeBook() { return _doc->hasText(_page); }
+    bool canBeBook() { return pageHasText(); }
     /// True for a command this window leaves out: it belongs to a book and its text, and has
     /// nothing to act on here (the main menu does not offer it over the pages).
     static bool leavesOut(int command);
@@ -200,12 +203,85 @@ private:
         int comps;
         std::vector<unsigned char> pixels;
         std::vector<PbPixelRect> photos;    // the parts the night mode leaves as they are (pb_photos.h)
-        Shot() : page(-1), frame(-1), stamp(0), ready(false), angle(0), comps(1) { }
+        int text;           // whether its page has text: 1, 0, -1 not asked yet
+        // the ribbon: the strips of the pages on it, for the scale and the zoom they were laid out with
+        std::vector<std::pair<int, PbPageStrip> > strips;
+        int scale;
+        float zoom;
+        double readMs, boxMs, levelMs;      // the parts of its time, for the log
+        Shot() : page(-1), frame(-1), stamp(0), ready(false), angle(0), comps(1), text(-1), scale(0), zoom(1),
+                 readMs(0), boxMs(0), levelMs(0) { }
+    };
+    /// How the pages are laid out and drawn now, copied out of the window: a thread draws by a copy of its own.
+    struct Look {
+        int scale, leafing;
+        int framesLeafing;  // the leafing the frames of a page are made for (look())
+        float zoom;
+        float angle[2];
+        PbPageOwnFrame own[2];
+        int width, height;  // of the part of the window the page is drawn in
+        int count;          // the pages of the file
+        int bpp;            // of the canvas
+        bool night;
+        unsigned stamp;
+        /// The frames of a page in the order they are read; at least one.
+        void framesOf(PbPageDoc & doc, int page, std::vector<PbPageView> & frames) const;
+        // The ribbon: the place is the page at the top of the screen and the row of its strip there
+        // (kept in _frame, as the index of a frame is in the other leafings).
+        bool stripOf(PbPageDoc & doc, int page, PbPageStrip & strip) const;
+        int gap() const;
+        /// Moves the place along the ribbon by delta rows; false when it does not move (the end of
+        /// the file is on the screen already, or the place is the beginning).
+        bool move(PbPageDoc & doc, int & page, int & row, int delta) const;
+        /// From the place given to the one a page turn shows; page -1: there is none.
+        void target(PbPageDoc & doc, int direction, int & page, int & frame) const;
+        void draw(PbPageDoc & doc, Shot & shot, int page, int frame) const;
+        void drawRibbon(PbPageDoc & doc, Shot & shot, int page, int row) const;
+        /// What the night mode leaves as it is in the frame just drawn; nothing by day.
+        void photosOf(PbPageDoc & doc, int page, const unsigned char * px, int width, int height, int comps,
+                      std::vector<PbPixelRect> & photos) const;
+    };
+    Look look() const;
+    /// The document. Whoever uses it waits for the thread that has it first.
+    struct Document {
+        PbPageWindow * owner;
+        PbPageDoc * doc;
+        Document(PbPageWindow * w, PbPageDoc * d) : owner(w), doc(d) { }
+        PbPageDoc & operator*() const;
+        PbPageDoc * operator->() const { return &**this; }
+    };
+    /// The next frame being drawn: all that the thread reads and writes. The window leaves it alone until takeWork().
+    struct Work {
+        PbPageDoc * doc;
+        Look look;
+        int from, fromFrame, direction;     // the place it is the next one of
+        int keptPage, keptFrame;            // the frame prepared already, -1: none
+        bool askText;                       // whether the page `from` has text is not known yet
+        bool byThread;
+        // brought back
+        int text;
+        int page, frame;
+        Shot shot;
+        double ms;
+        volatile int done;
+        Work() : doc(NULL), from(0), fromFrame(0), direction(1), keptPage(-1), keptFrame(-1), askText(false), byThread(false),
+                 text(-1), page(-1), frame(-1), ms(0), done(0) { }
+        void run();
+        static void * thread(void * arg);
     };
     /// The own frame of the reader for the odd or for the even pages.
     typedef PbPageOwnFrame OwnFrame;
 
-    PbPageDoc * _doc;
+    Document _doc;
+    int _count;             // the pages of the file, and what it is: asked without waiting for the document
+    PbPageDocKind _kind;
+    Work _work;
+    bool _working;          // the thread has the document and _work
+    pthread_t _worker;
+    bool startWork();
+    /// The thread is waited for, and what it has drawn is taken.
+    void takeWork();
+    bool pageHasText();     // of the page on the screen
     lString32 _path;        // the file of the reader (the archive, when the document lies in one)
     lString8 _stateFile;
     int _page, _frame;
@@ -364,18 +440,9 @@ private:
     void changed();         // the frames drawn are no longer good
     /// The frames of a page in the order they are read; at least one.
     void framesOfPage(int page, std::vector<PbPageView> & frames);
-    void drawShot(Shot & shot, int page, int frame);
-    // The ribbon: the place is the page at the top of the screen and the row of its strip there
-    // (kept in _frame, as the index of a frame is in the other leafings).
     bool stripOfPage(int page, PbPageStrip & strip);
     int ribbonGap() const;
-    /// Moves the place along the ribbon by delta rows; false when it does not move (the end of
-    /// the file is on the screen already, or the place is the beginning).
-    bool ribbonMove(int & page, int & row, int delta);
-    void drawRibbon(Shot & shot, int page, int row);
-    /// What the night mode leaves as it is in the frame just drawn; nothing by day.
-    void photosOf(int page, const unsigned char * px, int width, int height, int comps, std::vector<PbPixelRect> & photos);
-    void target(int direction, int & page, int & frame);
+    void target(int direction, int & page, int & frame) { look().target(*_doc, direction, page, frame); }
     void turn(int direction);
     void goToPage(int page);
     void armPause();

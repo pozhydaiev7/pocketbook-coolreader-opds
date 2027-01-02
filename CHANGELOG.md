@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.0.9.5-opds-alpha2 — 2027-01-02
+
+Work for the second core, which stood idle, asked for by the owner: only what can be shared out safely, and only where it is felt. The
+book of a PDF was measured on InkPad 4; **the rest has not run on a reader yet**.
+
+- **The book of a PDF is made by as many threads as the reader has cores** (`pbPdfToBook`, `readPages`, `PagePart`, `Translator::take`,
+  `cr3gui/src/pb_pdftext.cpp`; `pbWorkThreads`, `pb_cores.h`). InkPad 4, two cores: 300 pages of text 6.5 -> 3.7 s, 80 pages with photographs 9.1 -> 5.3 s.
+  - Every reader of pages has a context of MuPDF, the document opened once more and a file of pictures of its own. What a page gives is
+    kept by itself and put together in the order of the pages; the numbers of the pictures are given then.
+  - The one thing that goes from a page to the next, whether the page before is a list of entries hanging out (`findStyle`), is not known to a
+    reader that begins in the middle: a page it makes a difference for is read once more when it was taken wrong.
+  - MuPDF keeps the context a JPEG 2000 picture is unpacked for in a variable of the whole program (`load-jpx.c`): all contexts have a common
+    lock for it now (`pb_mupdflocks.h`).
+  - Less memory, fewer threads: 60 MB are counted for each, 150 MB stay free. The store of the library is 32 MB for every reader: with half of it a
+    file with a large picture under every page took longer by two threads than by one.
+  - Checked on the PC: 22 files by 1, 2 and 4 threads, gray and in colour, the same book byte for byte as before the change, but for one file (the next item);
+    9 files under the thread sanitizer, no message.
+- **Formulas in the cells of a table had a link to nothing** (`gather`, `takeLine`): a space was put behind the number of the picture (`#i379 `). Books
+  made before keep the fault: their version is not raised, which would lose the places in all of them.
+- **The next page of a PDF or a DjVu shown as its pages is drawn by a thread** (`PbPageWindow::Work`, `takeWork`, `Look`, `pb_pageview.cpp`). The program drew
+  it itself in the pause after a page turned, and answered nothing for 0.2 to 2.5 s. The document belongs to one of the two at a time: the window gets at it
+  through `Document`, which waits for the thread first. Menus, Home and the status line do not wait: the number of pages, whether the page has text, and
+  the places of the pages on the ribbon are known without the document.
+  - The reader sleeps between the events and a thread sleeps with it: one stood still for 13 s. A hard timer of 200 ms while it works keeps it at full speed.
+  - On a reader with one core the page is drawn as before.
+- **"Close book" and another book opened do not wait for the sync server** (`PbKosync::pushBeside`, `pushedBeside`; `pbQuitEnd`). The place was sent
+  before anything else was done: 0.4 to 0.8 s, and 5 s with a server that does not answer. It is written to a file first (`system/state/cr3/kosync.sending`), then
+  sent by the thread of the sync, and the file goes; after "Close book" the program stays behind the home screen for it, 8 s at most. What was not
+  sent goes to the queue, at the next start at the latest. (Not kept in the queue from the beginning: that is in the settings, which are not this copy's any
+  more after "Close book", and a place that was sent would be sent again over a newer one.)
+- **The cache file of a new book is written in pieces of 50 ms and not of 150** (`PB_CACHE_SLICE_MS`): a tap waits no longer than that, or than the one piece
+  that is begun. For it `ldomDocument::saveChanges` does not write a part once more when the time was over just as it was written; the last part,
+  on a storage slower than the piece, would have been written again and again for ever.
+- `cr3.pocketbook.cores` in `cr3.ini`, not in the menu: 0 all by one thread, 1 the book alone, 2 the pages alone, 3 both (as it is without the line).
+- **Looked at and left**: the layout of a book (the fonts, the work buffers and the counters of the engine belong to one thread; a process beside it would
+  give 15 to 20 % and both would write the cache file); parsing, styles, the drawing of pages, the search; the history and the statistics (a record could be lost);
+  the book of a DjVu (1.7 of the two cores are at work already).
+- Emulator: two cores as in the reader (`UI_CORES`), `pagework` (the thread of the pages disturbed and ended at 24 moments), `syncclose`, `synctwo` (a slow and a
+  dead sync server).
+
 ## 0.0.9.5-opds-alpha1 — 2027-01-02
 
 Issue 7 of the repository, and what the owner saw while it was looked into. Measured on InkPad 4 before the work (80 pages of a PDF

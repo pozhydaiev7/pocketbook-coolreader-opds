@@ -22,6 +22,7 @@
 #include "opds/opdsmenu.h"
 #include "web.h"
 #include "pb_uitext.h"
+#include "pb_fileutil.h"
 #ifdef CR3_PAGEDOC
 #include "pb_pageview.h"
 #include "pb_pdfbook.h"
@@ -148,6 +149,9 @@ struct AutoJob {
     std::vector<std::string> queue;     // the places kept when the job started
     std::string document;               // the open book; empty: none
     long startedAt;
+    // A book closed (pushBeside): its place is sent, and nothing else is done.
+    bool pushing;
+    kosync::Progress place;
     // brought back
     bool online;
     int connectMs;                      // the time the firmware took to turn Wi-Fi on
@@ -168,7 +172,7 @@ struct AutoJob {
     volatile int connecting;
     volatile int done;
     volatile int abandoned;
-    AutoJob() : connect(NULL), startedAt(0), online(false), connectMs(0), connectRc(0), networkBefore(0), sent(0),
+    AutoJob() : connect(NULL), startedAt(0), pushing(false), online(false), connectMs(0), connectRc(0), networkBefore(0), sent(0),
                 newer(0), asked(false), connecting(0), done(0), abandoned(0)
     {
         pthread_mutex_init(&state, NULL);
@@ -196,6 +200,11 @@ bool autoConnecting()
 void * autoJobRun(void * arg)
 {
     AutoJob * job = (AutoJob *)arg;
+    if (job->pushing) {
+        job->result = kosync::push(job->account, job->document, job->place);
+        job->done = 1;
+        return NULL;
+    }
     job->online = networkOn();
     if (!job->online && job->connect != NULL) {
         pthread_mutex_lock(&job->state);
@@ -234,6 +243,29 @@ void * autoJobRun(void * arg)
 void autoJobTimer()
 {
     PbKosync::instance().autoFinish();
+}
+
+// The thread of a job, and the timer that takes what it has brought back. False: no thread, the job is gone.
+bool startAutoJob(AutoJob * job)
+{
+    // The signals of the program stay with the thread of the program: the new thread starts with
+    // all of them blocked (a thread takes the mask of the one that makes it).
+    sigset_t all, before;
+    sigfillset(&all);
+    pthread_sigmask(SIG_BLOCK, &all, &before);
+    const int rc = pthread_create(&autoThread, NULL, autoJobRun, job);
+    pthread_sigmask(SIG_SETMASK, &before, NULL);
+    if (rc != 0) {
+        CRLog::error("kosync: no thread for the automatic sync");
+        delete job;
+        return false;
+    }
+    autoJob = job;
+    // A hard timer: a weak one waits for the next event while the device sleeps between the
+    // events, and what the job brought back (the book gone to the place of the server, or the
+    // question about it) would come at the next touch, in the middle of the reading.
+    SetHardTimer("KosyncJob", autoJobTimer, 500);
+    return true;
 }
 
 // The open book: its file (the one given to the program, an archive as it is, as KOReader takes
@@ -382,7 +414,7 @@ void writeQueue(CRPropRef props, const std::vector<std::string> & lines)
 // a place may have been kept while the job was on its way.
 void takeSentOffQueue(const AutoJob & job)
 {
-    if (main_win == NULL || job.left.size() == job.queue.size())
+    if (main_win == NULL || pbQuitInProgress() || job.left.size() == job.queue.size())
         return;
     CRPropRef props = main_win->getProps();
     const std::vector<std::string> now = readQueue(props);
@@ -673,6 +705,9 @@ void PbKosync::bookOpened()
 
 void PbKosync::foregrounded()
 {
+    // (what was sent as the program left the screen: its timer may have been lost in the background)
+    if (autoJob != NULL && autoJob->done)
+        autoFinish();
     if (pbNetConnecting || !enabled() || !loggedIn())
         return;
     lString32 file;
@@ -692,8 +727,10 @@ void PbKosync::networkConnected()
 void PbKosync::autoPull(bool connect)
 {
     // the program is being closed (shutdown): no job is started that nobody would wait for
-    if (_closed || !enabled() || !loggedIn())
+    // ("Close book": the settings may be those of another copy of the program by now, this one begins nothing more)
+    if (_closed || pbQuitInProgress() || !enabled() || !loggedIn())
         return;
+    takeNotSent();
     // One job at a time. The one on its way sends the places kept; the place it asks for may be
     // that of another book (a book opened while Wi-Fi was coming up): asked again when it ends.
     if (autoJob != NULL) {
@@ -728,23 +765,106 @@ void PbKosync::autoPull(bool connect)
         delete job;
         return;
     }
-    // The signals of the program stay with the thread of the program: the new thread starts with
-    // all of them blocked (a thread takes the mask of the one that makes it).
-    sigset_t all, before;
-    sigfillset(&all);
-    pthread_sigmask(SIG_BLOCK, &all, &before);
-    const int rc = pthread_create(&autoThread, NULL, autoJobRun, job);
-    pthread_sigmask(SIG_SETMASK, &before, NULL);
-    if (rc != 0) {
-        CRLog::error("kosync: no thread for the automatic sync");
-        delete job;
+    startAutoJob(job);
+}
+
+// The place of a book that is closed, sent beside. The request held the screen for 0.4 to 0.8 s, and up to five with a server
+// that does not answer, before the next book was opened or the home screen was shown.
+//
+// While it is on its way the place is in a file of its own, and not in the queue, which is a part of the settings: after
+// "Close book" the settings may belong to another copy of the program already, and this one could not take a place that was
+// sent out of them again. Left there, it would be sent once more at the next start, over a newer place of another device. The
+// file goes when the server has the place; one that is found later holds a place that was not sent, and it goes to the queue.
+static const char * const KOSYNC_SENDING = STATEPATH "/cr3/kosync.sending";
+
+static bool writeSending(const std::string & line)
+{
+    const std::string temp = std::string(KOSYNC_SENDING) + ".tmp";
+    FILE * f = fopen(temp.c_str(), "w");
+    if (f == NULL)
+        return false;
+    const bool written = fwrite(line.data(), 1, line.size(), f) == line.size();
+    return pbCommitFile(f, written, temp, KOSYNC_SENDING, true);
+}
+
+// (not while this copy has a place on its way, and not when the settings are not to be written)
+void PbKosync::takeNotSent()
+{
+    if (autoJob != NULL || _closed || pbQuitInProgress())
         return;
+    FILE * f = fopen(KOSYNC_SENDING, "r");
+    if (f == NULL)
+        return;
+    char text[2048];
+    const size_t n = fread(text, 1, sizeof(text) - 1, f);
+    fclose(f);
+    text[n] = 0;
+    std::string document;
+    kosync::Progress place;
+    long at = 0;
+    if (kosync::parseQueueLine(text, document, place, at)) {
+        CRPropRef props = main_win->getProps();
+        std::vector<std::string> lines = readQueue(props);
+        bool newer = false;
+        for (size_t i = 0; i < lines.size(); i++) {
+            std::string d;
+            kosync::Progress p;
+            long t = 0;
+            newer = newer || (kosync::parseQueueLine(lines[i], d, p, t) && d == document && t >= at);
+        }
+        if (!newer) {
+            kosync::queueKeep(lines, document, place, at, KOSYNC_QUEUE_MAX);
+            writeQueue(props, lines);
+        }
+        CRLog::info("kosync: the place %s of %s was not sent when its book was closed, it is kept", place.progress.c_str(), document.c_str());
     }
-    autoJob = job;
-    // A hard timer: a weak one waits for the next event while the device sleeps between the
-    // events, and what the job brought back (the book gone to the place of the server, or the
-    // question about it) would come at the next touch, in the middle of the reading.
-    SetHardTimer("KosyncJob", autoJobTimer, 500);
+    unlink(KOSYNC_SENDING);
+}
+
+bool PbKosync::pushBeside(const std::string & document, kosync::Progress place)
+{
+    // (the program ends; or a job is on its way, one at a time: the place is sent here, as before)
+    if (_closed || autoJob != NULL)
+        return false;
+    takeNotSent();
+    if (!writeSending(kosync::queueLine(document, place, _lastTurn != 0 ? _lastTurn : _openedAt)))
+        return false;
+    // a place kept of the same book is older: it is not sent over this one later
+    CRPropRef props = main_win->getProps();
+    std::vector<std::string> lines = readQueue(props);
+    if (kosync::queueDrop(lines, document))
+        writeQueue(props, lines);
+    AutoJob * job = new AutoJob();
+    job->pushing = true;
+    job->account = accountFor(true);
+    job->document = document;
+    job->startedAt = (long)time(NULL);
+    place.device = deviceModel();
+    place.deviceId = deviceId();
+    job->place = place;
+    if (startAutoJob(job))
+        return true;
+    unlink(KOSYNC_SENDING);
+    return false;
+}
+
+void PbKosync::pushedBeside(const std::string & document, const std::string & progress, const kosync::Result & r)
+{
+    CRLog::info("kosync: place %s of %s sent beside: HTTP %ld %s", progress.c_str(), document.c_str(), r.http, r.error.c_str());
+    // (a login refused is not sent once more, as in pushPlace)
+    if (r.ok() || r.http == 401 || r.http == 403)
+        unlink(KOSYNC_SENDING);
+    if (r.ok()) {
+        _sentDocument = document;
+        _sentProgress = progress;
+    }
+    // what was not sent goes to the queue now, or at the next start when the book window and its settings are gone
+    takeNotSent();
+}
+
+bool PbKosync::sending()
+{
+    return autoJob != NULL && autoJob->pushing && !autoJob->done;
 }
 
 void PbKosync::autoFinish()
@@ -758,6 +878,8 @@ void PbKosync::autoFinish()
     }
     pthread_join(autoThread, NULL);
     autoJob = NULL;
+    if (job->pushing)
+        pushedBeside(job->document, job->place.progress, job->result);
     // (the firmware of the owner answered at once, and with no network, after Wi-Fi had been
     // turned off by hand in its panel: the answer and the state before tell such cases apart)
     if (job->connect != NULL)
@@ -802,6 +924,13 @@ void PbKosync::shutdown()
     if (job == NULL)
         return;
     autoJob = NULL;
+    if (job->pushing) {
+        // the place of the book just closed: its one request is waited for, within its limits
+        pthread_join(autoThread, NULL);
+        pushedBeside(job->document, job->place.progress, job->result);
+        delete job;
+        return;
+    }
     // The job starts nothing more: no connection, and no request (Account::stop).
     pthread_mutex_lock(&job->state);
     job->abandoned = 1;
@@ -864,6 +993,10 @@ void PbKosync::bookClosing()
     if (document.empty())
         return;
     const long now = (long)time(NULL);
+    // (told twice, by the book and by the program that leaves the screen: this place is on its way, or has got there and
+    // autoFinish has not taken the answer yet)
+    if (autoJob != NULL && autoJob->pushing && autoJob->document == document && autoJob->place.progress == place.progress)
+        return;
     // KOReader: online, the place is sent; otherwise it is queued, not waited for
     switch (kosync::closeAction(networkOn(), kosync::debounced(now, _pushAt),
                                 document == _sentDocument && place.progress == _sentProgress)) {
@@ -874,7 +1007,8 @@ void PbKosync::bookClosing()
         return;
     case kosync::CLOSE_PUSH:
         _pushAt = now;
-        pushPlace(document, place, false);
+        if (!pushBeside(document, place))
+            pushPlace(document, place, false);
         return;
     }
 }

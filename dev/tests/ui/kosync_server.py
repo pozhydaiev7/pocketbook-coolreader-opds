@@ -1,5 +1,5 @@
 """A small server of KOReader's position sync for the script sync.txt: python3 -I kosync_server.py <port>
-The users "tester" and "tester-n" with any password; it keeps the last place of every document of a user, percentage 0.5 for a new one."""
+The users "tester" and "tester-n" with any password ("slow" and "dead": a place sent is answered after three seconds, or never in time); it keeps the last place of every document of a user, percentage 0.5 for a new one."""
 import http.server, json, sys, time
 places = {}
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -12,7 +12,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(body)
         print(self.command, self.path, code, body.decode()[:200], flush=True)
     def known(self):
-        return self.headers.get('x-auth-user') in ('tester', 'tester-n') and self.headers.get('x-auth-key')
+        return self.headers.get('x-auth-user') in ('tester', 'tester-n', 'slow', 'dead') and self.headers.get('x-auth-key')
     def do_GET(self):
         time.sleep(1.5)
         if not self.known():
@@ -26,6 +26,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         if not self.known():
             return self.answer(401, {'code': 2001, 'message': 'Unauthorized'})
+        time.sleep({'slow': 3, 'dead': 20}.get(self.headers.get('x-auth-user'), 0))
         body['timestamp'] = int(time.time())
         places[self.headers.get('x-auth-user'), body['document']] = body
         self.answer(200, {'document': body['document'], 'timestamp': body['timestamp']})

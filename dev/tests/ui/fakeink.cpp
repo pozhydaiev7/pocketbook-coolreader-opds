@@ -939,6 +939,15 @@ int sem_timedwait(sem_t * s, const struct timespec * until)
     return real(s, &t);
 }
 struct Start { void * (*f)(void *); void * a; };
+// The cores of the reader, two as in an InkPad 4 (UI_CORES=n), and not those of this machine: the program starts a thread for each.
+long sysconf(int what)
+{
+    typedef long (*Real)(int);
+    static Real real = (Real)dlsym(RTLD_NEXT, "sysconf");
+    if (what == _SC_NPROCESSORS_CONF || what == _SC_NPROCESSORS_ONLN)
+        return getenv("UI_CORES") != NULL ? atoi(getenv("UI_CORES")) : 2;
+    return real(what);
+}
 static void * tramp(void * p) { Start s = *(Start *)p; delete (Start *)p; void * r = s.f(s.a); __sync_fetch_and_sub(&workers, 1); return r; }
 int pthread_create(pthread_t * t, const pthread_attr_t * a, void * (*f)(void *), void * arg)
 {

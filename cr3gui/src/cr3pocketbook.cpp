@@ -605,11 +605,12 @@ static void pbTellTaskBook(const lString32 & path, const lString32 & title)
 }
 
 // The cache file of a new book is written in the background, in slices: the program does not
-// answer a tap while a slice runs. 150 ms of writing and 450 ms of pause take the same share
-// of the time as the former 500 and 1500, with a third of the longest delay of a tap.
+// answer a tap while a slice runs. 50 ms of writing and 150 ms of pause take the same share
+// of the time as the former 150 and 450, with a third of the longest delay of a tap. (A piece
+// that is begun is written whole: ldomDocument::saveChanges.)
 #define PB_CACHE_FIRST_MS 1500
-#define PB_CACHE_SLICE_MS 150
-#define PB_CACHE_PAUSE_MS 450
+#define PB_CACHE_SLICE_MS 50
+#define PB_CACHE_PAUSE_MS 150
 #ifdef BACKGROUND_CACHE_FILE_CREATION
 static void cache_timer();
 #endif
@@ -6332,6 +6333,8 @@ public:
         // The timer of the automatic update check reads the settings of this window. The window is closed before the firmware
         // sends EVT_EXIT, and a timer due between the two (five seconds after the first page) found it gone: a fall at the exit.
         PbOta::instance().shutdown();
+        // So does the one of the position sync: the place of the book just closed is on its way, and is waited for here.
+        PbKosync::instance().shutdown();
 #endif
         if (_dictDlg != NULL)
             delete _dictDlg;
@@ -9988,6 +9991,7 @@ lString32 getPbModelNumber() {
 // is closed as before, on the screen.
 #define PB_QUIT_FALLBACK_MS 1500
 #define PB_QUIT_END_MS 150
+#define PB_QUIT_SEND_MS 8000    // the longest the program stays behind the home screen for the place being sent
 
 static void pbQuitFallback()
 {
@@ -10003,6 +10007,13 @@ static void pbQuitEnd()
 {
     if (pbQuitStage != 3)
         return;
+#ifdef POCKETBOOK_PRO
+    // the position sync: the place of the book is on its way to the server, nobody waits for it on the screen
+    if (PbKosync::instance().sending() && pbPerfNow() - pbQuitAt < PB_QUIT_SEND_MS * 1000LL) {
+        SetHardTimer("QuitEnd", pbQuitEnd, PB_QUIT_END_MS);
+        return;
+    }
+#endif
     CRLog::info("Close book: done %.1f ms after the command, the program ends", PB_PERF_MS(pbPerfNow() - pbQuitAt));
     pbLogStep("close book");
 #ifdef POCKETBOOK_PRO

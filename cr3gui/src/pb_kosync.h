@@ -123,6 +123,8 @@ public:
     /// that takes what the thread has brought back.
     void autoPull(bool connect);
     void autoFinish();
+    /// The place of a book that was closed is on its way to the server (pushBeside).
+    bool sending();
     /// The program is closed: a request of the automatic sync on its way is waited for (a few
     /// seconds at most), Wi-Fi being turned on by the firmware is not.
     void shutdown();
@@ -146,6 +148,12 @@ public:
     char keyBuffer[512];
 
 private:
+    /// The place of the book that is closed is kept in a file and sent by the thread; false: it has to be sent here.
+    bool pushBeside(const std::string & document, kosync::Progress place);
+    void pushedBeside(const std::string & document, const std::string & progress, const kosync::Result & r);
+    /// The place of that file, when it was not sent, goes to the queue.
+    void takeNotSent();
+
     PbKosync()
         : _fromSettings(false), _held(false), _pagesOverBook(false), _lookupLogged(false), _autoAgain(false),
           _autoAgainConnect(false), _closed(false), _pushAt(0), _pullAt(0), _lastTurn(0), _shownPage(-1),

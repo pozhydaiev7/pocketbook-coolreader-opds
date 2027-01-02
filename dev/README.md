@@ -200,6 +200,7 @@ pictures of the screen; the head of `run.sh` lists its commands and checks.
     bash dev/tests/ui/suite.sh both skins                  # the windows on every skin, upright and turned (skins.py)
     bash dev/tests/ui/suite.sh day crawl                   # every row of the groups of the settings (crawl.py)
     bash dev/tests/ui/suite.sh day exits                   # a book opened and closed sixty times: a fault of the last moment is rare
+    bash dev/tests/ui/suite.sh day pagework                # the next page of a PDF drawn by a thread: disturbed and ended at 24 moments
 
 A run in the night mode fails when one of its pictures is light; a cover or a photograph is named in the script: `#light NAME`.
 The last line of the set counts the taps by coordinates that the program has not answered at all: after a change of the look
@@ -209,7 +210,7 @@ The clock of the program is virtual there: it jumps over the time in which nothi
 program lives. The set takes a minute by day, a minute at night, the skins half a minute.
 
 - Results: `~/PBDEV/bench/ui/last-<script>`: `ui.log`, `program.log`, `shots/`, `after/` (the storage after
-  the run). `CRLOG=TRACE` keeps the log of the program, `UI_SIZE`, `UI_DEPTH`, `UI_BATTERY`, `UI_NO_TOUCH` describe
+  the run). `CRLOG=TRACE` keeps the log of the program, `UI_SIZE`, `UI_DEPTH`, `UI_BATTERY`, `UI_NO_TOUCH`, `UI_CORES` (two) describe
   another reader. `PAPER=1`, `QUOTES=1`, `SCAN=1`, `FWLIB=1`, `DICT=1` (a dictionary), `NOTES=1` (books with footnotes), `PDF2=1`, `KINDS=1` (FB2 books that mark their notes in nineteen ways, `mknotes.py`) add books and a history to the storage (`library.sh`),
   `TEXTURES=1` pictures for the background of a page (`TEXTURES=big`: large ones too, of your own, `~/PBDEV/bench/textures`).
   `UI_COLOR=1` is a reader with a colour screen: every picture has a twin in colour, `NAME.ppm`.

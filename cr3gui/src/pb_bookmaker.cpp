@@ -20,6 +20,7 @@
 #include "settings.h"
 #include "pb_busy.h"
 #include "pb_color.h"
+#include "pb_cores.h"
 #include "pb_djvutext.h"
 #include "pb_imageview.h"
 #include "pb_linepic.h"
@@ -56,7 +57,10 @@ bool step(void * context, int done, int total)
 
 } // namespace
 
-// argv: the program, PB_MAKE_BOOK_ARG, "pdf" or "djvu", "gray" or "colour", the file, the book
+// What a reader of pages more may take: the store of the library, a large photograph unpacked and its copies.
+#define PB_READER_MB 60
+
+// argv: the program, PB_MAKE_BOOK_ARG, "pdf" or "djvu", "gray" or "colour", the file, the book, "one": by one thread
 int pbMakeBookMain(int argc, char ** argv)
 {
     if (argc < 6)
@@ -81,12 +85,13 @@ int pbMakeBookMain(int argc, char ** argv)
     } else {
         PbPdfTextStats s;
         memset(&s, 0, sizeof(s));
-        made = pbPdfToBook(argv[4], argv[5], step, &told, &s, &error, colour);
+        made = pbPdfToBook(argv[4], argv[5], step, &told, &s, &error, colour,
+                           argc > 6 && strcmp(argv[6], "one") == 0 ? 1 : pbWorkThreads(PB_READER_MB));
         pages = s.pages;
-        printf("L perf: PDF as a book: %d pages made a book of %ld bytes in %.1f ms: text %.1f (pages read %.1f, taken out by the "
+        printf("L perf: PDF as a book: %d pages made a book of %ld bytes in %.1f ms by %d threads (%d pages read twice): text %.1f (pages read %.1f, taken out by the "
                "library %.1f), pictures %.1f, writing %.1f; paragraphs %d, headings %d, contents %d, tables %d, pictures %d "
                "(drawings %d, formulas %d), footnotes %d, running titles left out %d\n",
-               s.pages, s.bytes, nowMs() - t0, s.textMs, s.loadMs, s.extractMs, s.imageMs, s.writeMs, s.paragraphs, s.headings,
+               s.pages, s.bytes, nowMs() - t0, s.threads, s.again, s.textMs, s.loadMs, s.extractMs, s.imageMs, s.writeMs, s.paragraphs, s.headings,
                s.sections, s.tables, s.images, s.drawings, s.formulas, s.footnotes, s.running);
     }
     if (made)
@@ -127,10 +132,13 @@ void sweep(const std::string & folder)
     struct dirent * entry;
     while ((entry = readdir(dir)) != NULL) {
         static const char * const ends[] = { ".fb2.new", ".fb2.new.tmp", ".fb2.new.bin", ".fb2.tmp", ".fb2.bin" };
-        const size_t n = strlen(entry->d_name);
+        // (the files of the pictures have a number behind them but for the first: ".bin1")
+        size_t n = strlen(entry->d_name);
+        while (n > 0 && entry->d_name[n - 1] >= '0' && entry->d_name[n - 1] <= '9')
+            n--;
         for (size_t i = 0; i < sizeof(ends) / sizeof(ends[0]); i++) {
             const size_t k = strlen(ends[i]);
-            if (n > k && strcmp(entry->d_name + n - k, ends[i]) == 0) {
+            if (n > k && strncmp(entry->d_name + n - k, ends[i], k) == 0) {
                 unlink((folder + "/" + entry->d_name).c_str());
                 break;
             }
@@ -247,8 +255,9 @@ bool pbBookJobStart(const lString32 & path, const lString8 & file, const lString
     // (the emulator of the tests: a program of another processor is started by its name)
     const char * starter = getenv("PB_MAKE_BOOK_STARTER");
     const char * program = starter != NULL ? starter : self;
+    const bool several = (main_win->getProps()->getIntDef(PROP_POCKETBOOK_CORES, PB_CORES_ALL) & PB_CORES_BOOK) != 0;
     char * const args[] = { self, (char *)PB_MAKE_BOOK_ARG, (char *)(djvu ? "djvu" : "pdf"), (char *)(colour ? "colour" : "gray"),
-                            (char *)file.c_str(), (char *)made.c_str(), NULL };
+                            (char *)file.c_str(), (char *)made.c_str(), (char *)(several ? "all" : "one"), NULL };
     const pid_t parent = getpid();
     const pid_t pid = fork();
     if (pid < 0) {

@@ -29,6 +29,8 @@ struct PbPdfTextStats {
     int running;        ///< running titles and page numbers left out
     int joined;         ///< paragraphs joined over a page break
     int sections;       ///< entries of the contents
+    int threads;        ///< that read the pages: the times of reading are those of all together
+    int again;          ///< pages read once more, because of what the page before them turned out to be
     double textMs;      ///< reading the pages and taking their text out; of it:
     double loadMs;      ///<   the pages read from the file
     double extractMs;   ///<   their text taken out by the library (segmentation, paragraphs, tables)
@@ -52,8 +54,9 @@ PbPdfKind pbPdfKind(const char * path);
 /// when the progress function stopped the work.
 /// colour: for a colour screen (pb_color.h). A picture and a drawing with colour in it are packed
 /// in colour; without it everything that is packed here is gray.
+/// threads: how many read the pages (pb_cores.h); the book is the same. progress is called by the thread of the caller alone.
 bool pbPdfToBook(const char * pdfPath, const char * bookPath, PbPdfTextProgress progress, void * context,
-                 PbPdfTextStats * stats, std::string * error, bool colour = false);
+                 PbPdfTextStats * stats, std::string * error, bool colour = false, int threads = 1);
 
 /// Changes with what the translator writes: part of the name of a kept book, so that a new
 /// version of the program makes the books anew.

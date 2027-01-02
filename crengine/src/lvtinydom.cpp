@@ -15982,6 +15982,7 @@ ContinuousOperationResult ldomDocument::saveChanges( CRTimerUtil & maxTime, LVDo
         }
         if (!maxTime.infinite())
             _cacheFile->flush(false, maxTime); // intermediate flush
+        _mapSavingStage = 6; // (written whole: not once more when the time is over)
         CHECK_EXPIRATION("saving props data")
         if (progressCallback) progressCallback->OnSaveCacheFileProgress(45);
         // fall through
@@ -15998,6 +15999,7 @@ ContinuousOperationResult ldomDocument::saveChanges( CRTimerUtil & maxTime, LVDo
         }
         if (!maxTime.infinite())
             _cacheFile->flush(false, maxTime); // intermediate flush
+        _mapSavingStage = 7; // (written whole: not once more when the time is over)
         CHECK_EXPIRATION("saving ID data")
         if (progressCallback) progressCallback->OnSaveCacheFileProgress(50);
         // fall through
@@ -16014,6 +16016,7 @@ ContinuousOperationResult ldomDocument::saveChanges( CRTimerUtil & maxTime, LVDo
         }
         if (!maxTime.infinite())
             _cacheFile->flush(false, maxTime); // intermediate flush
+        _mapSavingStage = 8; // (written whole: not once more when the time is over)
         CHECK_EXPIRATION("saving page data")
         if (progressCallback) progressCallback->OnSaveCacheFileProgress(60);
         // fall through
@@ -16027,6 +16030,7 @@ ContinuousOperationResult ldomDocument::saveChanges( CRTimerUtil & maxTime, LVDo
         }
         if (!maxTime.infinite())
             _cacheFile->flush(false, maxTime); // intermediate flush
+        _mapSavingStage = 9; // (written whole: not once more when the time is over)
         CHECK_EXPIRATION("saving node data")
         if (progressCallback) progressCallback->OnSaveCacheFileProgress(70);
         // fall through
@@ -16073,6 +16077,7 @@ ContinuousOperationResult ldomDocument::saveChanges( CRTimerUtil & maxTime, LVDo
         }
         if (!maxTime.infinite())
             _cacheFile->flush(false, maxTime); // intermediate flush
+        _mapSavingStage = 10; // (written whole: not once more when the time is over)
         CHECK_EXPIRATION("saving TOC data")
         if (progressCallback) progressCallback->OnSaveCacheFileProgress(80);
         // fall through
@@ -16095,6 +16100,7 @@ ContinuousOperationResult ldomDocument::saveChanges( CRTimerUtil & maxTime, LVDo
                 CRLog::error("Error while saving embedded font data");
                 return CR_ERROR;
             }
+            _mapSavingStage = 12;
             CHECK_EXPIRATION("saving embedded fonts")
         }
         if (progressCallback) progressCallback->OnSaveCacheFileProgress(95);
@@ -16108,7 +16114,8 @@ ContinuousOperationResult ldomDocument::saveChanges( CRTimerUtil & maxTime, LVDo
                 CRLog::error("Error while updating index of cache file");
                 return CR_ERROR;
             }
-            CHECK_EXPIRATION("flushing")
+            // (the file is whole: no look at the time. Told to come back, the next call marked the file as not finished,
+            // wrote the same again and, on a storage slower than its slice, was told to come back once more, for ever)
         }
         if (progressCallback) progressCallback->OnSaveCacheFileProgress(100);
         // fall through

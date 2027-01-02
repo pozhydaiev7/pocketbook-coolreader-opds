@@ -148,6 +148,11 @@ enum CRPbCommands {
 // 0: the image of the next page is not drawn ahead while a page is read
 // (Display settings: Prepare next page)
 #define PROP_POCKETBOOK_PAGE_PREPARE "cr3.pocketbook.page.prepare"
+// What may be done by more than one core (pb_cores.h). Not in the menu: a line of cr3.ini for a reader on which it makes trouble.
+#define PROP_POCKETBOOK_CORES "cr3.pocketbook.cores"
+#define PB_CORES_BOOK 1     // the book of a PDF read by several threads
+#define PB_CORES_PAGES 2    // the next page of a PDF or a DjVu drawn by a thread
+#define PB_CORES_ALL 3
 // dictionaries searched together, names separated by '|'; fewer than two means one dictionary
 #define PROP_POCKETBOOK_DICT_MULTI "cr3.pocketbook.dict.multi"
 #define PROP_POCKETBOOK_ROTATE_MODE "cr3.pocketbook.rotate_mode"
@@ -193,7 +198,7 @@ enum CRPbCommands {
 
 #define PB_CR3_CACHE_SIZE (0x100000 * 64)
 
-#define CR_PB_VERSION "0.0.9.5-opds-alpha1"
+#define CR_PB_VERSION "0.0.9.5-opds-alpha2"
 #define CR_PB_BUILD_DATE "2027-01-02"
 
 // Two switches for a package handed to a tester by hand and not published (the colour line had

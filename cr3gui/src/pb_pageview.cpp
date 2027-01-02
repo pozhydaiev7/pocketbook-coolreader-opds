@@ -3,7 +3,7 @@
  *
  * Speed: a frame is drawn by the library into a gray buffer of the size of the window and copied
  * to the canvas; while it is read, the next frame in the direction of the last page turn is drawn
- * into a second buffer, so a page turn only swaps the two. The list screens are the touch lists
+ * into a second buffer by a thread, so a page turn only swaps the two. The list screens are the touch lists
  * of the OPDS catalog (opds/opdsmenu.h).
  */
 #include "pb_popup.h"
@@ -14,6 +14,8 @@
 #include <algorithm>
 #include <dirent.h>
 #include <math.h>
+#include <pthread.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -30,6 +32,7 @@
 #include "opdsmenu.h"
 #include "pb_panel.h"
 #include "pb_pdfbook.h"
+#include "pb_cores.h"
 #include "pb_bookmaker.h"
 #include "pb_kosync.h"
 #include "pb_pagesearch.h"
@@ -49,6 +52,7 @@ void addInfoSection( lString8 & buf, lString8 data, const char * caption );
 using namespace opdsui;
 
 PbPageWindow * PbPageWindow::instance = NULL;
+static void workPassed();
 
 namespace {
 
@@ -384,7 +388,7 @@ bool PbPageWindow::open(CRGUIWindowManager * wm, const lString32 & path)
 }
 
 PbPageWindow::PbPageWindow(CRGUIWindowManager * wm, PbPageDoc * doc, const lString32 & path, const lString8 & stateFile)
-    : CRGUIWindowBase(wm), _doc(doc), _path(path), _stateFile(stateFile), _page(0), _frame(0),
+    : CRGUIWindowBase(wm), _doc(this, doc), _count(doc->pageCount()), _kind(doc->kind()), _working(false), _path(path), _stateFile(stateFile), _page(0), _frame(0),
       _scale(PB_PAGE_SCALE_PAGE), _leafing(PB_PAGE_LEAF_PAGE), _zoom(1.0f), _fit(-1), _pinching(false),
       _pinchStart(0), _pinchNow(0), _commonScale(PB_PAGE_SCALE_AUTO),
       _mode(PB_PAGE_MODE_AUTO),
@@ -412,10 +416,13 @@ PbPageWindow::PbPageWindow(CRGUIWindowManager * wm, PbPageDoc * doc, const lStri
 PbPageWindow::~PbPageWindow()
 {
     ClearTimer(pausePassed);
+    // (the thread has the document: it is waited for)
+    PbPageDoc * const doc = &*_doc;
+    ClearTimer(workPassed);
     if (instance == this)
         instance = NULL;
     delete _head;
-    delete _doc;
+    delete doc;
 }
 
 // The angle of the books while the screen is turned for the pages, -1: it is not. It outlives the window: one file opened
@@ -461,7 +468,7 @@ void PbPageWindow::keep()
 
 void PbPageWindow::placeInHistory()
 {
-    main_win->pagesRead(_path, _page, _doc->pageCount());
+    main_win->pagesRead(_path, _page, _count);
 }
 
 void PbPageWindow::closing()
@@ -544,7 +551,7 @@ void PbPageWindow::loadState()
         } else if (strcmp(key, "mark") == 0) {
             int page = 0;
             if (fscanf(f, "%d", &page) != 1) break;
-            if (page >= 0 && page < _doc->pageCount())
+            if (page >= 0 && page < _count)
                 _marks.push_back(page);
         } else if (strcmp(key, "markname") == 0) {
             // the name of the bookmark of a page: the rest of the line (pb_marknames.h)
@@ -562,7 +569,7 @@ void PbPageWindow::loadState()
     }
     fclose(f);
     pbPageFramesRead(_own, _angle);
-    if (_page < 0 || _page >= _doc->pageCount())
+    if (_page < 0 || _page >= _count)
         _page = 0;
     // The scale and the leafing are those of the settings, one for every file (readDefaults); of
     // the file is its own frame alone, when the reader has chosen it. The place inside the page
@@ -634,17 +641,41 @@ void PbPageWindow::reactivated()
 }
 
 // ------------------------------------------------------------------------------------ frames
-void PbPageWindow::framesOfPage(int page, std::vector<PbPageView> & frames)
+PbPageWindow::Look PbPageWindow::look() const
 {
-    const int par = page & 1;
+    Look l;
+    l.scale = scale();
+    l.leafing = leafing();
     // "Next page at once" shows the first frame of a page alone. While a search lasts the page
     // has all its frames, so that a place found in a part of the page that frame leaves out can
     // be shown; a page turn goes to the first frame of the next page as before.
-    int leafing = this->leafing() == PB_PAGE_LEAF_PAGE && searching() ? (int)PB_PAGE_LEAF_FRAMES : this->leafing();
+    l.framesLeafing = l.leafing == PB_PAGE_LEAF_PAGE && searching() ? (int)PB_PAGE_LEAF_FRAMES : l.leafing;
     if (_zoom > 1.001f && !(_leafing == PB_PAGE_LEAF_PAGE && fitsWidth()))
         // (framesOf gives all the frames, and counts the zoom from what this leafing shows of the page)
-        leafing = _leafing;
-    _doc->framesOf(page, scale(), leafing, _angle[par], _own[par], _pageRc.width(), _pageRc.height(), frames, _zoom);
+        l.framesLeafing = _leafing;
+    l.zoom = _zoom;
+    for (int i = 0; i < 2; i++) {
+        l.angle[i] = _angle[i];
+        l.own[i] = _own[i];
+    }
+    l.width = _pageRc.width();
+    l.height = _pageRc.height();
+    l.count = _count;
+    l.bpp = _wm->getScreen()->getCanvas()->GetBitsPerPixel();
+    l.night = pbNightMode();
+    l.stamp = _stamp;
+    return l;
+}
+
+void PbPageWindow::Look::framesOf(PbPageDoc & doc, int page, std::vector<PbPageView> & frames) const
+{
+    const int par = page & 1;
+    doc.framesOf(page, scale, framesLeafing, angle[par], own[par], width, height, frames, zoom);
+}
+
+void PbPageWindow::framesOfPage(int page, std::vector<PbPageView> & frames)
+{
+    look().framesOf(*_doc, page, frames);
 }
 
 // ------------------------------------------------------------------------------------ the zoom
@@ -748,49 +779,6 @@ void PbPageWindow::zoomStep(int step)
     }
 }
 
-void PbPageWindow::photosOf(int page, const unsigned char * px, int width, int height, int comps, std::vector<PbPixelRect> & photos)
-{
-    photos.clear();
-    if (pbNightMode())
-        _doc->photosOf(page, px, width, height, width * comps, comps, photos);
-}
-
-void PbPageWindow::drawShot(Shot & shot, int page, int frame)
-{
-    const int W = _pageRc.width(), H = _pageRc.height();
-    std::vector<PbPageView> frames;
-    // the parts of the time, for the log of the callers
-    _doc->readMs = 0;
-    _doc->boxMs = 0;
-    _doc->levelMs = 0;
-    if (leafing() == PB_PAGE_LEAF_RIBBON) {
-        drawRibbon(shot, page, frame);
-        return;
-    }
-    framesOfPage(page, frames);
-    if (frame >= (int)frames.size())
-        frame = (int)frames.size() - 1;
-    if (frame < 0)
-        frame = 0;
-    // A colour screen: a page with colour is drawn in colour. It is asked after the frames are
-    // laid out: the page is read by then.
-    shot.comps = _doc->pageHasColor(page) ? 3 : 1;
-    shot.pixels.resize((size_t)W * H * shot.comps);
-    if (shot.comps == 3) {
-        _doc->renderColor(page, frames[frame], &shot.pixels[0], W, H, W * 3);
-        photosOf(page, &shot.pixels[0], W, H, 3, shot.photos);
-    } else {
-        _doc->render(page, frames[frame], &shot.pixels[0], W, H, W);
-        photosOf(page, &shot.pixels[0], W, H, 1, shot.photos);
-        toCanvasDepth(&shot.pixels[0], shot.pixels.size(), _wm->getScreen()->getCanvas()->GetBitsPerPixel());
-    }
-    shot.page = page;
-    shot.frame = frame;
-    shot.stamp = _stamp;
-    shot.angle = frames[frame].angle;
-    shot.ready = true;
-}
-
 // ------------------------------------------------------------------------------------ the ribbon
 // Asked by a tester: "a continuous mode of leafing; a small gap between the pages is enough". The
 // pages stand one under another as wide as the screen. The screen of a reader does not scroll:
@@ -798,27 +786,44 @@ void PbPageWindow::drawShot(Shot & shot, int page, int frame)
 static const int RIBBON_OVERLAP = 20;   // a screen repeats this part of the one before, 1/N of its height
 static const int RIBBON_GAP = 60;       // the gap between two pages, 1/N of the height of the page part
 
-bool PbPageWindow::stripOfPage(int page, PbPageStrip & strip)
+bool PbPageWindow::Look::stripOf(PbPageDoc & doc, int page, PbPageStrip & strip) const
 {
     const int par = page & 1;
-    return _doc->stripOf(page, scale(), _angle[par], _own[par], _pageRc.width(), _pageRc.height(), strip,
-                         _zoom < 1.0f ? _zoom : 1.0f);    // (an enlarged page is no part of a ribbon: leafing())
+    return doc.stripOf(page, scale, angle[par], own[par], width, height, strip,
+                       zoom < 1.0f ? zoom : 1.0f);    // (an enlarged page is no part of a ribbon: leafing())
+}
+
+int PbPageWindow::Look::gap() const
+{
+    const int gap = height / RIBBON_GAP;
+    return gap > 6 ? gap : 6;
+}
+
+bool PbPageWindow::stripOfPage(int page, PbPageStrip & strip)
+{
+    // those of the pages on the screen are known since it was drawn: a menu opened does not wait for the page being prepared
+    if (_shown.ready && _shown.stamp == _stamp && _shown.scale == scale() && _shown.zoom == _zoom)
+        for (size_t i = 0; i < _shown.strips.size(); i++)
+            if (_shown.strips[i].first == page) {
+                strip = _shown.strips[i].second;
+                return true;
+            }
+    return look().stripOf(*_doc, page, strip);
 }
 
 int PbPageWindow::ribbonGap() const
 {
-    const int gap = _pageRc.height() / RIBBON_GAP;
-    return gap > 6 ? gap : 6;
+    return look().gap();
 }
 
-bool PbPageWindow::ribbonMove(int & page, int & row, int delta)
+bool PbPageWindow::Look::move(PbPageDoc & doc, int & page, int & row, int delta) const
 {
-    const int count = _doc->pageCount(), gap = ribbonGap();
+    const int gap = this->gap();
     const int page0 = page, row0 = row;
     PbPageStrip strip;
     if (delta > 0) {
         for (;;) {
-            stripOfPage(page, strip);
+            stripOf(doc, page, strip);
             const int rest = strip.height - row;
             if (delta < rest) {
                 row += delta;
@@ -850,7 +855,7 @@ bool PbPageWindow::ribbonMove(int & page, int & row, int delta)
             }
             delta -= row + gap;
             page--;
-            stripOfPage(page, strip);
+            stripOf(doc, page, strip);
             row = strip.height;
             if (delta <= 0) {
                 // the step ends in the gap: the page under it from its top
@@ -863,10 +868,9 @@ bool PbPageWindow::ribbonMove(int & page, int & row, int delta)
     return page != page0 || row != row0;
 }
 
-void PbPageWindow::drawRibbon(Shot & shot, int page, int row)
+void PbPageWindow::Look::drawRibbon(PbPageDoc & doc, Shot & shot, int page, int row) const
 {
-    const int W = _pageRc.width(), H = _pageRc.height();
-    const int count = _doc->pageCount(), gap = ribbonGap();
+    const int W = width, H = height, gap = this->gap();
     shot.comps = 1;
     shot.pixels.resize((size_t)W * H);
     memset(&shot.pixels[0], 0xFF, shot.pixels.size());
@@ -878,7 +882,8 @@ void PbPageWindow::drawRibbon(Shot & shot, int page, int row)
     int y = 0, first = row;
     for (int p = page; y < H && p < count; p++) {
         PbPageStrip strip;
-        stripOfPage(p, strip);
+        stripOf(doc, p, strip);
+        shot.strips.push_back(std::make_pair(p, strip));
         int from = p == page ? row : 0;
         if (from >= strip.height)
             // a row kept for another size of the page part
@@ -892,7 +897,7 @@ void PbPageWindow::drawRibbon(Shot & shot, int page, int row)
         int rows = strip.height - from;
         if (rows > H - y)
             rows = H - y;
-        const bool colour = rows > 0 && _doc->pageHasColor(p);
+        const bool colour = rows > 0 && doc.pageHasColor(p);
         if (colour && shot.comps == 1) {
             // the first page with colour on this screen: what is drawn so far goes to three bytes a pixel
             std::vector<unsigned char> wide((size_t)W * H * 3);
@@ -904,18 +909,18 @@ void PbPageWindow::drawRibbon(Shot & shot, int page, int row)
         if (shot.comps == 3 && rows > 0) {
             unsigned char * to = &shot.pixels[(size_t)y * W * 3];
             if (colour) {
-                _doc->renderStripColor(p, strip, from, from + rows, to, W, W * 3);
+                doc.renderStripColor(p, strip, from, from + rows, to, W, W * 3);
             } else {
                 grayRows.resize((size_t)W * rows);
-                _doc->renderStrip(p, strip, from, from + rows, &grayRows[0], W, W);
+                doc.renderStrip(p, strip, from, from + rows, &grayRows[0], W, W);
                 for (size_t i = 0; i < grayRows.size(); i++)
                     to[i * 3] = to[i * 3 + 1] = to[i * 3 + 2] = grayRows[i];
             }
         } else {
-            _doc->renderStrip(p, strip, from, from + rows, &shot.pixels[(size_t)y * W], W, W);
+            doc.renderStrip(p, strip, from, from + rows, &shot.pixels[(size_t)y * W], W, W);
         }
         if (rows > 0) {
-            photosOf(p, &shot.pixels[(size_t)y * W * shot.comps], W, rows, shot.comps, photos);
+            photosOf(doc, p, &shot.pixels[(size_t)y * W * shot.comps], W, rows, shot.comps, photos);
             for (size_t i = 0; i < photos.size(); i++)
                 shot.photos.push_back(PbPixelRect(photos[i].x0, y + photos[i].y0, photos[i].x1, y + photos[i].y1));
         }
@@ -926,54 +931,107 @@ void PbPageWindow::drawRibbon(Shot & shot, int page, int row)
         y += gap;
     }
     if (shot.comps == 1)
-        toCanvasDepth(&shot.pixels[0], shot.pixels.size(), _wm->getScreen()->getCanvas()->GetBitsPerPixel());
+        toCanvasDepth(&shot.pixels[0], shot.pixels.size(), bpp);
     shot.page = page;
     shot.frame = first;
-    shot.stamp = _stamp;
+    shot.stamp = stamp;
+    shot.ready = true;
+}
+
+void PbPageWindow::Look::photosOf(PbPageDoc & doc, int page, const unsigned char * px, int width, int height, int comps, std::vector<PbPixelRect> & photos) const
+{
+    photos.clear();
+    if (night)
+        doc.photosOf(page, px, width, height, width * comps, comps, photos);
+}
+
+void PbPageWindow::Look::draw(PbPageDoc & doc, Shot & shot, int page, int frame) const
+{
+    const int W = width, H = height;
+    std::vector<PbPageView> frames;
+    // the parts of the time, for the log of the callers
+    doc.readMs = 0;
+    doc.boxMs = 0;
+    doc.levelMs = 0;
+    shot.ready = false;
+    shot.text = -1;
+    shot.strips.clear();
+    shot.scale = scale;
+    shot.zoom = zoom;
+    if (leafing == PB_PAGE_LEAF_RIBBON) {
+        drawRibbon(doc, shot, page, frame);
+        shot.readMs = doc.readMs;
+        shot.boxMs = doc.boxMs;
+        shot.levelMs = doc.levelMs;
+        return;
+    }
+    framesOf(doc, page, frames);
+    if (frame >= (int)frames.size())
+        frame = (int)frames.size() - 1;
+    if (frame < 0)
+        frame = 0;
+    // A colour screen: a page with colour is drawn in colour. It is asked after the frames are
+    // laid out: the page is read by then.
+    shot.comps = doc.pageHasColor(page) ? 3 : 1;
+    shot.pixels.resize((size_t)W * H * shot.comps);
+    if (shot.comps == 3) {
+        doc.renderColor(page, frames[frame], &shot.pixels[0], W, H, W * 3);
+        photosOf(doc, page, &shot.pixels[0], W, H, 3, shot.photos);
+    } else {
+        doc.render(page, frames[frame], &shot.pixels[0], W, H, W);
+        photosOf(doc, page, &shot.pixels[0], W, H, 1, shot.photos);
+        toCanvasDepth(&shot.pixels[0], shot.pixels.size(), bpp);
+    }
+    shot.page = page;
+    shot.frame = frame;
+    shot.stamp = stamp;
+    shot.angle = frames[frame].angle;
+    shot.readMs = doc.readMs;
+    shot.boxMs = doc.boxMs;
+    shot.levelMs = doc.levelMs;
     shot.ready = true;
 }
 
 // ------------------------------------------------------------------------------------ frames
-void PbPageWindow::target(int direction, int & page, int & frame)
+void PbPageWindow::Look::target(PbPageDoc & doc, int direction, int & page, int & frame) const
 {
-    page = _page;
-    frame = _frame;
-    if (leafing() == PB_PAGE_LEAF_RIBBON) {
+    const int page0 = page, frame0 = frame;
+    if (leafing == PB_PAGE_LEAF_RIBBON) {
         // by a screen, less a twentieth of it: a line cut by the edge is whole on the next screen
-        const int H = _pageRc.height();
+        const int H = height;
         const int step = H - H / RIBBON_OVERLAP;
-        if (!ribbonMove(page, frame, direction > 0 ? step : -step))
+        if (!move(doc, page, frame, direction > 0 ? step : -step))
             page = -1;
         return;
     }
-    if (leafing() == PB_PAGE_LEAF_FRAMES) {
+    if (leafing == PB_PAGE_LEAF_FRAMES) {
         std::vector<PbPageView> frames;
-        framesOfPage(_page, frames);
-        if (direction > 0 && _frame + 1 < (int)frames.size()) {
-            frame = _frame + 1;
+        framesOf(doc, page0, frames);
+        if (direction > 0 && frame0 + 1 < (int)frames.size()) {
+            frame = frame0 + 1;
             return;
         }
-        if (direction < 0 && _frame > 0) {
-            frame = _frame - 1;
+        if (direction < 0 && frame0 > 0) {
+            frame = frame0 - 1;
             return;
         }
         page += direction;
         frame = 0;
         if (direction < 0 && page >= 0) {
-            framesOfPage(page, frames);
+            framesOf(doc, page, frames);
             frame = (int)frames.size() - 1;
         }
     } else {
         page += direction;
         frame = 0;
     }
-    if (page < 0 || page >= _doc->pageCount())
+    if (page < 0 || page >= count)
         page = -1;
 }
 
 void PbPageWindow::turn(int direction)
 {
-    int page, frame;
+    int page = _page, frame = _frame;
     target(direction, page, frame);
     if (page < 0)
         return;
@@ -1028,7 +1086,7 @@ void PbPageWindow::drawLine(LVDrawBuf * canvas)
 
 void PbPageWindow::goToPage(int page)
 {
-    if (page < 0 || page >= _doc->pageCount())
+    if (page < 0 || page >= _count)
         return;
     _direction = page >= _page ? 1 : -1;
     _lineRow = 0;
@@ -1038,28 +1096,154 @@ void PbPageWindow::goToPage(int page)
     PbKosync::instance().pageShown(_page);
 }
 
+// ------------------------------------------------------------------------------------ the next page, drawn by a thread
+// The page that will be wanted next was drawn by the program itself, in the pause: 0.2 to 2.5 s in which no tap and no key was
+// answered, after every page turned. A thread does it now. It owns the document while it works: the window gets at the document
+// through Document alone, which waits for the thread first, so the two never touch it together, and the thread has a copy of
+// everything else it needs (Work). What it has drawn is taken over by the program when it is done (takeWork).
+//
+// The reader sleeps between the events, and a thread sleeps with it: measured on InkPad 4, one stood still for 13 seconds until
+// the next event. A hard timer of 200 ms kept it awake, at full speed, so one runs for as long as the thread works.
+
+static const int WORK_TICK_MS = 200;
+
+static void workPassed()
+{
+    if (PbPageWindow::instance != NULL)
+        PbPageWindow::instance->workTick();
+}
+
+/// True when the next page is drawn by a thread: two cores at the least, and the setting does not forbid it.
+static bool pbPagesByThread()
+{
+    static const int threads = pbWorkThreads(16);
+    return threads > 1 && (main_win->getProps()->getIntDef(PROP_POCKETBOOK_CORES, PB_CORES_ALL) & PB_CORES_PAGES) != 0;
+}
+
+void PbPageWindow::Work::run()
+{
+    // (the list of the view and the main menu ask whether the page on the screen has text)
+    if (askText)
+        text = doc->hasText(from) ? 1 : 0;
+    page = from;
+    frame = fromFrame;
+    look.target(*doc, direction, page, frame);
+    if (page < 0 || (page == keptPage && frame == keptFrame))
+        return;
+    look.draw(*doc, shot, page, frame);
+    shot.text = doc->hasText(page) ? 1 : 0;
+    // the page after the prepared one is read beside, while this one is on the screen
+    doc->hintNext(page + direction);
+}
+
+void * PbPageWindow::Work::thread(void * arg)
+{
+    Work * work = (Work *)arg;
+    const double t0 = nowMs();
+    work->run();
+    work->ms = nowMs() - t0;
+    __sync_synchronize();
+    work->done = 1;
+    return NULL;
+}
+
+bool PbPageWindow::startWork()
+{
+    // the signals of the program stay with its own thread; the library of PDF goes deep into itself
+    sigset_t all, before;
+    sigfillset(&all);
+    pthread_sigmask(SIG_BLOCK, &all, &before);
+    pthread_attr_t attr;
+    pthread_attr_init(&attr);
+    pthread_attr_setstacksize(&attr, 8 << 20);
+    _working = pthread_create(&_worker, &attr, Work::thread, &_work) == 0;
+    pthread_attr_destroy(&attr);
+    pthread_sigmask(SIG_SETMASK, &before, NULL);
+    if (_working)
+        SetHardTimer("PbPageWork", workPassed, WORK_TICK_MS);
+    return _working;
+}
+
+void PbPageWindow::workTick()
+{
+    if (!_working)
+        return;
+    if (_work.done)
+        takeWork();
+    else
+        SetHardTimer("PbPageWork", workPassed, WORK_TICK_MS);
+}
+
+void PbPageWindow::takeWork()
+{
+    if (_working) {
+        const double t0 = nowMs();
+        pthread_join(_worker, NULL);
+        _working = false;
+        ClearTimer(workPassed);
+        if (nowMs() - t0 > 20)
+            CRLog::info("perf: picture mode: the page being prepared was waited for %.1f ms", nowMs() - t0);
+    }
+    if (_work.askText && _shown.page == _work.from)
+        _shown.text = _work.text;
+    if (!_work.shot.ready)
+        return;
+    // (the settings, the size or the night have changed since: the frame is of no use)
+    if (_work.look.stamp == _stamp && _work.look.night == pbNightMode()) {
+        std::swap(_ahead, _work.shot);
+        if (CRLog::isInfoEnabled())
+            CRLog::info("perf: picture mode: page %d frame %d prepared ahead in %.1f ms%s: page read %.1f, content box %.1f, "
+                        "levelling %.1f (turn %+.2f)", _ahead.page + 1, _ahead.frame, _work.ms, _work.byThread ? " by a thread" : "",
+                        _ahead.readMs, _ahead.boxMs, _ahead.levelMs, _ahead.angle);
+    }
+    _work.shot.ready = false;
+}
+
 void PbPageWindow::armPause()
 {
+    // (a thread is in nobody's way: it begins as soon as the page is on the screen)
     if (main_win->getProps()->getIntDef(PROP_POCKETBOOK_PAGE_PREPARE, 1) != 0)
-        SetWeakTimer("PbPagePrepare", pausePassed, 400);
+        SetWeakTimer("PbPagePrepare", pausePassed, pbPagesByThread() ? 150 : 400);
 }
 
 void PbPageWindow::prepareAhead()
 {
-    if (_adjust || !_shown.ready || _wm->getTopVisibleWindow() != this)
+    if (_working || _adjust || !_shown.ready || _wm->getTopVisibleWindow() != this)
         return;
-    int page, frame;
-    target(_direction, page, frame);
-    if (page < 0 || (_ahead.ready && _ahead.page == page && _ahead.frame == frame && _ahead.stamp == _stamp))
+    const bool kept = _ahead.ready && _ahead.stamp == _stamp;
+    _work.doc = &*_doc;
+    _work.look = look();
+    _work.from = _page;
+    _work.fromFrame = _frame;
+    _work.direction = _direction;
+    _work.keptPage = kept ? _ahead.page : -1;
+    _work.keptFrame = kept ? _ahead.frame : -1;
+    _work.askText = _shown.page == _page && _shown.text < 0;
+    _work.shot.ready = false;
+    _work.done = 0;
+    _work.byThread = pbPagesByThread();
+    if (_work.byThread && startWork())
         return;
-    double t0 = nowMs();
-    drawShot(_ahead, page, frame);
-    // the page after the prepared one is read beside, while this one is on the screen
-    _doc->hintNext(page + _direction);
-    if (CRLog::isInfoEnabled())
-        CRLog::info("perf: picture mode: page %d frame %d prepared ahead in %.1f ms: page read %.1f, content box %.1f, "
-                    "levelling %.1f (turn %+.2f)", page + 1, frame, nowMs() - t0, _doc->readMs, _doc->boxMs,
-                    _doc->levelMs, _ahead.angle);
+    _work.byThread = false;
+    Work::thread(&_work);
+    takeWork();
+}
+
+bool PbPageWindow::pageHasText()
+{
+    if (_shown.page == _page && _shown.text >= 0)
+        return _shown.text != 0;
+    const bool text = _doc->hasText(_page);
+    if (_shown.page == _page)
+        _shown.text = text ? 1 : 0;
+    return text;
+}
+
+PbPageDoc & PbPageWindow::Document::operator*() const
+{
+    if (owner->_working)
+        owner->takeWork();
+    return *doc;
 }
 
 // ------------------------------------------------------------------------------------ drawing
@@ -1087,24 +1271,21 @@ void PbPageWindow::draw()
         _shown.comps = 1;
         _shown.pixels.resize((size_t)W * H);
         _doc->render(_adjPage, view, &_shown.pixels[0], W, H, W);
-        photosOf(_adjPage, &_shown.pixels[0], W, H, 1, _shown.photos);
+        look().photosOf(*_doc, _adjPage, &_shown.pixels[0], W, H, 1, _shown.photos);
         toCanvasDepth(&_shown.pixels[0], _shown.pixels.size(), _wm->getScreen()->getCanvas()->GetBitsPerPixel());
         _shown.ready = false;
         how = "frame being set";
     } else if (!(_shown.ready && _shown.page == _page && _shown.frame == _frame && _shown.stamp == _stamp)) {
+        // (the page wanted may be the one in work: it is waited for, as it is by the document itself)
+        if (_working && !(_ahead.ready && _ahead.page == _page && _ahead.frame == _frame && _ahead.stamp == _stamp))
+            takeWork();
         if (_ahead.ready && _ahead.page == _page && _ahead.frame == _frame && _ahead.stamp == _stamp) {
-            // prepared while the frame before was read: the two buffers change places
-            _shown.pixels.swap(_ahead.pixels);
-            _shown.photos.swap(_ahead.photos);
-            std::swap(_shown.comps, _ahead.comps);
-            _shown.page = _page;
-            _shown.frame = _frame;
-            _shown.stamp = _stamp;
-            _shown.ready = true;
+            // prepared while the frame before was read: the two change places
+            std::swap(_shown, _ahead);
             _ahead.ready = false;
             how = "prepared";
         } else {
-            drawShot(_shown, _page, _frame);
+            look().draw(*_doc, _shown, _page, _frame);
             _frame = _shown.frame;
             drawnNow = true;
             // the next page is read beside while the screen shows this one
@@ -1191,7 +1372,7 @@ void PbPageWindow::draw()
     if (!_adjust && !searching() && !_marks.empty() && isMarked())
         pbDrawRibbon(*canvas, pbRibbonRect(_pageRc, get_screen_dpi()), 0x000000, 0xFFFFFF);
     if (!_adjust && !searching() && pbReturnBarOfPages().isShown()
-            && pbReturnBarOfPages().pageShown(_path, _page, pbReturnBarOfPages().place().page, _doc->pageCount()))
+            && pbReturnBarOfPages().pageShown(_path, _page, pbReturnBarOfPages().place().page, _count))
         pbReturnBarOfPages().draw(*canvas, _pageRc, get_screen_dpi(), lString32::itoa(pbReturnBarOfPages().place().page + 1),
                                   0x000000, 0xFFFFFF);
     if (_adjust)
@@ -1208,15 +1389,15 @@ void PbPageWindow::draw()
     if (CRLog::isInfoEnabled()) {
         if (drawnNow)
             CRLog::info("perf: picture mode: page %d frame %d drawn now in %.1f ms: page read %.1f, content box %.1f, "
-                        "levelling %.1f (turn %+.2f); to the canvas %.1f ms", _page + 1, _frame, t1 - t0, _doc->readMs,
-                        _doc->boxMs, _doc->levelMs, _shown.angle, nowMs() - t1);
+                        "levelling %.1f (turn %+.2f); to the canvas %.1f ms", _page + 1, _frame, t1 - t0, _shown.readMs,
+                        _shown.boxMs, _shown.levelMs, _shown.angle, nowMs() - t1);
         else
             CRLog::info("perf: picture mode: page %d frame %d %s in %.1f ms, to the canvas %.1f ms", _page + 1, _frame,
                         how, t1 - t0, nowMs() - t1);
     }
     if (!_adjust) {
         // the reading statistics time the page as they time a page of a book
-        PbStatsView::pageOfFileShown(_path, _page, _doc->pageCount());
+        PbStatsView::pageOfFileShown(_path, _page, _count);
         armPause();
     }
 }
@@ -1308,7 +1489,7 @@ bool PbPageWindow::adjustHeadTouch(int x, int y)
 void PbPageWindow::adjustHeadPress(int i)
 {
     if (!_adjSplit) {
-        if (i == HEAD_SPLIT && _doc->pageCount() > 1) {
+        if (i == HEAD_SPLIT && _count > 1) {
             // both begin with the frame on the screen
             const int par = _adjPage & 1;
             _adjBoth[par ^ 1] = _adjFrame;
@@ -1360,7 +1541,7 @@ bool PbPageWindow::adjustKey(int command)
 
 void PbPageWindow::adjustParity(int parity)
 {
-    const int page = pbPageOfParity(_page, parity, _doc->pageCount());
+    const int page = pbPageOfParity(_page, parity, _count);
     if (page < 0 || (_adjPage & 1) == parity)
         return;
     _adjBoth[parity ^ 1] = _adjFrame;
@@ -1392,7 +1573,7 @@ void PbPageWindow::drawAdjustPanel(LVDrawBuf * canvas)
         if (words.isNull())
             continue;
         // (a file of one page has nothing to separate)
-        canvas->SetTextColor(!_adjSplit && i == HEAD_SPLIT && _doc->pageCount() < 2 ? 0xAAAAAA : 0x000000);
+        canvas->SetTextColor(!_adjSplit && i == HEAD_SPLIT && _count < 2 ? 0xAAAAAA : 0x000000);
         words->DrawTextString(canvas, rc.left + (rc.width() - words->getTextWidth(text.c_str(), text.length())) / 2,
                               rc.top + (rc.height() - words->getHeight()) / 2, text.c_str(), text.length(), '?', NULL, false);
     }
@@ -1685,7 +1866,7 @@ bool PbPageWindow::onCommand(int command, int params)
     CRLog::info("pages: command %d, %d; page %d frame %d", command, params, _page + 1, _frame);
     PagesJump jump(this, command == MCMD_GO_PAGE_APPLY || command == DCMD_BEGIN || command == DCMD_END
                              || (command >= PB_PAGEVIEW_CMD_PAGE && command <= PB_PAGEVIEW_CMD_LAST)
-                             || (command >= PB_TOC_SAFE_CMD_RANGE && command < PB_TOC_SAFE_CMD_RANGE + _doc->pageCount() + 1));
+                             || (command >= PB_TOC_SAFE_CMD_RANGE && command < PB_TOC_SAFE_CMD_RANGE + _count + 1));
     if (_adjust) {
         if (CRMenu::hasCursor() && adjustKey(command))
             return true;
@@ -1730,7 +1911,7 @@ bool PbPageWindow::onCommand(int command, int params)
             break;
         }
     }
-    if (command >= PB_TOC_SAFE_CMD_RANGE && command < PB_TOC_SAFE_CMD_RANGE + _doc->pageCount() + 1) {
+    if (command >= PB_TOC_SAFE_CMD_RANGE && command < PB_TOC_SAFE_CMD_RANGE + _count + 1) {
         goToPage(command - PB_TOC_SAFE_CMD_RANGE - 1);
         return true;
     }
@@ -1772,7 +1953,7 @@ bool PbPageWindow::onCommand(int command, int params)
         // "Next 10 pages" of a tap zone or a key goes by pages, as in a book (it turned one
         // page or one frame, as "Next page" does)
         if (params > 1)
-            goToPage(_page + params < _doc->pageCount() ? _page + params : _doc->pageCount() - 1);
+            goToPage(_page + params < _count ? _page + params : _count - 1);
         else
             turn(1);
         return true;
@@ -1787,7 +1968,7 @@ bool PbPageWindow::onCommand(int command, int params)
         // of the marks of the status line (the contents of the file)
         LVArray<int> bounds;
         sectionBounds(bounds);
-        const int count = _doc->pageCount();
+        const int count = _count;
         int target = -1;
         for (int i = 0; i < bounds.length(); i++) {
             const int page = (int)((lInt64)bounds[i] * count / 10000);
@@ -1827,7 +2008,7 @@ bool PbPageWindow::onCommand(int command, int params)
         goToPage(0);
         return true;
     case DCMD_END:
-        goToPage(_doc->pageCount() - 1);
+        goToPage(_count - 1);
         return true;
     case PB_QUICK_MENU:
         // the menu of a book: the touch menu with the icons and the page bar where the skin has
@@ -1939,7 +2120,7 @@ bool PbPageWindow::onCommand(int command, int params)
         return true;
     case MCMD_GO_PAGE_APPLY:
         // the page bar of the touch menu and its number box: a page from 1
-        goToPage(params < 1 ? 0 : params > _doc->pageCount() ? _doc->pageCount() - 1 : params - 1);
+        goToPage(params < 1 ? 0 : params > _count ? _count - 1 : params - 1);
         return true;
     case MCMD_DICT:
         // the icon of the touch menu, a key: the first word of the screen (a page without text:
@@ -2033,7 +2214,7 @@ bool PbPageWindow::onCommand(int command, int params)
     // standby...) is the business of the book window, as in the book mode.
     switch (command) {
     case MCMD_LONG_FORWARD:
-        goToPage(_page + 10 < _doc->pageCount() ? _page + 10 : _doc->pageCount() - 1);
+        goToPage(_page + 10 < _count ? _page + 10 : _count - 1);
         return true;
     case MCMD_LONG_BACK:
         goToPage(_page > 10 ? _page - 10 : 0);
@@ -2094,7 +2275,7 @@ int PbPageWindow::markPage()
     // A tester: in the ribbon the bookmark went to the page whose part is at the top of the
     // screen, though most of the screen was the next page. The rows of each page on the screen,
     // as drawRibbon lays the strips out (see screenEnd).
-    const int H = _pageRc.height(), count = _doc->pageCount(), gap = ribbonGap();
+    const int H = _pageRc.height(), count = _count, gap = ribbonGap();
     int best = _page, bestRows = -1, y = 0;
     for (int p = _page; p < count && y < H; p++) {
         PbPageStrip strip;
@@ -2158,7 +2339,7 @@ void PbPageWindow::sectionBounds(LVArray<int> & bounds)
 {
     bounds.clear();
     const std::vector<PbPageTocEntry> & t = toc();
-    const int count = _doc->pageCount();
+    const int count = _count;
     if (count < 1)
         return;
     // The chapters are the entries of the top level; a file that hangs everything under one top
@@ -2186,7 +2367,7 @@ void PbPageWindow::sectionBounds(LVArray<int> & bounds)
 
 lString32 PbPageWindow::progressText(int page, bool tillChapterEnd)
 {
-    const int count = _doc->pageCount();
+    const int count = _count;
     lString32 text = lString32::itoa(page + 1) + U" / ";
     if (tillChapterEnd) {
         LVArray<int> bounds;
@@ -2329,7 +2510,7 @@ void PbPageWindow::drawHead(LVDrawBuf * canvas)
     // The place in the file is given to the view, counted as that of a book is (the page from 0
     // by the number of pages): its own place is that of the empty book it holds, with which the
     // bar of the line was never filled and the percent had to be left out.
-    const int count = _doc->pageCount();
+    const int count = _count;
     const int shown = _adjust ? _adjPage : _page;
     _head->drawPageHeader(canvas, rc, shown, _head->getPageHeaderInfo(), count,
                           count > 0 ? (int)((lInt64)shown * 10000 / count) : 0);
@@ -2344,7 +2525,7 @@ void PbPageWindow::showInfo()
     // debugging, which a text book shows).
     lString8 rows;
     addPropLine(rows, _("Current page"), lString32::itoa(_page + 1));
-    addPropLine(rows, _("Total pages"), lString32::itoa(_doc->pageCount()));
+    addPropLine(rows, _("Total pages"), lString32::itoa(_count));
     int charge = 0;
     bool charging = false;
     if (_wm->getBatteryStatus(charge, charging))
@@ -2360,7 +2541,7 @@ void PbPageWindow::showInfo()
     struct stat st;
     if (stat(UnicodeToUtf8(_path).c_str(), &st) == 0)
         addPropLine(rows, _("File size"), lString32::itoa((unsigned int)st.st_size));
-    addPropLine(rows, _("File format"), lString32(_doc->kind() == PB_PAGEDOC_PDF ? "PDF" : "DjVu"));
+    addPropLine(rows, _("File format"), lString32(_kind == PB_PAGEDOC_PDF ? "PDF" : "DjVu"));
     PbPageSize size;
     if (_doc->pageSize(_page, size) && size.dpi > 0) {
         // in millimetres, as paper is named
@@ -2391,7 +2572,7 @@ void PbPageWindow::showMenu()
     // What belongs to the view of a page. The contents, the bookmarks, the settings, the rotation
     // and the way home are where a book has them, in the menu of the reader; they were rows here.
     lvRect rc = _wm->getScreen()->getRect();
-    lString32 caption = tr(_doc->kind() == PB_PAGEDOC_PDF ? "PDF" : "DjVu");
+    lString32 caption = tr(_kind == PB_PAGEDOC_PDF ? "PDF" : "DjVu");
     OpdsMenu * menu = new OpdsMenu(_wm, caption, rc, false);
     menu->setPanel(true);   // over the page on a large screen, as the settings
     menu->setupRows(true);
@@ -2415,13 +2596,13 @@ void PbPageWindow::showMenu()
     // a file whose page has text (a PDF with text, a DjVu with a text layer) can be read as a
     // book: the text in the fonts of the reader, with the dictionary, the search and the citations
     CRLog::info("pages: list of the view: asking page %d for its text", _page + 1);
-    const bool hasText = _doc->hasText(_page);
+    const bool hasText = pageHasText();
     CRLog::info("pages: list of the view: text %d", hasText ? 1 : 0);
     if (hasText)
         menu->add(PB_PAGEVIEW_CMD_AS_BOOK, tr("View as a book"),
                   tr("The text of the file in the fonts of the reader, from this page"));
     menu->add(PB_PAGEVIEW_CMD_GOTO, tr("Go to page"),
-              tr("Page") + U" " + lString32::itoa(_page + 1) + U" / " + lString32::itoa(_doc->pageCount()));
+              tr("Page") + U" " + lString32::itoa(_page + 1) + U" / " + lString32::itoa(_count));
     menu->add(PB_PAGEVIEW_CMD_INFO, tr("Book info"));
     menu->add(PB_PAGEVIEW_CMD_EXIT, tr("Close the book"));
     activate(_wm, menu);
@@ -2476,7 +2657,7 @@ void PbPageWindow::screenParts(std::vector<ScreenPart> & parts)
     const int H = _pageRc.height();
     if (leafing() == PB_PAGE_LEAF_RIBBON) {
         // as drawRibbon lays the strips out
-        const int count = _doc->pageCount(), gap = ribbonGap();
+        const int count = _count, gap = ribbonGap();
         int y = 0;
         for (int p = _page; y < H && p < count; p++) {
             PbPageStrip strip;
@@ -2804,7 +2985,7 @@ void PbPageWindow::screenEnd(int & page, int & row)
         return;
     }
     // as drawRibbon lays the strips out
-    const int H = _pageRc.height(), count = _doc->pageCount(), gap = ribbonGap();
+    const int H = _pageRc.height(), count = _count, gap = ribbonGap();
     int y = 0;
     for (int p = _page; p < count; p++) {
         PbPageStrip strip;
@@ -2855,7 +3036,7 @@ void PbPageWindow::searchStart(const lString32 & typed)
     if (pattern.empty())
         return;
     const bool was = searching();
-    const int count = _doc->pageCount();
+    const int count = _count;
     _find = pattern;
     _findTyped = shown;
     _findKnown.assign(count, 0);
@@ -2912,7 +3093,7 @@ void PbPageWindow::showFoundList()
         _listPages.clear();
         _listTexts.clear();
         _listMore = false;
-        const int count = _doc->pageCount();
+        const int count = _count;
         const double started = nowMs();
         double shown = 0;
         std::vector<PbPageWord> words;
@@ -3019,7 +3200,7 @@ void PbPageWindow::searchMove(int direction)
     int page = 0, pos = 0, endPage = 0, endPos = 0;
     screenEnd(endPage, endPos);
     StopsOf stops(this);
-    const bool found = PbPageSearchWalk::move(stops, _doc->pageCount(), direction, _page, _frame, endPage, endPos, page,
+    const bool found = PbPageSearchWalk::move(stops, _count, direction, _page, _frame, endPage, endPos, page,
                                               pos);
     // (a progress bar may have stood over the page)
     setDirty();
@@ -3338,7 +3519,7 @@ void PbPageWindow::showMarks(bool goMode)
     PbPageMarksMenu * menu = new PbPageMarksMenu(_wm, rc, goMode);
     // the rows of a screen are known once the skin is laid out
     menu->reconfigure(0);
-    const int count = _doc->pageCount();
+    const int count = _count;
     const int shown = markPage();
     int current = -1;
     for (size_t i = 0; i < _marks.size(); i++) {
@@ -3445,7 +3626,7 @@ void PbPageWindow::showContents()
         titles[i] = end ? UnicodeToUtf8(lString32(_("End"))) : lString8(toc[i].title.c_str());
         memset(&entries[i], 0, sizeof(tocentry));
         entries[i].level = end ? 1 : toc[i].level + 1;
-        entries[i].page = end ? _doc->pageCount() : toc[i].page + 1;
+        entries[i].page = end ? _count : toc[i].page + 1;
         entries[i].position = entries[i].page;
         entries[i].text = const_cast<char *>(titles[i].c_str());
     }

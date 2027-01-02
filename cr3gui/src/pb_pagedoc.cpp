@@ -7,6 +7,7 @@
  * not read the page again.
  */
 #include "pb_pagedoc.h"
+#include "pb_mupdflocks.h"
 #include "pb_color.h"
 
 #include <math.h>
@@ -1109,7 +1110,7 @@ public:
     }
     bool init(const char * path, std::string * error) {
         // the store holds decoded pictures: one photographed page of 12 megapixels is 12 MB in gray
-        _ctx = fz_new_context(NULL, NULL, 48 << 20);
+        _ctx = fz_new_context(NULL, pbMupdfLocks(), 48 << 20);
         if (!_ctx) {
             if (error)
                 *error = "no memory";

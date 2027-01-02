@@ -1,0 +1,18 @@
+# a book closed with the position sync on: the place goes to the server beside, the home screen does not wait for it. SYNC tells how the
+# server answers (kosync_server.py): slow, three seconds late; dead, never. UI_BACKGROUND=1: closed behind the home screen, else on the screen
+wait 5000
+answer 2
+wait 1000
+tap 1300 900
+wait 1500
+tap 1300 900
+wait 1500
+tap 100 200
+key 27
+wait 14000
+#after grep -q "CloseApp" ui.log
+#after ! grep -q "exit 139\|CRASH" ui.log program.log
+#after [ -z "$UI_BACKGROUND" ] || [ "$(grep -o "the files are written in [0-9]*" after/cr3log.log | grep -o "[0-9]*$")" -lt 1500 ]
+#after [ "$SYNC" = dead ] || grep -q "sent beside: HTTP 200" after/cr3log.log
+#after [ "$SYNC" = slow ] || [ -s after/system/state/cr3/kosync.sending ]
+#after [ "$SYNC" = dead ] || [ ! -e after/system/state/cr3/kosync.sending ]

@@ -9,7 +9,7 @@ OUT=$HOME/PBDEV/pdfdjvu/bin
 mkdir -p "$OUT"
 # the sources are copied with LF line ends: the clone may have CRLF
 T=$HOME/PBDEV/pdfdjvu/pdf2book-src; rm -rf "$T"; mkdir -p "$T"
-for f in "$CLONE/cr3gui/src/pb_pdftext.cpp" "$CLONE/cr3gui/src/pb_pdftext.h" "$CLONE/cr3gui/src/pb_jpegpack.h" "$CLONE/cr3gui/src/pb_color.cpp" \
+for f in "$CLONE/cr3gui/src/pb_pdftext.cpp" "$CLONE/cr3gui/src/pb_pdftext.h" "$CLONE/cr3gui/src/pb_jpegpack.h" "$CLONE/cr3gui/src/pb_mupdflocks.h" "$CLONE/cr3gui/src/pb_color.cpp" \
         "$CLONE/cr3gui/src/pb_color.h" "$HERE/pdf2book.cpp"; do
     tr -d '\r' < "$f" > "$T/$(basename "$f")"
 done

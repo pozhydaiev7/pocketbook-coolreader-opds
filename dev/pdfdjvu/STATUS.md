@@ -1,10 +1,16 @@
 # PDF and DjVu: state of the work
 
 **How a book is made since 0.0.9.5-opds-alpha1** (sections below that speak of a progress bar are older): `pb_bookmaker.h`. The program starts itself
-with `--make-book`, a process with one thread of ours that writes `<book>.new`; the program renames it. Up to three seconds nothing is shown,
+with `--make-book`, a process that writes `<book>.new`; the program renames it. Up to three seconds nothing is shown,
 then the window of the waiting. `PB_PDFTEXT_VERSION` and `PB_DJVUTEXT_VERSION` are a part of the name of a kept book: raising one loses the
 place, the bookmarks and the citations of every such book. Measured on InkPad 4, two cores of 1 GHz: a page of photographs 170 ms, a page of text of
 a PDF 20 ms, a page of a DjVu 180 to 270 ms.
+
+**Threads since 0.0.9.5-opds-alpha2.** The pages of a PDF are read by a thread for every core (`pb_pdftext.cpp`, `Pages`, `readPages`; `PB_THREADS=n pdf2book`): the book
+has to be the same byte for byte by any number of them, so nothing in the first pass may look at another page (what does, `hangingBefore`, is mended in
+`pbPdfToBook`). The next page of the picture mode is drawn by a thread (`pb_pageview.cpp`, `Work`): use the document through `_doc` alone, which waits for the thread, and ask
+what a menu or the status line wants (`_count`, `_kind`, `pageHasText`) without it. Every context of MuPDF is made with `pbMupdfLocks()`. A thread sleeps with the
+reader unless a hard timer runs.
 
 Branch `master` since the release `0.0.8-opds` (2026-11-23); before it the branch `pdf-djvu`, test builds `0.0.8-opds-alphaN`. The plan the owner approved on 2026-11-18 is
 `PLAN.ru.md` (Russian, as he reads it). This file is the short English state: what is decided,
