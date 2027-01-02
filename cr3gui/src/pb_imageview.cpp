@@ -458,3 +458,8 @@ bool PbImageWindow::onCommand(int command, int params)
         return true;
     }
 }
+
+void pbGrayToCanvas(LVDrawBuf * canvas, const lvRect & rc, std::vector<unsigned char> & gray)
+{
+    grayToCanvas(canvas, rc, gray);
+}

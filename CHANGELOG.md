@@ -1,5 +1,56 @@
 # Changelog
 
+## 0.0.9.5-opds-alpha1 — 2027-01-02
+
+Issue 7 of the repository, and what the owner saw while it was looked into. Measured on InkPad 4 before the work (80 pages of a PDF
+with photographs 13.4 s, a DjVu of 120 pages 22.0 s); **not run on a reader yet**.
+
+- **A large PDF or DjVu stopped the program while its book was made** (a tester: ten minutes for a DjVu of 30 MB, and once the program was
+  gone; the owner: a DjVu hung, Home was pressed, and the program was gone without a line about it). The work was done by the program
+  itself, which answered nothing meanwhile. It is done by **a process of its own** now (`pb_bookmaker.h`): the program started once
+  more with `--make-book`, which tells how far it is through a pipe, takes the blame when memory runs out (`oom_score_adj`) and dies with
+  its parent. To stop it is to kill it, 10 to 15 ms on InkPad 4.
+  - Ready within three seconds (`PB_BOOK_SOON_MS`): opened as ever. Longer: the first page of the file, pale, and a window with the sign of a
+    long work, the percent, the time left and a cross (`WaitWindow`).
+  - The cross while a file is being opened: the book that was open before, or out of the program. Over the pages of the file ("View as a
+    book"): back to the same page. Home, another book, the end of the program: the work is stopped; the same file again begins it anew.
+  - Until the book is there nothing counts as open (`pbNothingOpen`): no history, no page for the firmware, no last book.
+  - The book is written as `.new` and gets its name when it is whole; what a stopped work has left is swept away. A file no book can be made
+    of is shown as the original from then on.
+- **The pictures of such a book are packed as plain JPEG** (`pb_jpegpack.h`). MuPDF writes a progressive one: the same pixels, several times
+  slower (5.4 s of the 13.4); the file of the book is 5 to 15 % larger for it. On the PC a PDF of 70 MB 1.73 -> 1.19 s, DjVu files of 30 MB 4.9 -> 3.5
+  and 5.6 -> 4.1 s, the text and every pixel of the pictures the same (11 files). Two pages of a DjVu are decoded ahead and not one: 22.0 -> 19.8 s on InkPad 4, the same book.
+  - Tried and not taken: a light copy of the file made first (longer than the book itself), JPEG decoded straight to gray (a few hundredths,
+    other pixels), fewer looks at the pages of a DjVu (may lose a picture), the library djvu-rs 1.0.0 (slower on pages of text).
+- **The way back after a jump** (issue 7): a plate "To page 123" with a cross at the bottom of the page (`pb_returnbar.h`). After a link there was
+  a window with small arrows, and no page could be turned under it. After a link the plate stays; after the slider, the contents, a page typed,
+  a bookmark, a citation, the beginning and the end it goes when three pages have been turned. Over the pages of a PDF and a DjVu too. By keys:
+  Back, and a long Back to close it.
+- **The log goes on from one start to the next** (`InitCREngineLog`, `keepLogFile`). It was begun anew at every start, and the copy of the run
+  before was made for the name `*.txt` alone, while the log is `cr3log.log`: the lines of a fault were gone when the program was started again.
+  A new start writes a line, with a word when the run before did not end by itself; at 2 MB the log becomes `cr3log.prev.log`.
+- Without a touch screen and with a key map of one's own, the keys of a panel (OK, Back, the arrows) did nothing: a header of the system gives
+  the same names other numbers (`PB_KEY`).
+- **A fall at the exit** when a book was closed just as the automatic update check was due, five seconds after the first page: its timer
+  outlived the window it reads the settings of. So did the timers of the clock in the status line and of the standby, and a key let go after
+  "Close book". Older than this version; found by the new scripts.
+- A part of the screen that is not as wide as the page was shown from the left edge of the page when the program does not write to the
+  canvas itself (`drawStretch`, 8 bits of gray). Nothing was shown so before; the new window was, on screens of 600x800.
+- On a screen of 16 levels of gray the last column of the screen, and of every part of it drawn anew, was black (`Draw4Bits`).
+- **The power key** was taken for any other key of the program: the SDK brings a header of the system with other numbers for the same names
+  (116 for 1). It is left to the firmware, as it was meant to be (`PB_KEY`).
+- Found by the review of the code, all of them rare: the window of the waiting drew over the cover of the standby; a book that was made and could
+  not be kept was made again and again; the cross did nothing when the book before was gone, and nothing was open when neither of the two could be
+  read (the program ends); a book ready in the second before Home was thrown away; the cover of the power-off screen could be that of the
+  book before; the plate went, or stayed, by the number of a page after the letters were made larger. With the log on the program could fall as it closed itself.
+- With an orientation of their own for the pages of PDF and DjVu, a book or a file tapped in the library was turned at the first touch only.
+- The menu of a bookmark and of a citation was headed "Empty slot".
+- **Declined**: the pages of an FB2 counted by characters, in the status line and in the statistics (a second count of pages beside that of the
+  screen, and a third one for PDF and DjVu; "Words read" of a period does not depend on the font).
+- Emulator: `links`, `returnpages`, `returnkinds`, `keys_return`, `bookwait` and its kin, `bookkills` (the work stopped at 48 moments), `exitlate`
+  (every timer due between the end of the windows and EVT_EXIT); its clock does not run ahead while a process of the program works,
+  a wait until a moment ends when it should, and the way back to the screen is EVT_FOREGROUND alone, as on a reader.
+
 ## 0.0.9.4-opds — 2027-01-02
 
 The release: the code of `0.0.9.4-opds-alpha5` with the version of the release. Test builds: `alpha1`, `alpha2`, `alpha4` and `alpha5`

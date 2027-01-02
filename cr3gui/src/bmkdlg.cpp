@@ -193,7 +193,9 @@ void CRBookmarkMenu::showContextMenu()
 		_contextMenu[2].text = (char *)_("Bookmark name");
 		_contextMenu[3].text = (char *)_("Delete bookmark");
 	}
-	pbPopup(_wm, _contextMenu, _goToMode ? DCMD_BOOKMARK_GO_N : DCMD_BOOKMARK_SAVE_N, item->getLabel(), handle_contextMenu);
+	pbPopup(_wm, _contextMenu, _goToMode ? DCMD_BOOKMARK_GO_N : DCMD_BOOKMARK_SAVE_N,
+	        // (the label of every row is that of an empty one, a bookmark is drawn over it)
+	        item->getBookmark() ? lString32(_("Bookmarks")) : item->getLabel(), handle_contextMenu);
 }
 
 /// A bookmark is being set in the selected place of the list. The window of the book asks for its
@@ -382,7 +384,7 @@ void CRCitesMenu::showContextMenu()
         _cites_contextMenu[2].text = (char *)_("Comment");
         _cites_contextMenu[3].text = (char *)_("Delete citation");
     }
-    pbPopup(_wm, _cites_contextMenu, DCMD_BOOKMARK_GO_N, item->getLabel(), handle_citesContextMenu);
+    pbPopup(_wm, _cites_contextMenu, DCMD_BOOKMARK_GO_N, lString32(_("Citations")), handle_citesContextMenu);
 }
 
 void CRCitesMenu::handleContextMenu(int index)

@@ -11,9 +11,11 @@
 #include "mainwnd.h"
 #include "opds/opdsmenu.h"
 #include "pb_marknames.h"
+#include "pb_returnbar.h"
 #ifdef CR3_PAGEDOC
 #include "pb_pageview.h"
 #include "pb_pdfbook.h"
+#include "pb_bookmaker.h"
 #endif
 #ifdef POCKETBOOK_PRO
 #include "pb_kosync.h"
@@ -495,7 +497,8 @@ void PbQuotes::go(CRGUIWindowManager * wm)
                 return;
         }
 #ifdef CR3_PAGEDOC
-        if (PbPageWindow::instance != NULL)
+        // (a book that is being made anew is opened when it is there)
+        if (PbPageWindow::instance != NULL || pbBookWaitShown())
             return;
 #endif
 #ifdef POCKETBOOK_PRO
@@ -517,10 +520,12 @@ void PbQuotes::go(CRGUIWindowManager * wm)
         return;
     }
     // "Back by a link" returns to the place that was read
+    PbJumpWatch jump(view, true);
     view->savePosToNavigationHistory();
     if (!place.isNull())
         view->goToBookmark(place);
     else
         view->doCommand(DCMD_GO_POS, (int)((lInt64)quote.percent * view->GetFullHeight() / 10000));
+    jump.done();
     wm->update(true);
 }

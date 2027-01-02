@@ -1,0 +1,22 @@
+# the pages of a PDF lie on their side; a DjVu opened from there is made a book: the screen is turned back for it at once (the window of the
+# waiting took the turn for itself, and the book was opened lying). Zone 1: the file manager
+wait 5000
+tap 100 200
+wait 2500
+tap mc.pdf
+wait 6000
+shot 01pages
+tap 100 200
+wait 2500
+tap big.djvu
+wait 6000
+expect @close
+shot 02wait
+gone @close
+wait 3000
+shot 03book
+quit
+#light 01pages 03book
+#after [ "$(grep -c " turned 0 -> 1" ui.log)" = 1 ]
+#after [ "$(grep -c " turned 1 -> 0" ui.log)" = 1 ]
+#after ! grep -q "exit 139\|CRASH" ui.log program.log

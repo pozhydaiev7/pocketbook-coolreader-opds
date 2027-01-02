@@ -4036,6 +4036,26 @@ msgstr "За дотиком"
 msgid "By a long tap"
 msgstr "За довгим дотиком"
 
+#: ../src/pb_returnbar.cpp
+msgid "To page $1"
+msgstr "На стор. $1"
+
+#: ../src/pb_bookmaker.cpp
+msgid "Making the book..."
+msgstr "Книжка готується..."
+
+#: ../src/pb_bookmaker.cpp
+msgid "Less than a minute left"
+msgstr "Залишилося менше хвилини"
+
+#: ../src/pb_bookmaker.cpp
+msgid "About $1 min left"
+msgstr "Залишилося близько $1 хв"
+
+#: ../src/cr3pocketbook.cpp
+msgid "No book could be made of this file, it is shown as it is."
+msgstr "Не вдалося зробити книжку з цього файлу, його показано як оригінал."
+
 #: ../src
 msgid "Go to the note"
 msgstr "Перейти"

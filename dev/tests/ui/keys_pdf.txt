@@ -107,7 +107,9 @@ wait 1200
 shot 15menu
 key 10
 wait 1200
-wait 6000
+wait 4000
+gone @close
+wait 3000
 shot 16book
 key 26
 wait 1200

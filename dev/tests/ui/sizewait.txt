@@ -1,0 +1,11 @@
+# the window of the waiting on a screen of any size: whole, also after its parts are drawn again
+wait 5000
+shot 1first
+wait 8000
+shot 2later
+quit
+#after python3 -I $HERE/frame.py 1first
+#after python3 -I $HERE/frame.py 2later
+#after ! same 1first 2later
+#after python3 -I $HERE/edge.py 1first 2later
+#after ! grep -q "exit 139" ui.log

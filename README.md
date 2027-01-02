@@ -22,6 +22,7 @@ What this version has over the CoolReader it comes from:
 - **StarDict and XDXF dictionaries,** a word looked up in several dictionaries at once.
 - **Reading position sync** with KOReader and other readers.
 - **Reading statistics:** by book, by day, by month and for all time.
+- **The way back after a jump.** After a link, the slider, the contents, a bookmark or a citation a button at the bottom of the page leads back to where you were reading; the pages are turned as usual meanwhile.
 - **Footnotes at the bottom of the page** in EPUB, not only in FB2, **or over the page:** a tap on the mark of a note shows its text in a window.
 - **Colour on colour screens:** covers, illustrations, PDF and DjVu, and a color of your choice for the text.
 - **Right-to-left books:** Arabic, Hebrew and Persian, with pages turned from right to left.
@@ -69,7 +70,7 @@ of [dderugin/pocketbook-coolreader](https://github.com/dderugin/pocketbook-coolr
 Since 0.0.8-opds.
 
 - **The file as it is.** A PDF or a DjVu, also one inside a zip, is shown page by page as the file has it: the view for scanned and photographed books. You choose the scale (whole page, page width, the content without the margins, or automatic, where every page is levelled by itself, which helps with crooked scans) and the way the pages are turned (a page at once, by frames, or as a ribbon).
-- **The file as a book.** A PDF with text and a DjVu with a text layer open as an ordinary book: in your font and size, with hyphenation, the dictionary, citations, bookmarks and search. Headings, the contents, tables, pictures and footnotes are carried over; running titles and page numbers are left out. The book is made when the file is opened for the first time, which takes a while for a big file; after that it opens at once.
+- **The file as a book** (a large one shows its first page, the percent and a cross while it is prepared). A PDF with text and a DjVu with a text layer open as an ordinary book: in your font and size, with hyphenation, the dictionary, citations, bookmarks and search. Headings, the contents, tables, pictures and footnotes are carried over; running titles and page numbers are left out. The book is made when the file is opened for the first time, which takes a while for a big file; after that it opens at once.
 - **From one view to the other.** The first item of the main menu, *View as the original* or *View as a book*, changes the view and keeps your place. The same can be put on a tap zone.
 - **Everything a book has.** In the original view the tap zones, the touch menu, the status line, the contents, bookmarks, *Go to page* and the dictionary (tap a word of the page) work as in a book. The main menu has the same rows; those that cannot work over a picture of a page are gray.
 - **Night mode and gestures over the pages** (since 0.0.8.4). With *Display settings → Inverse display* on, the pages are shown inverted with their status line, as the page of a book is; the photographs and drawings of a PDF stay as they are, a cover or a photograph that takes the whole page too (since 0.0.9.3). A vertical swipe sets the front light as over a book (*Control settings → Front Light Swipes*); *Forward by 10 Pages*, *Back by 10 Pages* and *Toggle status bar* of a tap zone or a key work as over a book; *Book info* has the sections of a book.
@@ -245,7 +246,7 @@ That build was published as a binary only. Its changes are re-implemented here f
 
 ### Other changes
 
-- **Debugging.** Logging is off by default. *Settings → Debugging* turns the log on and off on the device, with the level *Info* or *Error*. The log is `/mnt/ext1/cr3log.log`; the log of the previous run is kept as `cr3log.prev.log`. Turning the debugging off deletes both.
+- **Debugging.** Logging is off by default. *Settings → Debugging* turns the log on and off on the device, with the level *Info* or *Error*. The log is `/mnt/ext1/cr3log.log`; it goes on from one start of the program to the next, and its older half is `cr3log.prev.log` (2 MB each at the most). Turning the debugging off deletes both.
 - **The font of the menus** (since 0.0.9.4): size and style, in *Font settings*. The size stays within what can be read and what fits the screen.
 - **Font chosen by a sample** (since 0.0.7.1): the lists of the font face, the font size and the font weight have a sample under them, a sentence with every letter of the alphabet drawn with the value tapped. The value chosen is set when the list is left.
 - **Text windows** (the manual, *Key functions*, *Book information*): pages are turned by the tap zones and swipes of the book.

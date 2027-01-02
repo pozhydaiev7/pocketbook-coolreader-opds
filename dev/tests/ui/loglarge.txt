@@ -1,0 +1,7 @@
+# a log of more than two megabytes is put aside, the new one begins anew
+wait 4000
+quit
+#after grep -q "the first line of an old log" after/cr3log.prev.log
+#after ! grep -q "the first line of an old log" after/cr3log.log
+#after grep -q "the log of a new start" after/cr3log.log
+#after ! grep -q "did not end by itself" after/cr3log.log

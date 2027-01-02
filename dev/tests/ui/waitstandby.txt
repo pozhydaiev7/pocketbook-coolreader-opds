@@ -1,0 +1,21 @@
+# the program goes to its standby while a book is made: nothing is drawn over the cover, a touch brings the window back, then the book
+wait 4500
+expect @close
+shot 01wait
+wait 62000
+shot 02standby
+wait 4000
+shot 03standby
+tap 700 900
+wait 2500
+gone @close
+wait 3000
+shot 05book
+quit
+#light 05book
+#after same 02standby 03standby
+#after ! same 01wait 02standby
+#after ! same 03standby 05book
+#after ! same 01wait 05book
+#after ! ls after/system/state/cr3/pages | grep -q "\.new\|\.tmp\|\.bin"
+#after ! grep -q "exit 139\|CRASH" ui.log program.log

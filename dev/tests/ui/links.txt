@@ -1,4 +1,6 @@
-# a footnote of a book: the bar of the links, to the note and back
+# a link of a book: to the note, the pages are turned there, the plate at the bottom leads back (issue 7; the first tap opens the panel
+# of the links, the second one is on the link, and shows the note); its cross takes it away;
+# a page typed brings the plate too, and it goes by itself when three pages have been turned
 wait 5000
 tap 1300 900
 wait 700
@@ -9,19 +11,76 @@ wait 700
 tap 1300 900
 wait 900
 shot 01page
+absent @return
 tap 200 200
 wait 1500
-shot 02bar
-tap 426 40
+tap 181 747
+wait 1500
+tap @go
+wait 1500
+expect @return
+shot 02there
+tap 1300 900
+wait 900
+tap 1300 900
+wait 900
+tap 1300 900
+wait 900
+tap 1300 900
+wait 900
+expect @return
+shot 03turned
+tap @return
+wait 1500
+absent @return
+shot 04back
+tap 200 200
+wait 1500
+tap 181 747
+wait 1500
+tap @go
+wait 1500
+tap @noreturn
 wait 1200
-shot 03left
+absent @return
+shot 05closed
 tap 702 900
 wait 700
 tap 702 1528
 wait 1200
-shot 04number
 type 100
 wait 1500
-shot 05page100
+expect @return
+shot 06page100
+tap 702 900
+wait 700
+tap 702 1528
+wait 1200
+type 120
+wait 1500
+expect @return
+shot 07page120
+tap @return
+wait 1500
+absent @return
+shot 08back
+tap 702 900
+wait 700
+tap 702 1528
+wait 1200
+type 100
+wait 1500
+tap 1300 900
+wait 900
+tap 1300 900
+wait 900
+expect @return
+tap 1300 900
+wait 900
+absent @return
+shot 09gone
 quit
+#after same 01page 04back
+#after same 05closed 08back
+#after ! same 02there 03turned
 #after ! grep -q "exit 139" ui.log

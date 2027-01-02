@@ -1,0 +1,20 @@
+# the file opened from the file manager goes while its book is made: the book before it is shown again and is read on
+wait 4500
+tap 1300 900
+wait 1500
+shot 01page
+tap 100 200
+wait 2500
+tap big.djvu
+wait 14000
+absent @close
+shot 02back
+tap 1300 900
+wait 1500
+shot 03next
+quit
+#after same 01page 02back
+#after ! same 02back 03next
+#after grep -q "lab.fb2" after/system/state/cr3/.cr3hist
+#after ! ls after/system/state/cr3/pages | grep -q "\.new\|\.tmp\|\.bin"
+#after ! grep -q "exit 139\|CRASH" ui.log program.log

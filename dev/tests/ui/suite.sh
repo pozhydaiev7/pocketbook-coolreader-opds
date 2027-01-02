@@ -17,7 +17,7 @@ NIGHT='background.color.default=0x000000\nfont.color.default=0xFFFFFF\n'; export
 library() {
     bash $D/library.sh
     [ -z "$UI_BOOK" ] && return    # the scripts of the manager count the rows of the folder: no other books in it
-    for f in alice.mobi alice-kf8.mobi alice.html mc.pdf long.fb2; do [ -f $B/$f ] && cp $B/$f Books/; done
+    for f in alice.mobi alice-kf8.mobi alice.html mc.pdf long.fb2 ${BIG:+big.djvu}; do [ -f $B/$f ] && cp $B/$f Books/; done
     cp $R/dev/pdfdjvu/samples/diag-* Books/
 }
 # name|script|book|settings|variables of run.sh
@@ -54,7 +54,8 @@ features)
     echo "dictlist|dictlist|cr3-test-pictures.epub||DICT=1"; echo 'dictlist-all|dictlist|cr3-test-pictures.epub|cr3.pocketbook.dictionary=all:\ncr3.pocketbook.dict.multi=sd:/mnt/ext1/system/dictionaries/long/test.ifo@sd:/mnt/ext1/system/dictionaries/long/test2.ifo\n|DICT=2'; echo 'notes|notes|notes.fb2|crengine.footnotes=0\n|NOTES=1'; echo "notes2|notes2|notes.epub||NOTES=1"
     K='app.tapzone.action.tap.1=PB_SET_BOOKMARK\napp.tapzone.action.tap.3=PB_UNSET_BOOKMARK\n'; G='cr3.pocketbook.files.start=2\ncr3.pocketbook.files.simple=2\ncr3.pocketbook.pages.newfile=0\napp.tapzone.action.tap.1=PB_FILE_MANAGER\n'
     echo "marksign|marksign|lab.fb2|$K|"; echo "marksign-pdf|marksign|mc.pdf|${K}cr3.pocketbook.pages.newfile=0\n|"
-    echo "orient|orient|Pdf/book.fb2|${G}cr3.pocketbook.pages.orientation=1\n|PDF2=1"; echo "recent|recent|Pdf/book.fb2|${G}app.tapzone.action.tap.long.3=RECENT_BOOKS\n|PDF2=1"
+    echo "orient|orient|Pdf/book.fb2|${G}cr3.pocketbook.pages.orientation=1\n|PDF2=1"; echo "handturn|handturn|Pdf/book.fb2|${G}cr3.pocketbook.pages.orientation=1\n|PDF2=1 LIMIT=150"
+    echo "waitorient|waitorient|Pdf/book.fb2|cr3.pocketbook.files.start=2\ncr3.pocketbook.files.simple=2\napp.tapzone.action.tap.1=PB_FILE_MANAGER\napp.tapzone.action.tap.3=PB_PDF_PAGES\ncr3.pocketbook.pages.orientation=1\n|PDF2=1 BIG=1 LIMIT=220 CRLOG=INFO"; echo "recent|recent|Pdf/book.fb2|${G}app.tapzone.action.tap.long.3=RECENT_BOOKS\n|PDF2=1"
     M='app.tapzone.action.tap.1=PB_SET_BOOKMARK\napp.tapzone.action.tap.3=BOOKMARKS\n'
     echo "marktoggle|marktoggle|lab.fb2|$M|"; echo "marktoggle-pdf|marktoggle|mc.pdf|${M}cr3.pocketbook.pages.newfile=0\n|"
     echo "recentout|recentout|Pdf/book.fb2|${G}app.tapzone.action.tap.long.3=RECENT_BOOKS\n|PDF2=1"; echo 'comment|comment|paper.epub|app.tapzone.action.tap.3=CITES_LIST\n|PAPER=1'
@@ -68,7 +69,11 @@ features)
     W="window.status.clock=0\n"; B="background.image.filename=tx_green_wall.jpg\ncr3.pocketbook.paper.strength=10\n"; echo "paperbg|paperbg|cr3-test-pictures.epub|$W|TEXTURES=1 CRLOG=INFO"
     echo "paperbig|paperbig|cr3-test-pictures.epub|${W}cr3.pocketbook.paper.strength=10\n|TEXTURES=big CRLOG=INFO LIMIT=170"; BT="background.image.filename=a photo 12.jpg\\ncr3.pocketbook.paper.strength=10\\n"; echo "paperturn|paperturn|lab.fb2|$W$BT|TEXTURES=big"; echo "paperside|paperturn|lab.fb2|$W${BT}cr3.pocketbook.orientation=1\\n|TEXTURES=big UI_KEEP_TURN=1"; echo "paperscreen|paperturn|lab.fb2|$W${BT/a photo 12/g screen}|TEXTURES=big"; Q="${W}background.image.filename=cr_test.jpg\ncr3.pocketbook.paper.strength="; echo "paperforce0|paperforce|cr3-test-pictures.epub|${Q}0\n|FORCE=0@0"; echo "paperforce1|paperforce|cr3-test-pictures.epub|${Q}1\n|FORCE=4@20"; echo "paperforce5|paperforce|cr3-test-pictures.epub|${Q}5\n|FORCE=30@90"; echo "paperforce|paperforce|cr3-test-pictures.epub|${Q}10\n|FORCE=60@200"; echo "fontcolor|fontcolor|lab.fb2|window.status.clock=0\n|UI_COLOR=1"; echo "fontgray|fontgray|lab.fb2|window.status.clock=0\nfont.color.default=0x00666666\n|"; echo "papershow4|papershow|cr3-test-pictures.epub|$W$B|UI_DEPTH=4"; echo "papercolour|papershow|cr3-test-pictures.epub|$W$B|UI_COLOR=1"; echo "papershow|papershow|cr3-test-pictures.epub|$W$B|"; echo "papergone|paperplain|lab.fb2|${W}background.image.filename=gone.jpg\n|"; echo "paperpdf|paperpdf|mc.pdf|$W${B}cr3.pocketbook.pages.newfile=0\n|CRLOG=INFO"; echo "paper2|paperplain|lab.fb2|$W$B|UI_DEPTH=2"
     echo "marks|marks|solovki.epub||"; echo 'quote|quote|paper.epub||PAPER=1'; echo 'paper|paper|paper.epub|window.status.pos.page.publisher=1\n|CRLOG=INFO PAPER=1'
-    echo "links|links|solovki.epub||"
+    echo "links|links|solovki.epub||"; echo "links-low|links|solovki.epub|window.status.line=1\nwindow.status.clock=0\n|"; echo "returnkinds|returnkinds|lab.fb2|app.tapzone.action.tap.1=GO_LAST\napp.tapzone.action.tap.3=GO_FIRST\napp.tapzone.action.tap.long.1=BOOKMARKS\n|"; echo "returnpages|returnpages|mc.pdf|app.tapzone.action.tap.1=GO_PAGE\ncr3.pocketbook.pages.newfile=0\n|"
+    V="BIG=1 CRLOG=INFO LIMIT=220"; echo "bookwait|bookwait|big.djvu||$V"; echo "bookwaitpace|bookwaitpace|big.djvu||$V"; echo "bookfail|bookfail|big.djvu||$V FAILS=dies"; echo "bookfail-word|bookfail|big.djvu||$V FAILS=word"; echo "waitnosrc|waitnosrc|diag-elements.djvu||$V FAILS=nosrc"; echo "waitgone|waitgone|big.djvu||$V FAILS=gone"; echo "waithanded|waithanded|big.djvu||$V FAILS=handed"; echo "waitzipgone|waitzipgone|diag-elements.djvu.zip||$V FAILS=zipgone"; echo "waitzipgone-color|waitzipgone|diag-elements.djvu.zip||$V FAILS=zipgone UI_COLOR=1"
+    for s in gone:waitgoneback lost:waitlost; do echo "${s#*:}|${s#*:}|lab.fb2|app.tapzone.action.tap.1=PB_FILE_MANAGER\ncr3.pocketbook.files.start=2\ncr3.pocketbook.files.simple=2\n|$V FAILS=${s%:*}"; done
+    echo "waitstandby|waitstandby|diag-elements.djvu|crengine.display.standby=1\n|CRLOG=INFO LIMIT=150 FAILS=slow"; echo "returnfont|returnfont|lab.fb2|app.tapzone.action.tap.1=GO_LAST\napp.tapzone.action.tap.7=ZOOM_OUT\napp.tapzone.action.tap.9=ZOOM_IN\n|"; echo "keypower|keypower|lab.fb2||CRLOG=TRACE" echo "logcut|logcut|lab.fb2||CRLOG=INFO OLDLOG=cut"; echo "loglarge|loglarge|lab.fb2||CRLOG=INFO OLDLOG=large"; echo "bookwaitx|bookwaitx|big.djvu||$V UI_BACKGROUND=1"; echo "bookwaitx-screen|bookwaitx|big.djvu||$V"; echo "bookwaitx-color|bookwaitx|big.djvu||$V UI_COLOR=1 UI_BACKGROUND=1"
+    echo "bookwaitback|bookwaitback|lab.fb2|app.tapzone.action.tap.1=PB_FILE_MANAGER\ncr3.pocketbook.files.start=2\ncr3.pocketbook.files.simple=2\n|$V"; echo "bookwaitpages|bookwaitpages|big.djvu|app.tapzone.action.tap.1=PB_PDF_PAGES\ncr3.pocketbook.pages.newfile=0\ncr3.pocketbook.pages.text=0\n|$V"
     echo "quotes|quotes|cr3-test-pictures.epub||QUOTES=1 CRLOG=INFO"; echo "quotes2|quotes2|cr3-test-pictures.epub||QUOTES=1 CRLOG=INFO"
     echo "quotes4|quotes4|diag-elements.pdf||QUOTES=1 CRLOG=INFO"; echo "quotes5|quotes5|cr3-test-pictures.epub||QUOTES=1"
     P='cr3.pocketbook.pages.newfile=0\ncr3.pocketbook.pages.text=0\n'; L="${P}cr3.pocketbook.pages.scale=3\ncr3.pocketbook.pages.last.line=1\n"
@@ -97,18 +102,22 @@ formats)
     echo 'f-pdf|pages|mc.pdf|cr3.pocketbook.pages.newfile=0\n|'; echo 'pdf1|pdf1|mc.pdf|cr3.pocketbook.pages.newfile=0\n|';;
 screens)
     C="cr3.pocketbook.opds.default=0\ncr3.pocketbook.opds.catalog.0.url=http://127.0.0.1:$PORT/opds\n"
-    for d in 2 4 8 32; do echo "wait$d|wait|long.fb2|$C|UI_DEPTH=$d UI_FRAMES=1"; done; echo "layout|layout|long.fb2||UI_FRAMES=1";;
+    for d in 2 4 8 32; do echo "wait$d|wait|long.fb2|$C|UI_DEPTH=$d UI_FRAMES=1"; done; echo "layout|layout|long.fb2||UI_FRAMES=1"
+    for z in "600x800 pb62x" "600x800 default" "758x1024 pb626fw5" "1072x1448 pb740fw5" "1264x1680 pb740fw5" "1872x1404 pb740fw5"; do for d in 8 4; do set -- $z; echo "sizewait-$1-$2-$d|sizewait|big.djvu||BIG=1 LIMIT=120 UI_DEPTH=$d UI_SIZE=$1 SKIN=$2"; echo "sizeplate-$1-$2-$d|sizeplate|lab.fb2|app.tapzone.action.tap.1=GO_LAST\n|UI_DEPTH=$d UI_SIZE=$1 SKIN=$2"; done; done;;
 keys)
     K='UI_NO_TOUCH=1 UI_SIZE=758x1024 SKIN=pb626fw5'; KM='cr3.pocketbook.mainmenu.item.1=SEARCH\n'
-    for s in set opds screens quote; do echo "keys_$s|keys_$s|lab.fb2||$K"; done; echo "keys_search|keys_search|lab.fb2|$KM|$K"; echo "keys_note|keys_note|notes.fb2|crengine.footnotes=0\ncr3.pocketbook.mainmenu.item.1=GO_LINK\n|$K NOTES=1"
+    for s in set opds screens quote; do echo "keys_$s|keys_$s|lab.fb2||$K"; done; echo "keys_search|keys_search|lab.fb2|$KM|$K"; echo "keys_note|keys_note|notes.fb2|crengine.footnotes=0\ncr3.pocketbook.mainmenu.item.1=GO_LINK\n|$K NOTES=1"; echo "keys_bookwait|keys_bookwait|big.djvu||$K BIG=1 CRLOG=INFO LIMIT=120"; echo "keys_return|keys_return|notes.fb2|crengine.footnotes=0\ncr3.pocketbook.mainmenu.item.1=GO_LINK\n|$K NOTES=1"
     for s in book marks; do echo "keys_$s|keys_$s|pg1342.epub||$K"; done; echo "keys_picture|keys_picture|cr3-test-pictures.epub||$K"
     echo "keys_pdf|keys_pdf|mc.pdf|cr3.pocketbook.pages.newfile=0\n$KM|$K"; echo "keys_panels|keys_panels|mc.pdf|cr3.pocketbook.pages.newfile=0\n|$K"
     for s in files long; do echo "keys_$s|keys_$s||cr3.pocketbook.files.start=2\ncr3.pocketbook.files.simple=2\n|$K SD=1"; done;;
-exits) for i in $(seq 10 69); do echo "exit-$i|notekind|kinds/usual.fb2.zip||KINDS=1"; done;;   # a fault of the last moment comes once in a hundred
+exits) for i in $(seq 10 69); do echo "exit-$i|notekind|kinds/usual.fb2.zip||KINDS=1"; done
+    for v in "" " UI_COLOR=1" " UI_BACKGROUND=1" " UI_NO_TOUCH=1"; do n=$(echo $v | tr -dc a-zA-Z); echo "exitlate$n|exitlate|lab.fb2|app.tapzone.action.tap.1=PB_QUIT\n|UI_TIMERS_AT_EXIT=1$v"; echo "exitwait$n|bookwaitx|big.djvu||BIG=1 CRLOG=INFO LIMIT=90 UI_TIMERS_AT_EXIT=1$v"; done;;   # a fault of the last moment comes once in a hundred
 skins) python3 -I $D/skins.py $W/skins; cat $W/skins/list;;
+bookkills) python3 -I $D/bookkills.py $W/bookkills; cat $W/bookkills/list;;
 fontends) python3 -I $D/fontends.py $W/fontends; cat $W/fontends/list;;
 crawl) python3 -I $D/crawl.py $W/crawl > /dev/null; for f in $W/crawl/c-*.txt; do echo "$(basename $f .txt)|$f|cr3-test-pictures.epub||"; done;;
 esac; done; } | grep "^${ONLY:-}" > $W/list
+bash $D/mkbig.sh
 [ -f $B/long.fb2 ] || python3 -I - $B/lab.fb2 $B/long.fb2 <<'PY'
 import re, sys     # a book of seven thousand pages: the text of lab.fb2 seventy times
 t = open(sys.argv[1], 'rb').read(); i = t.index(b'>', t.index(b'<body')) + 1; j = t.index(b'</body>')
@@ -120,7 +129,7 @@ trap 'kill $S1 $S2 2> /dev/null' EXIT
 [ $mode != day ] && while IFS='|' read -r n s b e v; do echo "$n-n|$s|$b|$NIGHT${e/user=tester/user=tester-n}|$v"; done < $W/list >> $W/runs
 pass() { xargs -d '\n' -P $1 -I{} bash -c 'one "$1"' _ {} < $2 | tee $3; }
 # the names of the runs ($2) that did not end well by their output ($1): no line with "exit 0", or lines "FAIL" under theirs
-bad() { awk 'NR == FNR { split($0, a, "|"); all[a[1]]; next } /: .*exit |: no book/ { n = $1; sub(/:$/, "", n); if (/exit 0|no book/) delete all[n] }
+bad() { awk 'NR == FNR { split($0, a, "|"); all[a[1]]; next } !/^FAIL/ && /: .*exit |: no book/ { n = $1; sub(/:$/, "", n); if (/exit 0|no book/) delete all[n] }
     /FAIL/ { all[n] } END { for (n in all) print n }' $2 $1 | sort; }
 : > $W/nothing
 pass ${AT_ONCE:-16} $W/runs $W/result

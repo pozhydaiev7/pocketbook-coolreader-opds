@@ -143,8 +143,9 @@ to connect the reader before touching `D:`; never delete anything on the reader 
 himself); after the install give him exact steps with the names of the menu items in Russian.
 
 The log of the program on the reader: *Настройки → Отладка* writes
-`system/share/cr3/crlog.ini`; the log is `/mnt/ext1/cr3log.log` (the previous run:
-`cr3log.prev.log`), drive root on the PC. Timing lines start with `perf:`; lines `step:` tell the
+`system/share/cr3/crlog.ini`; the log is `/mnt/ext1/cr3log.log`, drive root on the PC. It goes on
+from one start to the next (a line `=== the log of a new start`, which also tells when the run before did not end by
+itself); at 2 MB it becomes `cr3log.prev.log`. Timing lines start with `perf:`; lines `step:` tell the
 memory, threads and open files of the program at its key moments, and
 `python -I dev/tools/analyze_cr3log.py cr3log.prev.log cr3log.log` shows what grows from one
 repetition of a scenario to the next, copies of the program, slow places and errors. The log must

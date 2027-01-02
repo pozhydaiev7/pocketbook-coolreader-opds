@@ -1,0 +1,6 @@
+# the log goes on from the run before, and says that it did not end by itself
+wait 4000
+quit
+#after grep -q "the last thing it did" after/cr3log.log
+#after grep -q "the log of a new start.*did not end by itself" after/cr3log.log
+#after test ! -e after/cr3log.prev.log

@@ -9,6 +9,7 @@
  * out as a picture; the paragraphs cut by a page break are joined; the book is written.
  */
 #include "pb_djvutext.h"
+#include "pb_jpegpack.h"
 #include "pb_color.h"
 
 #include <math.h>
@@ -898,22 +899,31 @@ public:
     std::vector<bool> formulaCut;   // by the number of the place: the picture is made
     std::vector<Cut> cuts;  // by the number of the picture
     std::vector<Inline> inlines;    // the formulas inside lines, by the number in their marks
-    ddjvu_page_t * deck;    // the page being decoded ahead
-    int deckNo;
+    // The pages being decoded ahead, each in a thread of the library. With one of them the second core of the reader stood
+    // idle while this thread looked at a page and packed its pictures. Measured on InkPad 4, 120 pages: one 22.0 s, two
+    // 19.8, four 19.1.
+    enum { AHEAD = 2 };
+    ddjvu_page_t * deck[AHEAD];
+    int deckNo[AHEAD];
     bool dumping;
     bool colour;            // a colour screen: what has colour is packed in colour
 
     Translator() : binaries(NULL), fz(NULL), body(0), leading(0), blockTop(0), blockBottom(0), cover(false),
-                   pictures(0), formulas(0), deck(NULL), deckNo(-1), dumping(getenv("PB_DJVUTEXT_DUMP") != NULL),
+                   pictures(0), formulas(0), dumping(getenv("PB_DJVUTEXT_DUMP") != NULL),
                    colour(false)
     {
         memset(&stats, 0, sizeof(stats));
+        for (int i = 0; i < AHEAD; i++) {
+            deck[i] = NULL;
+            deckNo[i] = -1;
+        }
     }
     ~Translator()
     {
         // before the document goes (the member djvu is released after this)
-        if (deck)
-            ddjvu_page_release(deck);
+        for (int i = 0; i < AHEAD; i++)
+            if (deck[i])
+                ddjvu_page_release(deck[i]);
         if (fz)
             fz_drop_context(fz);
     }
@@ -1472,7 +1482,7 @@ public:
         fz_try(fz) {
             pix = fz_new_pixmap_with_data(fz, comps == 3 ? fz_device_rgb(fz) : fz_device_gray(fz), w, h, NULL, 0,
                                           w * comps, (unsigned char *)gray);
-            packed = fz_new_buffer_from_pixmap_as_jpeg(fz, pix, fz_default_color_params, quality, 0);
+            packed = packJpeg(fz, pix, quality);
             length = fz_buffer_storage(fz, packed, &data);
         }
         fz_always(fz) {
@@ -1491,19 +1501,48 @@ public:
         return ok;
     }
 
+    bool isAhead(int number) const
+    {
+        for (int i = 0; i < AHEAD; i++)
+            if (deck[i] != NULL && deckNo[i] == number)
+                return true;
+        return false;
+    }
+
+    /// The page decoded ahead, which the caller releases; NULL: it is none of them.
+    ddjvu_page_t * pageAhead(int number)
+    {
+        for (int i = 0; i < AHEAD; i++)
+            if (deck[i] != NULL && deckNo[i] == number) {
+                ddjvu_page_t * page = deck[i];
+                deck[i] = NULL;
+                deckNo[i] = -1;
+                return page;
+            }
+        return NULL;
+    }
+
     /// Decodes a page and cuts out of it what is drawn in the places with no text. The page is
     /// looked at on a small picture of it first: most places are the blank end of a chapter.
-    void takePictures(int number, int nextNumber, const std::vector<Place> & places, size_t from, size_t to,
-                      std::vector<Item> & found)
+    void takePictures(int number, const std::vector<Place> & places, size_t from, size_t to, std::vector<Item> & found)
     {
         const double t0 = nowMs();
-        ddjvu_page_t * page = deck != NULL && deckNo == number ? deck : ddjvu_page_create_by_pageno(djvu.doc, number);
-        if (deck != NULL && deckNo != number)
-            ddjvu_page_release(deck);
-        // the page that will be wanted after this one starts being decoded now, in a thread of
-        // the library: on the second core of the reader, while this one is looked at
-        deck = nextNumber >= 0 ? ddjvu_page_create_by_pageno(djvu.doc, nextNumber) : NULL;
-        deckNo = nextNumber;
+        ddjvu_page_t * page = pageAhead(number);
+        if (!page)
+            page = ddjvu_page_create_by_pageno(djvu.doc, number);
+        // the pages that will be wanted after this one start being decoded now, while this one is looked at
+        size_t next = to;
+        for (int i = 0; i < AHEAD; i++) {
+            if (deck[i] == NULL && next < places.size()) {
+                // (the one kept in the other place is decoded already)
+                while (next < places.size() && isAhead(places[next].page))
+                    next++;
+                if (next < places.size()) {
+                    deckNo[i] = places[next].page;
+                    deck[i] = ddjvu_page_create_by_pageno(djvu.doc, deckNo[i]);
+                }
+            }
+        }
         if (!page)
             return;
         while (!ddjvu_page_decoding_done(page))
@@ -2369,7 +2408,8 @@ public:
         }
         fputs("</FictionBook>\n", out);
         stats.bytes = ftell(out);
-        const bool ok = ferror(out) == 0;
+        // (a card with no room left: the pictures are cut short without a word otherwise)
+        const bool ok = ferror(out) == 0 && (!binaries || ferror(binaries) == 0);
         if (fclose(out) != 0 || !ok || rename(temp.c_str(), bookPath) != 0) {
             unlink(temp.c_str());
             return false;
@@ -2466,7 +2506,7 @@ bool pbDjvuToBook(const char * djvuPath, const char * bookPath, PbDjvuTextProgre
             if (progress && !progress(context, 200 + (int)((long)at * 800 / (places.size() + 1)), 1000))
                 reason = "stopped";
             else
-                t.takePictures(n, to < places.size() ? places[to].page : -1, places, at, to, found);
+                t.takePictures(n, places, at, to, found);
             at = to;
         }
         t.placePictures(found);

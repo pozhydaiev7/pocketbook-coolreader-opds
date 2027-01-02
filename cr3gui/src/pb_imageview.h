@@ -55,4 +55,7 @@ private:
     float _pinchStart, _pinchNow;
 };
 
+/// Gray bytes (255 is white) of a part of the screen to a canvas of any depth; they are changed.
+void pbGrayToCanvas(LVDrawBuf * canvas, const lvRect & rc, std::vector<unsigned char> & gray);
+
 #endif

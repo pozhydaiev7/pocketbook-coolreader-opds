@@ -48,6 +48,7 @@
 #ifdef CR3_PAGEDOC
 #include "pb_pageview.h"
 #include "pb_pdfbook.h"
+#include "pb_bookmaker.h"
 #include "pb_imageview.h"
 #endif
 #include "pb_toclist.h"
@@ -63,6 +64,7 @@
 #include "pb_notes.h"
 #include "pb_popup.h"
 #include "pb_ribbon.h"
+#include "pb_returnbar.h"
 #include <stdarg.h>
 #include <algorithm>
 #include <vector>
@@ -184,6 +186,16 @@ bool forcePartialUpdates;
 bool forceFullUpdates;
 bool useDeveloperFeatures;
 bool isStandByMode = false;
+
+// The number the firmware gives for a key. A header of the system (linux/input.h, which the SDK brings by hwconfig.h) names the keys
+// too, with numbers of its own: in this file KEY_BACK is 158 and KEY_POWER 116, and the reader sends 27 and 1. The power key was taken for
+// any other key of the program because of it, and is left to the firmware again.
+#ifdef IV_KEY_BACK
+#define PB_KEY(name) IV_KEY_##name
+#else
+#define PB_KEY(name) KEY_##name
+#endif
+
 bool ignoreNextTouchRelease = false;
 bool isTouchMenuVisible = false;
 int TM_lastDragPage = 0;
@@ -228,6 +240,10 @@ static int cr_oriantations[4] = {
 // fbreadr180 (fbreader modification by SciFiFan, JAW, GrayNM, Antuanelli,
 // Version 0.11.3
 static const int angles_measured[] = { 19, 24, 29, 33, 38, 43, 47, 50, 52, 55, 57 };
+
+// The window of the book is gone: the program is closing itself, and EVT_EXIT has not come yet. A timer due in between leaves
+// it alone (main_win still points to where it was).
+static bool pbBookWindowGone = false;
 
 static void translate_timer();
 static void rotate_timer();
@@ -404,7 +420,7 @@ static bool pbStaleInput(int type, int par1)
         drop = pbStaleTouch;
         break;
     case EVT_KEYPRESS:
-        if (par1 == KEY_POWER)
+        if (par1 == PB_KEY(POWER))
             return false;
         if (!fresh)
             pbStaleKey = par1;
@@ -1497,6 +1513,14 @@ static const struct {
     { "@KA_abou", MCMD_ABOUT, 0}
 };
 
+static bool pbReturnKey(bool isLong);
+
+// A PDF or a DjVu was opened and its book is being made (pb_bookmaker.h). Nothing is open then: the book window holds the book
+// before it, or none, and neither the firmware nor the files of the program are told of it.
+static bool pbNothingOpen = false;
+// the file that was open before; empty: the program was started for the one that is waited for
+static lString32 pbWaitBefore;
+
 class CRPocketBookWindowManager : public CRGUIWindowManager
 {
 private:
@@ -1697,6 +1721,9 @@ public:
     bool onKeyPressed( int key, int flags )
     {
         CRLog::trace("CRPocketBookWindowManager::onKeyPressed(%d, %d)", key, flags);
+        // without a touch screen: Back uses the plate that leads back after a jump, a long Back closes it
+        if (key == PB_KEY(BACK) && CRMenu::keysOnly() && pbReturnKey(flags != 0))
+            return true;
         if (pbGlobals->isTranslateTimerRunning()) {
             CRGUIAcceleratorTableRef accTable = _accTables.get("dict");
             if (!accTable.isNull()) {
@@ -1925,14 +1952,14 @@ void handle_LinksContextMenu(int index)
 void Draw4Bits(LVDrawBuf & src, lUInt8 *dest, int x, int y, int w, int h)
 {
     lUInt8 * line = src.GetScanLine(y);
-    int limit = x + w -1;
+    const int end = x + w;
     int scanline = (w + 1)/2;
 
     for (int yy = 0; yy < h; yy++) {
         int sx = x;
         for (int xx = 0; xx < scanline; xx++) {
             dest[xx] = line[sx++] & 0xF0;
-            if (sx < limit)
+            if (sx < end)       // (the last pixel of a row of an even width was left black: a line at the right edge)
                 dest[xx] |= (line[sx++] >> 4);
         }
         line += src.GetRowSize();
@@ -2149,7 +2176,9 @@ void CRPocketBookScreen::drawStretch(int x, int y, int w, int h)
         Stretch(_buf4bpp, IMAGE_GRAY4, w, h, (w + 1)/2, x, y, w, h, 0);
     } else {
         PbVfpGuard guard("Stretch of gray");
-        Stretch(_front->GetScanLine(y), m_bpp, w, h, _front->GetRowSize(), x, y, w, h, 0);
+        // (from the column x on: update() gives multiples of four, whole bytes at every depth. It was the first column always,
+        // right for the whole rows that were shown this way until a window of its own width was)
+        Stretch(_front->GetScanLine(y) + x * m_bpp / 8, m_bpp, w, h, _front->GetRowSize(), x, y, w, h, 0);
     }
 }
 
@@ -2333,8 +2362,7 @@ bool CRPocketBookScreen::shiftCanvasUp(int dy, int coveredFrom)
 // compares what Stretch() has put on the canvas with the bytes the direct way would write
 void CRPocketBookScreen::checkDirect(icanvas * cv, int x, int y, int w, int h)
 {
-    // The last column is left out: Draw4Bits() does not fill the last pixel of a row of an
-    // even width, so Stretch() shows it black.
+    // (the last column is not compared: one pixel of a row says nothing of the way the rows are laid out)
     int cols = w - 1;
     if (cols <= 0 || h <= 0)
         return;
@@ -2440,7 +2468,7 @@ static const char * pbPagePrepareState = PB_PREPARE_NONE;
 
 static void page_prepare_timer()
 {
-    if (CRPocketBookWindowManager::instance != NULL)
+    if (!pbBookWindowGone && CRPocketBookWindowManager::instance != NULL)
         CRPocketBookWindowManager::instance->preparePage();
 }
 
@@ -2611,7 +2639,7 @@ static struct { bool down, given, sending; int x, y; float apart; } pbHeld = { f
 
 static void pbLongTapTimer()
 {
-    if (!pbHeld.down || pbFirmwareDialogOn())
+    if (!pbHeld.down || pbBookWindowGone || pbFirmwareDialogOn())
         return;
     pbHeld.down = false;
     CRLog::info("a long tap the firmware has not told of");
@@ -2703,7 +2731,7 @@ static CRGUIWindow * pbClockWindow(int shows = PGHDR_CLOCK)
 static void pbClockTimer()
 {
     pbClockDue = 0;
-    if (!exiting && CRPocketBookWindowManager::instance != NULL)
+    if (!exiting && !pbBookWindowGone && CRPocketBookWindowManager::instance != NULL)
         CRPocketBookWindowManager::instance->clockTick();
 }
 
@@ -2718,7 +2746,7 @@ static void pbClockArm(bool input)
     if (pbClockDue != 0 && now >= pbClockDue - 61000000LL && now < pbClockDue + 5000000LL)
         return;
     pbClockDue = 0;
-    if (exiting || isStandByMode || pbBackgroundAt != 0 || !pbClockWanted())
+    if (exiting || pbBookWindowGone || isStandByMode || pbBackgroundAt != 0 || !pbClockWanted())
         return;
     // the seconds of the minute are the same in every time zone
     int ms = 60200 - (int)((now / 1000) % 60000);
@@ -2743,7 +2771,7 @@ static void pbClockCancel()
 static void pbChargeWatchTimer()
 {
     // (from the background and from the standby the program comes back with the page drawn anew)
-    if (exiting || isStandByMode || pbBackgroundAt != 0 || CRPocketBookWindowManager::instance == NULL)
+    if (exiting || pbBookWindowGone || isStandByMode || pbBackgroundAt != 0 || CRPocketBookWindowManager::instance == NULL)
         return;
     if (IsCharging() > 0 || !CRPocketBookWindowManager::instance->statusLineAgain())
         pbChargeWatchArm();
@@ -4492,6 +4520,8 @@ public:
 static void translate_timer()
 {
     CRLog::trace("translate_timer()");
+    if (pbBookWindowGone)
+        return;
     pbGlobals->translateTimerExpired();
     CRPocketBookWindowManager::instance->onCommand(PB_CMD_TRANSLATE, 0);
 }
@@ -5109,6 +5139,28 @@ protected:
                 pbDrawRibbon(*_wm->getScreen()->getCanvas(), pbRibbonRect(page, pbScreenDpi()), _docview->getTextColor(),
                              _docview->getBackgroundColor());
             }
+            // the way back after a jump (pb_returnbar.h)
+            PbReturnBar & bar = pbReturnBarOfBook();
+            if (bar.isShown() && bar.pageShown(_docview->getNavigationPath(), _docview->getCurPage(), pbReturnPage(_docview),
+                                                   _docview->getPageCount())) {
+                // (after a new layout the place under the one just reached may be on this page too)
+                int to = pbReturnPage(_docview);
+                while (to >= 0 && to == _docview->getCurPage()) {
+                    bar.drop(to);
+                    to = pbReturnPage(_docview);
+                }
+                if (!bar.isShown()) {
+                    // (nothing to go back to)
+                } else if (to < 0) {
+                    bar.close();
+                } else {
+                    lvRect page = _wm->getScreen()->getRect();
+                    if (_docview->getPageheaderPosition() == 2)
+                        page.bottom -= _docview->getPageHeaderHeight();
+                    bar.draw(*_wm->getScreen()->getCanvas(), page, pbScreenDpi(), _docview->pageNumberText(to),
+                             _docview->getTextColor(), _docview->getBackgroundColor());
+                }
+            }
             // the page is timed for the reading statistics when it has gone to the screen
             if (!isStandByMode)
                 pbStatsPagePending = true;
@@ -5137,8 +5189,21 @@ protected:
         return res;
     }
 
+    virtual bool placeOf( const lString32 & name, lvRect & rc, lString32 & names )
+    {
+        return pbReturnBarOfBook().placeOf(name, rc, names) || V3DocViewWin::placeOf(name, rc, names);
+    }
+
     virtual bool onClientTouch(lvPoint &pt, CRGUITouchEventType evType)
     {
+        PbReturnBar::Part pressed;
+        if (pbReturnBarOfBook().touch(pt, evType == CRTOUCH_DOWN, evType == CRTOUCH_UP, pressed)) {
+            if (pressed != PbReturnBar::NONE) {
+                touchPointing = 0;
+                returnBar(pressed);
+            }
+            return true;
+        }
         // TOUCH DOWN
         if( evType == CRTOUCH_DOWN ) {
             finger1.start.x = pt.x;
@@ -5264,8 +5329,8 @@ protected:
                                 pbPopup(_wm, link_contextMenu, MCMD_GO_LINK, lString32(_("Link")), handle_LinksContextMenu);
                                 return true;
                             } else {
-                                _docview->goLink( m_link );
-                                return showLinksDialog(true);
+                                followLink(m_link);
+                                return true;
                             }
                         }
                     }
@@ -5351,6 +5416,17 @@ protected:
     }
 public:
     static CRPocketBookDocView * instance;
+    /// The plate that leads back: used or closed.
+    void returnBar(PbReturnBar::Part part)
+    {
+        if (part == PbReturnBar::BACK)
+            pbReturnBack(_docview);
+        else
+            pbReturnBarOfBook().close();
+        setDirty();
+        _wm->postEvent(new CRGUIUpdateEvent(false));
+    }
+
     CRPocketBookDocView( CRGUIWindowManager * wm, lString32 dataDir )
         : V3DocViewWin( wm, dataDir ), _bm3x3(NULL), _toc(NULL), _tocLength(0), _dictDlg(NULL), _rotatetimerset(false),
         _lastturn(true), _gsUpright(0), _gsCandidate(-1), _gsCount(0), _gsEvents(false),
@@ -5416,6 +5492,9 @@ public:
     // page, so it stays here.
     void tellFirmwarePage()
     {
+        // (a file whose book is being made: the book window holds the one before it, or none)
+        if (pbNothingOpen)
+            return;
 #ifdef CR3_PAGEDOC
         // the picture mode: the book window holds no book, the page is that of the PDF or DjVu file
         if (PbPageWindow::instance != NULL)
@@ -5429,7 +5508,8 @@ public:
     void quitTellFirmware()
     {
         // a book closed before the pause that makes its power-off cover was over
-        pbCoverMake();
+        if (!pbNothingOpen)
+            pbCoverMake();
         tellFirmwarePage();
     }
 
@@ -5473,6 +5553,10 @@ public:
 
     bool onCommand(int command, int params)
     {
+        // a jump made by the reader: the slider, the contents, a page typed, a bookmark, the beginning and the end
+        PbJumpWatch jump(_docview, command == MCMD_GO_PAGE_APPLY || command == MCMD_GO_PERCENT_APPLY || command == DCMD_GO_PAGE
+                                       || command == DCMD_BEGIN || command == DCMD_END || command == DCMD_BOOKMARK_GO_N
+                                       || command > PB_TOC_SAFE_CMD_RANGE);
 #ifdef POCKETBOOK_PRO
         // "Close book": the files are written, then the home screen; the firmware is told the
         // page behind it
@@ -5684,8 +5768,10 @@ public:
                 params = 1;
             if (params > _docview->getPageCount())
                 params = _docview->getPageCount();
-            if (V3DocViewWin::onCommand( command, params ))
+            if (V3DocViewWin::onCommand( command, params )) {
+                jump.done();    // (the page is drawn here, with the plate)
                 _wm->update(true);
+            }
             if (_toc)
                 freeContents() ;
             return true;
@@ -5891,9 +5977,10 @@ public:
             return true;
         case MCMD_GO_LINK:
             if (!m_link.empty()) {
-                _docview->goLink(m_link);
+                const lString32 link = m_link;
                 m_link.clear();
-                return showLinksDialog(true);
+                followLink(link);
+                return true;
             }
             return showLinksDialog(false);
         case PB_CMD_MP3:
@@ -5969,11 +6056,18 @@ public:
         return V3DocViewWin::onCommand( command, params );
     }
 
-    /// "Go to" of a footnote shown over the page
+    /// To the place of a link, of a footnote shown over the page too; the plate leads back (pb_returnbar.h).
     void followLink(const lString32 & link)
     {
-        if (_docview->goLink(link))
-            showLinksDialog(true);
+        bool gone;
+        {
+            PbJumpWatch watch(_docview, true, true);
+            gone = _docview->goLink(link);
+        }
+        if (gone) {
+            setDirty();
+            _wm->postEvent(new CRGUIUpdateEvent(false));
+        }
     }
 
     bool showLinksDialog(bool backPreffered)
@@ -6233,6 +6327,12 @@ public:
     virtual ~CRPocketBookDocView()
     {
         instance = NULL;
+        pbBookWindowGone = true;
+#ifdef POCKETBOOK_PRO
+        // The timer of the automatic update check reads the settings of this window. The window is closed before the firmware
+        // sends EVT_EXIT, and a timer due between the two (five seconds after the first page) found it gone: a fall at the exit.
+        PbOta::instance().shutdown();
+#endif
         if (_dictDlg != NULL)
             delete _dictDlg;
         if (m_bmFromSkin) {
@@ -6800,12 +6900,14 @@ static bool pbDictCrKeyboard()
 
 static void rotate_timer()
 {
-    CRPocketBookDocView::instance->onRotateTimer();
+    if (CRPocketBookDocView::instance != NULL)
+        CRPocketBookDocView::instance->onRotateTimer();
 }
 
 static void paused_rotate_timer()
 {
-    CRPocketBookDocView::instance->onPausedRotation();
+    if (CRPocketBookDocView::instance != NULL)
+        CRPocketBookDocView::instance->onPausedRotation();
 }
 
 static void gsensor_timer()
@@ -9062,10 +9164,10 @@ static void loadPocketBookKeyMaps(CRGUIWindowManager & winman)
 {
     // the panels of buttons (keymaps.ini, [panel]): a key map of the user, or one made before them, has no such table
     static const int panelKeys[] = {
-        KEY_OK, 0, MCMD_OK, 0,              KEY_BACK, 0, MCMD_CANCEL, 0,        KEY_MENU, 0, MCMD_CANCEL, 0,
-        KEY_LEFT, 0, PB_CMD_LEFT, 0,        KEY_RIGHT, 0, PB_CMD_RIGHT, 0,
-        KEY_UP, 0, MCMD_SCROLL_BACK, 0,     KEY_DOWN, 0, MCMD_SCROLL_FORWARD, 0,
-        KEY_PREV, 0, DCMD_PAGEUP, 0,        KEY_NEXT, 0, DCMD_PAGEDOWN, 0,
+        PB_KEY(OK), 0, MCMD_OK, 0,              PB_KEY(BACK), 0, MCMD_CANCEL, 0,        PB_KEY(MENU), 0, MCMD_CANCEL, 0,
+        PB_KEY(LEFT), 0, PB_CMD_LEFT, 0,        PB_KEY(RIGHT), 0, PB_CMD_RIGHT, 0,
+        PB_KEY(UP), 0, MCMD_SCROLL_BACK, 0,     PB_KEY(DOWN), 0, MCMD_SCROLL_FORWARD, 0,
+        PB_KEY(PREV), 0, DCMD_PAGEUP, 0,        PB_KEY(NEXT), 0, DCMD_PAGEDOWN, 0,
         0
     };
     if (winman.getAccTables().get("panel").isNull())
@@ -9702,9 +9804,15 @@ int InitDoc(const char *exename, char *fileName)
         // that book. Any other PDF or DjVu file (or an archive with one) is shown by the picture
         // mode: its window stands over the book window, which holds no book then.
         lString32 pdfBook;
-        if ( PbPageWindow::isPageFile( lString32(fileName) ) && pbPdfBookFor( lString32(fileName), pdfBook )
+        bool waits = false;
+        if ( PbPageWindow::isPageFile( lString32(fileName) ) && pbPdfBookFor( lString32(fileName), pdfBook, waits )
                 && main_win->loadDocument( pdfBook ) ) {
             // read as a book
+        } else if ( waits ) {
+            // its book is being made: nothing is open until it is there
+            pbNothingOpen = true;
+            pbWaitBefore.clear();
+            pbBookWaitShow( wm, lString32(fileName), PB_WAIT_OPEN );
         } else if ( PbPageWindow::isPageFile( lString32(fileName) ) ) {
             if ( !PbPageWindow::open( wm, lString32(fileName) ) ) {
                 printf("Cannot open file %s\n", fileName);
@@ -10213,7 +10321,7 @@ void stopStandByTimer();
 void restartStandByTimer();
 void enterStandByMode() {
 
-    if( isStandByMode )
+    if( isStandByMode || pbBookWindowGone )
         return;
 
     // the page is not read while the device is in standby
@@ -10310,7 +10418,8 @@ static void pbPerfLog(const char * what, long long start)
     // settings have just been changed lays the book out at once: with the log on, a font size
     // chosen in its list was applied under the settings menu, with the wait icon left on the menu
     // (InkPad 4, 2026-11-17), while without the log the book is laid out when it is shown again.
-    int page = main_win != NULL && main_win->getDocView()->IsRendered() ? main_win->getDocView()->getCurPage() + 1 : 0;
+    // (an event that closed the program has no book any more)
+    int page = main_win != NULL && !pbBookWindowGone && main_win->getDocView()->IsRendered() ? main_win->getDocView()->getCurPage() + 1 : 0;
     CRLog::info("perf: %s: total %.1f ms, to screen %.1f: page draw %.1f, stats %.1f, battery %.1f, compare %.1f, "
                 "blit %.1f, %s %.1f, other %.1f; updates %d, page %d, processor %d MHz; engine: %d paragraphs "
                 "formatted in %.1f ms, %d pictures drawn in %.1f, %d scaled from a buffer in %.1f%s%s%s",
@@ -10379,6 +10488,9 @@ static void pbCoverArm()
 static void pbCoverMake()
 {
     if (!pbCoverPending || pbGlobals == NULL || main_win == NULL)
+        return;
+    // the file that is open by its name is not open yet: the cover would be that of the book before it (pbOpenedTold asks anew)
+    if (pbNothingOpen)
         return;
     pbCoverPending = false;
     ClearTimer(pbCoverTimer);
@@ -10540,6 +10652,11 @@ static int pbCloseMenusOverBook()
     CRPocketBookWindowManager * wm = CRPocketBookWindowManager::instance;
     if (wm == NULL)
         return 0;
+#ifdef CR3_PAGEDOC
+    // (the window that waits for a book is no menu: it goes on, pbBookWaitBack)
+    if (pbBookWaitShown())
+        return 0;
+#endif
     int closed = 0;
     if (isTouchMenuVisible && CRPocketBookQuickMenuWindow::instance != NULL) {
         CRPocketBookQuickMenuWindow::instance->SelfCloseNoUpdate();
@@ -10826,13 +10943,44 @@ static bool pbHandBookToRunningCopy(const char * book)
 
 // The book another start of the program was made for is opened in this copy, the way the first
 // file is opened (InitDoc). False, with the reason: what was open is open again.
+/// The Back key over a page with the plate that leads back (pb_returnbar.h): uses it, a long press closes it. False: there is none.
+static bool pbReturnKey(bool isLong)
+{
+    CRGUIWindow * top = CRPocketBookWindowManager::instance->getTopVisibleWindow();
+    const PbReturnBar::Part part = isLong ? PbReturnBar::CROSS : PbReturnBar::BACK;
+#ifdef CR3_PAGEDOC
+    if (PbPageWindow::instance != NULL) {
+        if (top != PbPageWindow::instance || !pbReturnBarOfPages().isShown())
+            return false;
+        PbPageWindow::instance->returnBar(part == PbReturnBar::BACK);
+        return true;
+    }
+#endif
+    if (top != CRPocketBookDocView::instance || !pbReturnBarOfBook().isShown())
+        return false;
+    CRPocketBookDocView::instance->returnBar(part);
+    return true;
+}
+
 void pbFollowLink(const lString32 & link)
 {
     if (CRPocketBookDocView::instance != NULL)
         CRPocketBookDocView::instance->followLink(link);
 }
 
-static bool pbOpenHandedBook(const lString32 & fn, const char * & why)
+static void pbTellBookOpened();
+
+/// A book is open: the firmware learns which one the task shows now; the cover for the power-off logo.
+static void pbOpenedTold(const lString32 & file)
+{
+    pbTellTaskBook(file, main_win->getDocView()->getTitle());
+    if (pbCoverKeyStored() != pbCoverKey()) {
+        pbCoverPending = true;
+        pbCoverArm();
+    }
+}
+
+static bool pbOpenHandedFile(const lString32 & fn, const char * & why)
 {
     CRPocketBookWindowManager * wm = CRPocketBookWindowManager::instance;
     if (wm == NULL || main_win == NULL) {
@@ -10846,8 +10994,15 @@ static bool pbOpenHandedBook(const lString32 & fn, const char * & why)
 #ifdef BACKGROUND_CACHE_FILE_CREATION
     wm->cancelCacheSwap();
 #endif
-    const lString32 before = pbGlobals->getFileName();
+    lString32 before = pbGlobals->getFileName();
     LVDocView * view = main_win->getDocView();
+#ifdef CR3_PAGEDOC
+    if (pbBookWaitShown()) {
+        // another book instead of the one that is being made: that one was never open
+        before = pbWaitBefore;
+        pbBookWaitDrop("another book is opened");
+    }
+#endif
     // What was read here is kept: the position of the book, or the page of the PDF or DjVu file
     // (the window of its pages goes, as for a book of the list of the recent ones). The page was
     // told to the firmware when this copy left the screen.
@@ -10867,13 +11022,22 @@ static bool pbOpenHandedBook(const lString32 & fn, const char * & why)
         pbGlobals->setFileName(path);
 #ifdef CR3_PAGEDOC
         lString32 pdfBook;
-        if (PbPageWindow::isPageFile(path) && pbPdfBookFor(path, pdfBook) && main_win->loadDocument(pdfBook))
+        bool waits = false;
+        if (PbPageWindow::isPageFile(path) && pbPdfBookFor(path, pdfBook, waits) && main_win->loadDocument(pdfBook))
             opened = true;
-        else if (PbPageWindow::isPageFile(path))
+        else if (waits) {
+            // opened by pbBookWaitDone() when its book is made; until then nothing is told to anybody
+            pbNothingOpen = true;
+            pbWaitBefore = before;
+            pbBookWaitShow(wm, path, PB_WAIT_OPEN);
+            return true;
+        } else if (PbPageWindow::isPageFile(path))
             opened = PbPageWindow::open(wm, path);
         else
 #endif
             opened = main_win->loadDocument(path);
+        if (opened)
+            pbNothingOpen = false;
         if (attempt == 0 && !opened)
             why = "the file is not opened";
         else if (attempt == 1)
@@ -10881,14 +11045,86 @@ static bool pbOpenHandedBook(const lString32 & fn, const char * & why)
     }
     if (!opened)
         return false;
-    // the firmware learns which book the task shows now; the cover for the power-off logo
-    pbTellTaskBook(fn, view->getTitle());
-    if (pbCoverKeyStored() != pbCoverKey()) {
-        pbCoverPending = true;
-        pbCoverArm();
-    }
+    pbOpenedTold(fn);
     return true;
 }
+
+static bool pbOpenHandedBook(const lString32 & fn, const char * & why)
+{
+    const bool opened = pbOpenHandedFile(fn, why);
+#ifdef CR3_PAGEDOC
+    // instead of a file that was waited for, and neither this one nor the one before it opens: there is nothing to show
+    if (!opened && pbNothingOpen && !pbBookWaitShown())
+        CRPocketBookWindowManager::instance->postCommand(MCMD_QUIT, 0);
+#endif
+    return opened;
+}
+
+#ifdef CR3_PAGEDOC
+/// The file that was waited for is not read: the book that was open before it again, or out of the program.
+static void pbWaitGoBack()
+{
+    CRPocketBookWindowManager * wm = CRPocketBookWindowManager::instance;
+    const lString32 before = pbWaitBefore;
+    const char * why = "";
+    const bool opened = !before.empty() && pbOpenHandedFile(before, why);
+    if (!opened && pbNothingOpen) {
+        // (the program closes as by "Close book"; nothing was open, and nothing is told of it)
+        CRLog::info("nothing is open: the program ends%s%s", before.empty() ? "" : ", the book before is not opened: ", why);
+        wm->postCommand(MCMD_QUIT, 0);
+        return;
+    }
+    wm->update(true);
+    if (opened)
+        pbTellBookOpened();
+}
+
+void pbBookWaitDone(const lString32 & path, PbBookWaitKind kind, bool made)
+{
+    CRPocketBookWindowManager * wm = CRPocketBookWindowManager::instance;
+    if (!made) {
+        // (it is not tried at every opening; "View as a book" of the menu tries again)
+        PbPageWindow::setMode(path, PB_PAGE_MODE_PAGES);
+        pbMessageLater(ICON_INFORMATION, "CoolReader", _("No book could be made of this file, it is shown as it is."), 4000);
+    }
+    if (kind == PB_WAIT_PAGES) {
+        if (made && PbPageWindow::instance != NULL && PbPageWindow::instance->path() == path)
+            PbPageWindow::instance->onCommand(PB_PAGEVIEW_CMD_AS_BOOK, 0);
+        wm->update(true);
+        return;
+    }
+    lString32 book;
+    bool waits = false;
+    bool opened = made && pbPdfBookFor(path, book, waits) && main_win->loadDocument(book);
+    if (waits)
+        pbBookJobStop("the book that was made is not there");
+    if (!opened)
+        opened = PbPageWindow::open(wm, path);
+    if (!opened) {
+        pbWaitGoBack();
+        return;
+    }
+    pbNothingOpen = false;
+    pbOpenedTold(path);
+    PbFileManager::instance().bookShown();
+    wm->update(true);
+    pbTellBookOpened();
+}
+
+void pbBookWaitCancelled(const lString32 & path, PbBookWaitKind kind)
+{
+    CRPocketBookWindowManager * wm = CRPocketBookWindowManager::instance;
+    CRLog::info("the book of %s is not waited for: %s", UnicodeToUtf8(path).c_str(),
+                kind == PB_WAIT_PAGES ? "its pages are shown again" : pbWaitBefore.empty() ? "the program leaves the file"
+                                                                                          : "the book before it is opened again");
+    if (kind == PB_WAIT_PAGES) {
+        pbBookWaitDrop("the cross was pressed");
+        wm->postEvent(new CRGUIUpdateEvent(true));
+        return;
+    }
+    pbWaitGoBack();
+}
+#endif
 
 // This copy comes to the screen: a start of the program may have left it a book to open.
 // True when the screen was drawn here (the book opened, or the one that was open shown again).
@@ -11021,6 +11257,9 @@ int main_handler(int type, int par1, int par2)
     // canvas have a watch of their own (CRPocketBookScreen::update); a change found here was made
     // by another call of the firmware within the event.
     PbVfpGuard eventGuard("a call that is not watched, in the event", type);
+    // the program has closed its windows: a key let go or a touch has nothing to go to, only the end is waited for
+    if (pbBookWindowGone && type != EVT_EXIT)
+        return 0;
     if( isStandByMode ) switch (type) {
 
         // Events that restore the normal mode
@@ -11116,6 +11355,13 @@ int main_handler(int type, int par1, int par2)
         // of the networks of the firmware, which the transfer itself may have asked for
         if (type != EVT_HIDE && !pbNetConnecting)
             PbWifiTransfer::instance().stopNow(type == EVT_EXIT ? "the program ends" : "the program left the screen");
+#ifdef CR3_PAGEDOC
+        // the book that is being made: nothing works behind the home screen
+        if (type == EVT_EXIT)
+            pbBookJobStop("the program ends");
+        else if (type != EVT_HIDE && !pbNetConnecting)
+            pbBookWaitLeft();
+#endif
         break;
 #ifdef POCKETBOOK_PRO
     case EVT_FOREGROUND:
@@ -11272,6 +11518,10 @@ int main_handler(int type, int par1, int par2)
             pbMenusClosedOnReturn = false;
             restartStandByTimer();
         }
+#ifdef CR3_PAGEDOC
+        // the same file again: its book is made from the beginning
+        pbBookWaitBack();
+#endif
         // the menus over the book were closed: the page goes to the canvas and to the screen
         if (pbMenusClosedOnReturn) {
             pbMenusClosedOnReturn = false;
@@ -11288,6 +11538,10 @@ int main_handler(int type, int par1, int par2)
         }
         // the position sync: the places kept sent, the place asked for
         PbKosync::instance().foregrounded();
+        // What was posted above is carried out now: the end of the program when nothing could be opened (pbWaitGoBack), the turn of the
+        // screen between the pages of a file and a book. No other event comes after this one on a reader: left in the queue, it waited
+        // for the first touch.
+        process_events = true;
         break;
     case PB_EVT_NET_CONNECTED:
         // Wi-Fi turned on (firmware 6): the places kept sent, the place asked for
@@ -11357,7 +11611,7 @@ int main_handler(int type, int par1, int par2)
         restartStandByTimer();
         break;
     case EVT_KEYPRESS:
-        if (par1 == KEY_POWER) {
+        if (par1 == PB_KEY(POWER)) {
             return 0;
         }
         if (CRPocketBookWindowManager::instance->hasKeyMapping(par1, KEY_FLAG_LONG_PRESS) < 0) {
@@ -11371,7 +11625,7 @@ int main_handler(int type, int par1, int par2)
         break;
     case EVT_KEYREPEAT:
     case EVT_KEYRELEASE:
-        if (par1 == KEY_POWER) {
+        if (par1 == PB_KEY(POWER)) {
             return 0;
         }
         if (keyPressed == par1) {
@@ -11724,7 +11978,7 @@ static void pbRefreshHomeLater()
 
 static void pbTellBookOpened()
 {
-    if (pbGlobals == NULL || main_win == NULL || pbGlobals->getFileName().empty())
+    if (pbNothingOpen || pbGlobals == NULL || main_win == NULL || pbGlobals->getFileName().empty())
         return;
     pbAddLastOpen(pbGlobals->getFileName());
     pbGlobals->forgetToldPage();
@@ -11824,6 +12078,11 @@ void getInkviewFeatures() {
 
 int main(int argc, char **argv)
 {
+#ifdef CR3_PAGEDOC
+    // started by this program to make a book of a PDF or a DjVu: nothing of the firmware is touched
+    if (argc > 1 && strcmp(argv[1], PB_MAKE_BOOK_ARG) == 0)
+        return pbMakeBookMain(argc, argv);
+#endif
     pbMainThread = pthread_self();
     pbPerfProcessStart = pbPerfNow();
     pbStartAfterPowerOnMs = pbMonotonicMs();
@@ -11872,7 +12131,8 @@ int main(int argc, char **argv)
         CRPocketBookWindowManager::instance->postCommand(PB_CMD_FILE_MANAGER, 1);
     } else {
         // a book from the library: the next start from the item of the Applications screen opens it
-        PbFileManager::instance().bookShown();
+        if (!pbNothingOpen)
+            PbFileManager::instance().bookShown();
     }
     header_font->color = WHITE;
     InkViewMain(main_handler);

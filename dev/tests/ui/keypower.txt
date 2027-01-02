@@ -1,0 +1,16 @@
+# the power key is the one of the firmware: nothing of the program answers it
+wait 4000
+shot 01page
+key 1
+wait 1500
+shot 02same
+tap 1300 900
+wait 1200
+shot 03next
+quit
+#light 01page 02same
+#after same 01page 02same
+#after ! same 02same 03next
+#after grep -q "main_handler(EVT_KEYPRESS, 1" after/cr3log.log
+#after ! grep -q "onKeyPressed(1," after/cr3log.log
+#after ! grep -q "exit 139" ui.log

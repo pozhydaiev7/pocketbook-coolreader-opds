@@ -441,8 +441,39 @@ bool InitCREngine( const char * exename, lString32Collection & fontDirs )
 
 }
 
+#ifdef __arm__
+/// The log grows to this, then it becomes the previous one: two files of it at the most.
+static const long LOG_FILE_MOST = 2 * 1024 * 1024;
+
+/// Puts a log that has grown aside. unfinished: its last run has not written its last line, "Stopped logging".
+static void keepLogFile( const lString8 & name, bool & unfinished )
+{
+    unfinished = false;
+    FILE * f = fopen( name.c_str(), "rb" );
+    if ( !f )
+        return;
+    fseek( f, 0, SEEK_END );
+    const long size = ftell( f );
+    char end[201];
+    fseek( f, size > 200 ? size - 200 : 0, SEEK_SET );
+    const size_t got = fread( end, 1, sizeof(end) - 1, f );
+    end[got] = 0;
+    fclose( f );
+    unfinished = size > 3 && strstr( end, "Stopped logging" ) == NULL;
+    const int dot = name.rpos( "." );
+    if ( size < LOG_FILE_MOST || dot <= 0 || strchr( name.c_str() + dot, '/' ) != NULL )
+        return;
+    const lString8 prev = name.substr( 0, dot ) + ".prev" + name.substr( dot );
+    remove( prev.c_str() );
+    rename( name.c_str(), prev.c_str() );
+}
+#endif
+
 void InitCREngineLog( const char * cfgfile )
 {
+#ifdef __arm__
+    bool unfinished = false;
+#endif
     if ( !cfgfile ) {
         //CRLog::setStdoutLogger();
         //CRLog::setLogLevel( CRLog::LL_TRACE );
@@ -511,21 +542,23 @@ void InitCREngineLog( const char * cfgfile )
         else {
             lString8 fname = UnicodeToUtf8( logfname );
 #ifdef __arm__
-            // The log file is started anew here. The log of the previous run is kept as
-            // "<name>.prev.txt": a fault is often looked at after the program was started
-            // again, and an update of the program restarts it by itself.
-            int len = fname.length();
-            if ( len > 4 && strcmp( fname.c_str() + len - 4, ".txt" ) == 0 ) {
-                lString8 prev = fname.substr( 0, len - 4 );
-                prev << ".prev.txt";
-                remove( prev.c_str() );
-                rename( fname.c_str(), prev.c_str() );
-            }
-#endif
+            // The log goes on from one start of the program to the next: a fault is looked at after the program was
+            // started again, often more than once. (It was begun anew at every start, and the copy of the run before was
+            // kept for the name "*.txt" alone: with "cr3log.log" the lines of a fault were gone. The owner's program
+            // disappeared while it made a book of a DjVu, and nothing told why.) At LOG_FILE_MOST the file becomes
+            // "<name>.prev.<extension>", in place of the one before it.
+            keepLogFile( fname, unfinished );
+            CRLog::setFileLogger( fname.c_str(), autoFlush, true );
+#else
             CRLog::setFileLogger( fname.c_str(), autoFlush );
+#endif
         }
     }
     CRLog::setLogLevel( level );
+#ifdef __arm__
+    CRLog::info( "=== the log of a new start, process %d%s", (int)getpid(),
+                 unfinished ? "; the run before it did not end by itself, or is still ending: see the last lines above" : "" );
+#endif
     CRLog::trace("Log initialization done.");
 }
 

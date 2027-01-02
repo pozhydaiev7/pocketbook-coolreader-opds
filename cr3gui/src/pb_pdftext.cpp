@@ -12,6 +12,7 @@
  * the library is a longjmp, which must not pass over a C++ object.
  */
 #include "pb_pdftext.h"
+#include "pb_jpegpack.h"
 #include "pb_color.h"
 
 #include <math.h>
@@ -567,7 +568,7 @@ public:
             dev = fz_new_draw_device(ctx, m, pix);
             fz_run_page(ctx, curPage, dev, fz_identity, NULL);
             fz_close_device(ctx, dev);
-            packed = fz_new_buffer_from_pixmap_as_jpeg(ctx, pix, fz_default_color_params, 85, 0);
+            packed = packJpeg(ctx, pix, 85);
             fz_md5_buffer(ctx, packed, digest);
             length = fz_buffer_storage(ctx, packed, &data);
         }
@@ -1628,7 +1629,7 @@ public:
                     small = NULL;
                 }
             }
-            packed = fz_new_buffer_from_pixmap_as_jpeg(ctx, gray, fz_default_color_params, 80, 0);
+            packed = packJpeg(ctx, gray, 80);
             fz_md5_buffer(ctx, packed, digest);
             length = fz_buffer_storage(ctx, packed, &data);
         }
@@ -1823,7 +1824,7 @@ public:
                 fz_drop_pixmap(ctx, pix);
                 pix = plain;
             }
-            packed = fz_new_buffer_from_pixmap_as_jpeg(ctx, pix, fz_default_color_params, 85, 0);
+            packed = packJpeg(ctx, pix, 85);
             fz_md5_buffer(ctx, packed, digest);
             length = fz_buffer_storage(ctx, packed, &data);
         }
@@ -3052,7 +3053,7 @@ public:
                 fz_drop_pixmap(ctx, pix);
                 pix = plain;
             }
-            packed = fz_new_buffer_from_pixmap_as_jpeg(ctx, pix, fz_default_color_params, 75, 0);
+            packed = packJpeg(ctx, pix, 75);
             length = fz_buffer_storage(ctx, packed, &data);
         }
         fz_always(ctx) {
@@ -3141,7 +3142,8 @@ public:
         }
         fputs("</FictionBook>\n", out);
         stats.bytes = ftell(out);
-        const bool ok = ferror(out) == 0;
+        // (a card with no room left: the pictures are cut short without a word otherwise)
+        const bool ok = ferror(out) == 0 && (!binaries || ferror(binaries) == 0);
         if (fclose(out) != 0 || !ok || rename(temp.c_str(), bookPath) != 0) {
             unlink(temp.c_str());
             if (error)

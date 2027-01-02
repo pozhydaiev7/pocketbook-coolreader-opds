@@ -293,8 +293,8 @@ public:
     {
         info( "Started logging" );
     }
-    CRFileLogger( const char * fname, bool _autoFlush )
-        : f(fopen( fname, "wt" )), autoClose(true), autoFlush( _autoFlush )
+    CRFileLogger( const char * fname, bool _autoFlush, bool append )
+        : f(fopen( fname, append ? "at" : "wt" )), autoClose(true), autoFlush( _autoFlush )
     {
         static unsigned char utf8sign[] = {0xEF, 0xBB, 0xBF};
         static const char * log_level_names[] = {
@@ -305,8 +305,11 @@ public:
             "DEBUG",
             "TRACE",
         };
-        if ( f ) // (the file may not be made: no card, no room)
-            fwrite( utf8sign, 3, 1, f);
+        if ( f ) { // (the file may not be made: no card, no room)
+            fseek( f, 0, SEEK_END );
+            if ( ftell( f ) == 0 )
+                fwrite( utf8sign, 3, 1, f);
+        }
         info( "Started logging. Level=%s", log_level_names[getLogLevel()] );
     }
     virtual ~CRFileLogger() {
@@ -320,9 +323,9 @@ public:
 
 
 // CRLog
-void CRLog::setFileLogger( const char * fname, bool autoFlush )
+void CRLog::setFileLogger( const char * fname, bool autoFlush, bool append )
 {
-	setLogger( new CRFileLogger( fname, autoFlush ) );
+	setLogger( new CRFileLogger( fname, autoFlush, append ) );
 }
 
 void CRLog::setStdoutLogger()

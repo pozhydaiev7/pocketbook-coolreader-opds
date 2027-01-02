@@ -1,0 +1,20 @@
+# the pages of a PDF lie on their side: Home, a book tapped in the library, Home, the PDF again. Each time the screen is turned without a touch
+#light 01pages 03pages
+wait 5000
+tap 100 200
+wait 2500
+tap mc.pdf
+wait 6000
+shot 01pages
+hand /mnt/ext1/Books/Pdf/book.fb2
+home 3000
+wait 5000
+shot 02book
+hand /mnt/ext1/Books/Pdf/mc.pdf
+home 3000
+wait 6000
+shot 03pages
+quit
+#after [ "$(grep -c " turned 0 -> 1" ui.log)" = 2 ]
+#after [ "$(grep -c " turned 1 -> 0" ui.log)" = 1 ]
+#after ! grep -q "exit 139\|CRASH" ui.log program.log

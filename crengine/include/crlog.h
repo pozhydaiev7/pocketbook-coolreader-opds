@@ -66,7 +66,8 @@ public:
     virtual ~CRLog();
 
     /// write log to specified file, flush after every message if autoFlush parameter is true
-    static void setFileLogger( const char * fname, bool autoFlush=false );
+    /// append: the lines go after those of the runs before, else the file is begun anew
+    static void setFileLogger( const char * fname, bool autoFlush=false, bool append=false );
     /// use stdout for output
     static void setStdoutLogger();
     /// use stderr for output

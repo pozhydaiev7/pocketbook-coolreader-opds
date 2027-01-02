@@ -1,0 +1,30 @@
+# a large DjVu whose book takes longer than three seconds (pb_bookmaker.h): the program is started with it. The window, a tap beside its cross
+# does nothing, Home stops the work and the same file begins it anew; then the book is opened, and at once the next time
+wait 4500
+expect @close
+shot 01wait
+tap 300 1500
+wait 1500
+expect @close
+wait 6000
+shot 02later
+wait 9000
+shot 02minutes
+home 4000
+wait 3000
+expect @close
+shot 03again
+gone @close
+wait 3000
+shot 04book
+tap 1300 900
+wait 1500
+shot 05next
+quit
+#light 04book
+#after grep -q "the program left the screen; stopped in" after/cr3log.log
+#after test $(grep -c "is made by the process" after/cr3log.log) = 2
+#after ls after/system/state/cr3/pages | grep -q "^big-.*fb2$"
+#after ! same 04book 05next
+#after ! ls after/system/state/cr3/pages | grep -q "\.new\|\.tmp\|\.bin"
+#after ! grep -q "exit 139" ui.log

@@ -1,0 +1,6 @@
+# the file goes while its book is made, and nothing was open before it: the program ends by itself
+wait 16000
+#after grep -q "nothing is open: the program ends" after/cr3log.log
+#after grep -q "CloseApp" ui.log
+#after ! ls after/system/state/cr3/pages | grep -q "\.new\|\.tmp\|\.bin"
+#after ! grep -q "exit 139\|CRASH" ui.log program.log

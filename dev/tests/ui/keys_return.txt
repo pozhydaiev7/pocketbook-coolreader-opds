@@ -1,0 +1,23 @@
+# the keys alone: to a note by the links of the page, Back leads back by the plate, a long Back takes the plate away
+wait 4500
+shot 00page
+key 26
+wait 1200
+key 10
+wait 1500
+key 10
+wait 1500
+key 10
+wait 2500
+shot 01gone
+key 20
+wait 1200
+shot 02turned
+key 27
+wait 1800
+shot 03back
+quit
+#after same 00page 03back
+#after ! same 00page 01gone
+#after ! same 01gone 02turned
+#after ! grep -q "exit 139" ui.log

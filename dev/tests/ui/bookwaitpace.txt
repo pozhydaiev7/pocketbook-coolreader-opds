@@ -1,0 +1,14 @@
+# the window of the waiting tells by itself how far the work is: no tap and no key for half a minute (it stood at 0 % until one came)
+wait 4500
+shot 01start
+wait 7000
+shot 02later
+wait 7000
+shot 03later
+wait 7000
+shot 04left
+quit
+#after ! same 01start 02later
+#after ! same 02later 03later
+#after ! same 03later 04left
+#after ! grep -q "exit 139" ui.log

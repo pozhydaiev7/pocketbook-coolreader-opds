@@ -1,0 +1,34 @@
+# a large DjVu whose book takes longer than three seconds (pb_bookmaker.h): its pages are read, "View as a book" (zone 1) makes it. The cross goes
+# back to the same page; Home does too; then the book is opened at that page
+wait 6000
+tap 1300 900
+wait 2500
+tap 1300 900
+wait 2500
+shot 01page
+tap 100 200
+wait 5000
+expect @close
+shot 02wait
+tap @close
+wait 2500
+absent @close
+shot 03back
+tap 100 200
+wait 5000
+expect @close
+home 4000
+wait 3000
+absent @close
+shot 04home
+tap 100 200
+wait 5000
+gone @close
+wait 3000
+shot 05book
+quit
+#after same 01page 03back
+#after same 01page 04home
+#after ! same 01page 05book
+#after ! ls after/system/state/cr3/pages | grep -q "\.new\|\.tmp\|\.bin"
+#after ! grep -q "exit 139" ui.log

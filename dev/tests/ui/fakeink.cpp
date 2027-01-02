@@ -6,6 +6,7 @@
 #include <signal.h>
 #include <ucontext.h>
 #include <dlfcn.h>
+#include <semaphore.h>
 #include <pthread.h>
 #include <sys/syscall.h>
 #include <sys/time.h>
@@ -21,6 +22,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string>
+#include <sys/wait.h>
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
@@ -365,11 +367,18 @@ static void command(const std::string & line)
         later.push_back(".pause 700"); later.push_back(".find " + std::string(rest)); resume = now();
         return;
     }
+    if (w == "hand") {      // another start of the program has left this book for it (then: home): tapped in the library
+        FILE * f = fopen("/tmp/cr3-pb.open", "w");
+        if (f != NULL) { fprintf(f, "%s\n", rest); fclose(f); }
+        resume = now();
+        return;
+    }
     if (w == "home") {      // the home screen for so many ms, then the program again
         post(EVT_BACKGROUND, 1, 0); later.push_back(".pause " + std::string(rest)); later.push_back(".return"); resume = now();
         return;
     }
-    if (w == ".return") { post(EVT_FOREGROUND, 1, 0); post(EVT_SHOW); return; }
+    // (a reader sends no EVT_SHOW on the way back; one was sent here, and hid a command that waited for the next event)
+    if (w == ".return") { post(EVT_FOREGROUND, 1, 0); return; }
     if (w == ".pause") { resume = now() + a; return; }
     if (w == ".down") { post(EVT_POINTERDOWN, a, b); sync(1); resume = now() + 60; return; }
     if (w == ".move") { post(EVT_POINTERMOVE, a, b); sync(1); resume = now() + 30; return; }
@@ -428,6 +437,16 @@ static void command(const std::string & line)
         if (keysProc) keysProc(keysBuffer);
         return;
     }
+    if (w == "absent" || w == "gone") {     // the program has no row or button of this NAME; gone: it is waited for, two minutes at most
+        static int tries = 0;
+        char names[2000] = "";
+        const bool there = placeOf != NULL && placeOf(rest, &a, &b, names, sizeof(names));
+        if (there && w == "gone" && ++tries < 480) { later.push_front(".pause 250"); later.insert(later.begin() + 1, line); resume = now(); return; }
+        tries = 0;
+        say(there ? "FAIL: \"%s\" is still on the screen" : "ok: no \"%s\"", rest);
+        resume = now();
+        return;
+    }
     if (w == "expect" && open_ == NONE) {   // a row or a button of the program
         if (onScreen(rest, a, b)) say("ok: \"%s\"", rest);
         resume = now();
@@ -472,6 +491,14 @@ static void catchCrash()
     sigaction(SIGABRT, &sa, NULL);
 }
 
+/// A process of the program is at work (the book of a PDF or a DjVu, pb_bookmaker.h): the clock goes as it is then.
+static bool childWorks()
+{
+    siginfo_t i;
+    memset(&i, 0, sizeof(i));
+    return waitid(P_ALL, 0, &i, WEXITED | WNOHANG | WNOWAIT) == 0 && i.si_pid == 0;
+}
+
 static void step()
 {
     const long long t = now();
@@ -506,7 +533,7 @@ static void step()
         command(line);
         return;
     }
-    if (workers == 0 && !quit) {
+    if (workers == 0 && !quit && !childWorks()) {
         long long next = resume;
         for (size_t i = 0; i < timers.size(); i++)
             if (timers[i].at < next) next = timers[i].at;
@@ -673,7 +700,14 @@ void InkViewMain(iv_handler h)
     say("the program has left its loop; the clock: %lld ms jumped over, about %lld ms held by threads", jumped, held);
     catchCrash();   // (the program has put its own handler back)
 }
-void CloseApp() { say("CloseApp"); if (!quit) { quit = true; post(EVT_EXIT); } }
+// UI_TIMERS_AT_EXIT=1: every timer is due when the program closes itself, before EVT_EXIT comes: its windows are gone by then
+void CloseApp()
+{
+    say("CloseApp");
+    if (getenv("UI_TIMERS_AT_EXIT"))
+        for (size_t i = 0; i < timers.size(); i++) timers[i].at = now();
+    if (!quit) { quit = true; post(EVT_EXIT); }
+}
 
 void OpenMenu(imenu * m, int, int, int y, iv_menuhandler p)
 {
@@ -832,7 +866,9 @@ void SetVolume(int) {}
 void SetAutoPowerOff(int) {}
 void LockDevice() {}
 void GetKeyMapping(const char * a[], const char * b[]) { for (int i = 0; i < 32; i++) a[i] = b[i] = NULL; }
-int MultitaskingSupported() { return 1; }
+int MultitaskingSupported() { return getenv("UI_BACKGROUND") != NULL; }
+// (UI_BACKGROUND=1: "Close book" goes through the home screen, as on a gray reader with this firmware)
+void GoToBackground() { say("GoToBackground"); post(EVT_BACKGROUND, 1, 0); }
 int GetCurrentTask() { return 1; }
 int GetTaskList(int *, int) { return 0; }
 taskinfo * GetTaskInfo(int) { return NULL; }
@@ -879,6 +915,29 @@ int gettimeofday(struct timeval * tv, struct timezone * tz)
     return r;
 }
 time_t time(time_t * p) { struct timeval tv; gettimeofday(&tv, NULL); if (p) *p = tv.tv_sec; return tv.tv_sec; }
+// A wait until a moment: the program takes the moment from the clock above, and the kernel looks at the real one. Every wait of DjVuLibre was
+// as long as all that had been jumped over (17 s for a file opened in a running program).
+static struct timespec real_(const struct timespec * t)
+{
+    long long ns = t->tv_sec * 1000000000LL + t->tv_nsec - skew * 1000000LL;
+    struct timespec r;
+    r.tv_sec = ns / 1000000000LL; r.tv_nsec = ns % 1000000000LL;
+    return r;
+}
+int pthread_cond_timedwait(pthread_cond_t * c, pthread_mutex_t * m, const struct timespec * until)
+{
+    typedef int (*Real)(pthread_cond_t *, pthread_mutex_t *, const struct timespec *);
+    static Real real = (Real)dlsym(RTLD_NEXT, "pthread_cond_timedwait");
+    const struct timespec t = real_(until);
+    return real(c, m, &t);
+}
+int sem_timedwait(sem_t * s, const struct timespec * until)
+{
+    typedef int (*Real)(sem_t *, const struct timespec *);
+    static Real real = (Real)dlsym(RTLD_NEXT, "sem_timedwait");
+    const struct timespec t = real_(until);
+    return real(s, &t);
+}
 struct Start { void * (*f)(void *); void * a; };
 static void * tramp(void * p) { Start s = *(Start *)p; delete (Start *)p; void * r = s.f(s.a); __sync_fetch_and_sub(&workers, 1); return r; }
 int pthread_create(pthread_t * t, const pthread_attr_t * a, void * (*f)(void *), void * arg)

@@ -4060,6 +4060,26 @@ msgstr "По касанию"
 msgid "By a long tap"
 msgstr "По долгому касанию"
 
+#: ../src/pb_returnbar.cpp
+msgid "To page $1"
+msgstr "На стр. $1"
+
+#: ../src/pb_bookmaker.cpp
+msgid "Making the book..."
+msgstr "Книга готовится..."
+
+#: ../src/pb_bookmaker.cpp
+msgid "Less than a minute left"
+msgstr "Осталось меньше минуты"
+
+#: ../src/pb_bookmaker.cpp
+msgid "About $1 min left"
+msgstr "Осталось около $1 мин"
+
+#: ../src/cr3pocketbook.cpp
+msgid "No book could be made of this file, it is shown as it is."
+msgstr "Не получилось сделать книгу из этого файла, он показан как оригинал."
+
 #: ../src
 msgid "Go to the note"
 msgstr "Перейти"

@@ -6,7 +6,7 @@
 # A script, one command a line: tap X Y | tap NAME (a row by the beginning of its
 # text, #3 the third row, @back, @next, @prev; use it where there is a name: it outlives a change of the look) | long X Y | long NAME | swipe X Y X2 Y2 | drag X Y X2 Y2 (the finger stays down), lift X Y | find NAME (the screens of a list are turned until the row is there) | home MS (the home screen, then back) | palm X Y (or NAME: a finger that stands beside a palm) | pinch X Y FROM TO (two
 # fingers so many pixels apart) | key N | menu TEXT (a row of a menu of the
-# firmware, "-" closes it) | answer N (the button of a question) | type TEXT (the keyboard) | leave (the keyboard closed without a text) | expect TEXT (the open
+# firmware, "-" closes it) | answer N (the button of a question) | type TEXT (the keyboard) | leave (the keyboard closed without a text) | hand PATH (a book tapped in the library; then home) | absent NAME (the program has no such row or button), gone NAME (waited for, two minutes at most) | expect TEXT (the open
 # window of the firmware has it; without one: the window of the program has a row or a button of this NAME) | wait MS (of the clock of
 # the program, which jumps over the time with nothing to do: fakeink.cpp) | shot NAME | quit.
 # "#after COMMAND": checked when the program has ended. "#light NAME...": pictures that are light at night too (a cover, a photograph). X and Y are pixels of the screen: UI_SIZE, 1404x1872.
@@ -50,11 +50,25 @@ cp $P/system/fonts/LiberationSans*.ttf "$O/ext1/system/fonts/" 2>/dev/null
 [ -n "$UI_PROBE" ] && mkdir -p "$O/ext1/system/cr3probe"
 [ -n "$PREPARE" ] && ( cd "$O/ext1" && eval "$PREPARE" )
 tr -d '\r' < "$1" > "$O/script"
+# the program starts itself once more to make a book (pb_bookmaker.h): an ARM program, by the same qemu
+printf '#!/bin/bash\nexec %s -L %s -E LC_ALL=C -E LD_LIBRARY_PATH=%s:%s/usr/lib:%s/lib %s "$@"\n' $P/pdfcheck/qemu-arm-static $S $U $S $S "$APP" > "$O/starter.sh"; chmod +x "$O/starter.sh"
+# FAILS=dies: that process is ended in the middle of its work (no memory); FAILS=word: it tells that it cannot
+[ "$FAILS" = dies ] && printf '#!/bin/bash\necho "P 100 1000"; sleep 6; kill -9 $$\n' > "$O/starter.sh"
+M=$(tail -1 "$O/starter.sh")
+[ "$FAILS" = late ] && printf '#!/bin/bash\nsleep 4\n%s\n' "$M" > "$O/starter.sh"                     # ready some seconds later than it would be
+[ "$FAILS" = nosrc ] && printf '#!/bin/bash\nmkdir "${5%%.new}.src"; sleep 4\n%s\n' "$M" > "$O/starter.sh"    # the book is made and cannot be kept
+[ "$FAILS" = gone ] && printf '#!/bin/bash\nsleep 5; rm "$4"; echo "E the file is gone"\n' > "$O/starter.sh"      # the file itself goes
+[ "$FAILS" = lost ] && printf '#!/bin/bash\necho "P 1 1000"; rm /mnt/ext1/Books/lab.fb2; sleep 40\n' > "$O/starter.sh"   # the book that was open before goes
+[ "$FAILS" = handed ] && printf '#!/bin/bash\necho "P 1 1000"; echo no pdf > /mnt/ext1/Books/bad.pdf; sleep 4; echo /mnt/ext1/Books/bad.pdf > /tmp/cr3-pb.open; sleep 40\n' > "$O/starter.sh"   # a damaged book is tapped in the library
+[ "$FAILS" = zipgone ] && printf '#!/bin/bash\necho "P 1 1000"; sleep 4; rm /mnt/ext1/Books/diag-elements.djvu.zip; rm -r /mnt/ext1/system/state/cr3/pages/*; sleep 40\n' > "$O/starter.sh"   # the archive goes
+[ "$FAILS" = slow ] && printf '#!/bin/bash\nfor i in $(seq 1 75); do echo "P $((i*10)) 1000"; sleep 1; done\n%s\n' "$M" > "$O/starter.sh"
+[ "$FAILS" = word ] && printf '#!/bin/bash\necho "E no room on the disk"; exit 1\n' > "$O/starter.sh"
 unshare -m bash -c "
-    mount --make-rprivate /; mkdir -p /tmp/uimnt/ext1 /tmp/uimnt/ext2 /tmp/uimnt/w; mount -t tmpfs tmpfs /tmp/uimnt; mkdir /tmp/uimnt/ext1 /tmp/uimnt/ext2
+    mount --make-rprivate /; mount -t tmpfs tmpfs /tmp; mkdir -p /tmp/uimnt; mount -t tmpfs tmpfs /tmp/uimnt; mkdir /tmp/uimnt/ext1 /tmp/uimnt/ext2    # (a /tmp of its own: the program keeps files of fixed names there)
     python3 -I '$HERE/mkfat32.py' '$O/ext1.img' 400; mount -o loop,utf8,shortname=mixed '$O/ext1.img' /tmp/uimnt/ext1; cp -r '$O/ext1/.' /tmp/uimnt/ext1/; [ -n '$SD' ] && python3 -I '$HERE/mkfat32.py' '$O/ext2.img' 64 && mount -o loop,utf8,shortname=mixed '$O/ext2.img' /tmp/uimnt/ext2; mount --rbind /tmp/uimnt /mnt
     # (LC_ALL: the C library of the reader cannot read the locales of this machine)
-    export UI_SCRIPT='$O/script' UI_SHOTS='$O/shots' UI_LOG='$O/ui.log' UI_FONTS='$P/bench/fonts'
+    export PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin    # (DjVuLibre looks along it at every file opened: 60 ms with the folders of Windows in it)
+    export PB_MAKE_BOOK_STARTER='$O/starter.sh' UI_SCRIPT='$O/script' UI_SHOTS='$O/shots' UI_LOG='$O/ui.log' UI_FONTS='$P/bench/fonts'
     cd /mnt/ext1/system/bin 2>/dev/null || cd /mnt/ext1
     timeout ${LIMIT:-90} $P/pdfcheck/qemu-arm-static -L $S -E LC_ALL=C -E LIBC_FATAL_STDERR_=1 ${UI_PERTURB:+-E MALLOC_PERTURB_=$UI_PERTURB} -E LD_LIBRARY_PATH=$U:$S/usr/lib:$S/lib '$APP' \$UI_BOOK > '$O/program.log' 2>&1
     echo \"exit \$?\" >> '$O/ui.log'

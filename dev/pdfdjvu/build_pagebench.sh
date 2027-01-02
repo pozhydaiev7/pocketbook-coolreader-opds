@@ -17,7 +17,7 @@ done
 # (the messages to a file, the old tool removed first: see build_pdf2book.sh)
 rm -f "$OUT/pagebench"
 g++ -std=gnu++11 -O2 -Wall -I"$T" -I"$MU/include" -I"$DJ" "$T/pagebench.cpp" "$T/pb_pagedoc.cpp" "$T/pb_color.cpp" \
-    -L"$MU/build/host" -lmupdf -lmupdf-third "$DJ/build-host/libdjvu/.libs/libdjvulibre.a" \
+    -L"$MU/build/host" -lmupdf -lmupdf-third "$HOME/PBDEV/pdfdjvu/jpeg-host/libjpeg.a" "$DJ/build-host/libdjvu/.libs/libdjvulibre.a" \
     -lpthread -lm -o "$OUT/pagebench" > "$T/build.log" 2>&1
 head -40 "$T/build.log"
 ls -la "$OUT/pagebench"

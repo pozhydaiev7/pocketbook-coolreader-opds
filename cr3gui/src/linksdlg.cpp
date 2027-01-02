@@ -17,6 +17,7 @@
 #include "mainwnd.h"
 #ifdef POCKETBOOK_PRO
 #include "pb_notes.h"
+#include "pb_returnbar.h"
 
 extern V3DocViewWin * main_win;
 #endif
@@ -165,8 +166,8 @@ bool CRLinksDialog::onCommand( int command, int params )
             return false;
         } else if ( openNote() ) {
             return true;    // (this panel is gone)
-        } else if ( _docview->goSelectedLink() ) {
-            activate( true );
+        } else {
+            return followSelected();
         }
         return true;
     case DCMD_LINK_BACK:
@@ -319,6 +320,26 @@ bool CRLinksDialog::openNote()
 #endif
 }
 
+/// To the place of the link chosen. The panel goes: the pages are turned there as ever, and the plate leads back.
+bool CRLinksDialog::followSelected()
+{
+#ifdef POCKETBOOK_PRO
+    bool gone;
+    {
+        PbJumpWatch watch( _docview, true, true );
+        gone = _docview->goSelectedLink();
+    }
+    if ( gone ) {
+        _docview->clearSelection();
+        _wm->closeWindow( this );
+    }
+#else
+    if ( _docview->goSelectedLink() )
+        activate( true );
+#endif
+    return true;
+}
+
 bool CRLinksDialog::selectLink(int index)
 {
     if ( index < _linkCount ) {
@@ -332,8 +353,7 @@ bool CRLinksDialog::selectLink(int index)
         draw();
         if ( openNote() )
             return true;    // (this panel is gone)
-        if (_docview->goSelectedLink())
-            activate(true);
+        return followSelected();
     }
     return true;
 }

@@ -1,0 +1,7 @@
+# the archive with the file goes while its book is made, and the reader has been Home: the program ends by itself
+wait 7000
+expect @close
+home 3000
+wait 9000
+#after grep -q "CloseApp" ui.log
+#after ! grep -q "exit 139\|CRASH" ui.log program.log

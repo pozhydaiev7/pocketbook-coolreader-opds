@@ -1,0 +1,14 @@
+# the book is made and there is no room to keep it: the file is shown as its pages, and the work is not begun again and again
+wait 6000
+gone @close
+wait 3000
+shot 01pages
+tap 1300 900
+wait 2500
+shot 02next
+quit
+#after ! same 01pages 02next
+#after test $(grep -c "is made by the process" after/cr3log.log) = 1
+#after grep -q "there is no room to keep it" after/cr3log.log
+#after ! ls after/system/state/cr3/pages | grep -q "\.new\|\.tmp\|\.bin"
+#after ! grep -q "exit 139\|CRASH" ui.log program.log

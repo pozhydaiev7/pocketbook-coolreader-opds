@@ -1,0 +1,12 @@
+# a large DjVu whose book takes longer than three seconds (pb_bookmaker.h): the cross while the program is started with it leaves the program, and
+# nothing is left of the file: no book, no record of the history
+wait 4500
+expect @close
+shot 01wait
+tap @close
+wait 4000
+#after ! ls after/system/state/cr3/pages | grep -q "^big-.*fb2"
+#after ! grep -q "big" after/system/state/cr3/.cr3hist
+#after grep -q "the program leaves the file" after/cr3log.log
+#after ! ls after/system/state/cr3/pages | grep -q "\.new\|\.tmp\|\.bin"
+#after ! grep -q "exit 139" ui.log

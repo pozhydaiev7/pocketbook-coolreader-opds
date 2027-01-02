@@ -1,5 +1,11 @@
 # PDF and DjVu: state of the work
 
+**How a book is made since 0.0.9.5-opds-alpha1** (sections below that speak of a progress bar are older): `pb_bookmaker.h`. The program starts itself
+with `--make-book`, a process with one thread of ours that writes `<book>.new`; the program renames it. Up to three seconds nothing is shown,
+then the window of the waiting. `PB_PDFTEXT_VERSION` and `PB_DJVUTEXT_VERSION` are a part of the name of a kept book: raising one loses the
+place, the bookmarks and the citations of every such book. Measured on InkPad 4, two cores of 1 GHz: a page of photographs 170 ms, a page of text of
+a PDF 20 ms, a page of a DjVu 180 to 270 ms.
+
 Branch `master` since the release `0.0.8-opds` (2026-11-23); before it the branch `pdf-djvu`, test builds `0.0.8-opds-alphaN`. The plan the owner approved on 2026-11-18 is
 `PLAN.ru.md` (Russian, as he reads it). This file is the short English state: what is decided,
 what is measured, what comes next. Update it at the end of every working session.

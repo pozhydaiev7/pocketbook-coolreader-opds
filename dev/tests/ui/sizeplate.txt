@@ -1,0 +1,12 @@
+# the plate that leads back on a screen of any size (zone 1: the end of the book)
+wait 4500
+tap 60 90
+wait 2500
+expect @return
+shot 1plate
+tap @return
+wait 1500
+absent @return
+quit
+#after python3 -I $HERE/edge.py 1plate
+#after ! grep -q "exit 139" ui.log

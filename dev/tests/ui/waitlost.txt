@@ -1,0 +1,16 @@
+# the book that was open before goes while another one is made: the cross leaves the program (nothing answered but Home)
+wait 4500
+tap 1300 900
+wait 1500
+shot 01page
+tap 100 200
+wait 2500
+tap big.djvu
+wait 6000
+expect @close
+tap @close
+wait 4000
+#after grep -q "the book before is not opened" after/cr3log.log
+#after grep -q "CloseApp" ui.log
+#after ! ls after/system/state/cr3/pages | grep -q "\.new\|\.tmp\|\.bin"
+#after ! grep -q "exit 139\|CRASH" ui.log program.log

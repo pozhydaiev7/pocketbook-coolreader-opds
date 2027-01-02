@@ -1,0 +1,9 @@
+# while a book is made the reader goes Home and taps a damaged book in the library: neither is there, and the program ends by itself, without
+# a touch (the command waited for the next event, and would have closed the next book)
+wait 7000
+expect @close
+home 3000
+wait 9000
+#after grep -q "the program left the screen; stopped in" after/cr3log.log
+#after grep -q "CloseApp" ui.log
+#after ! grep -q "exit 139\|CRASH" ui.log program.log

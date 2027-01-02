@@ -125,6 +125,9 @@ public:
     /// The file of the reader (the archive, when the document lies in one): the file the position
     /// sync knows it by.
     const lString32 & path() const { return _path; }
+    /// The plate that leads back after a jump, used or closed (pb_returnbar.h).
+    void returnBar(bool back);
+    virtual bool placeOf(const lString32 & name, lvRect & rc, lString32 & names);
     /// Writes the page, the frames and the bookmarks of the file (the program goes to the background or ends).
     void keep();
     /// The file among the recent books, with what was read of it.

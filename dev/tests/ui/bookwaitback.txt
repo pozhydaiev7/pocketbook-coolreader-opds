@@ -1,0 +1,29 @@
+# a large DjVu whose book takes longer than three seconds (pb_bookmaker.h): opened from the file manager over another book. The cross opens that
+# book again, at its page; then it is waited for to its end
+wait 4500
+tap 1300 900
+wait 1500
+shot 01page
+tap 100 200
+wait 2500
+tap big.djvu
+wait 6000
+expect @close
+shot 02wait
+tap @close
+wait 3000
+absent @close
+shot 03back
+tap 100 200
+wait 2500
+tap big.djvu
+wait 6000
+gone @close
+wait 3000
+shot 04book
+quit
+#light 04book
+#after same 01page 03back
+#after ! same 03back 04book
+#after ! ls after/system/state/cr3/pages | grep -q "\.new\|\.tmp\|\.bin"
+#after ! grep -q "exit 139" ui.log

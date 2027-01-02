@@ -21,13 +21,21 @@
 
 class CRGUIWindowManager;
 
-/// True, and the book to load, when the file (a PDF, or an archive with one) is to be read as a
-/// book; the book is made now when it is not kept, with the progress shown. False: the file goes
-/// to the picture mode.
-bool pbPdfBookFor(const lString32 & path, lString32 & book);
+/// True, and the book to load, when the file (a PDF, or an archive with one) is to be read as a book and the book is kept,
+/// or made within PB_BOOK_SOON_MS. False: the file goes to the picture mode; or, with `waits`, the book is being made by a
+/// process of its own, and the caller shows the window that waits for it (pbBookWaitShow, pb_bookmaker.h).
+bool pbPdfBookFor(const lString32 & path, lString32 & book, bool & waits);
+enum { PB_BOOK_SOON_MS = 3000 };
+/// The book of the file is kept.
+bool pbPdfBookKept(const lString32 & path);
+/// The process that makes the book of the file is started.
+bool pbPdfBookBegin(const lString32 & path);
+/// It has made the book: its file with the name of the source is written, the oldest books go.
+/// False: it is not kept (no room for its ".src"), and is gone.
+bool pbPdfBookMade(const lString32 & path, const lString8 & book, int pages);
 
 /// From the picture mode to the book, at the page (from 0) that was shown: the choice is
-/// remembered for the file, the book is made when it is not kept, loaded and turned to the page.
+/// remembered for the file, the kept book is loaded and turned to the page.
 /// The window of the picture mode is closed by the caller before. False when no book could be
 /// made: the caller opens the picture mode again.
 bool pbPdfBookFromPages(CRGUIWindowManager * wm, const lString32 & path, int page);

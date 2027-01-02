@@ -30,6 +30,10 @@ wait 1200
 shot 04named
 tap 500 175
 wait 1500
+expect @return
+shot 04plate
+tap @noreturn
+wait 1200
 shot 05gone
 tap 200 1700
 wait 1500
@@ -37,6 +41,22 @@ shot 06cite
 tap 1330 1820
 wait 1500
 shot 07saved
+tap 1300 900
+wait 700
+tap 1300 900
+wait 900
+long 702 900
+wait 1200
+tap 500 907
+wait 1200
+tap 500 467
+wait 1000
+menu Перейти к цитате
+wait 1800
+expect @return
+shot 07plate
+tap @noreturn
+wait 1200
 long 702 900
 wait 1200
 tap 500 907
@@ -50,6 +70,7 @@ shot 09deleted
 quit
 #after ! grep -q "exit 139" ui.log
 #after same 02set 05gone
+#after ! same 04plate 05gone
 #after ! same 01page 02set
 #after ! same 08cites 09deleted
 #after ! grep -q 'type="comment"' after/system/state/cr3/.cr3hist

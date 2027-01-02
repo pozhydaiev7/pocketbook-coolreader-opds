@@ -1,0 +1,45 @@
+# the plate that leads back after every kind of a jump: the end and the beginning of the book (zones 1 and 3), the contents
+# (a bookmark and a citation: marks.txt); each time it is on the page and leads to the same place; jump after jump it leads to the page that was read
+wait 5000
+tap 1300 900
+wait 700
+tap 1300 900
+wait 900
+shot 01page
+tap 100 200
+wait 1500
+shot 02end
+tap @return
+wait 1500
+shot 03back
+tap 1300 200
+wait 1500
+shot 04begin
+tap @return
+wait 1500
+shot 05back
+tap 702 900
+wait 800
+tap 358 50
+wait 1500
+tap 600 500
+wait 1800
+shot 06chapter
+tap @return
+wait 1500
+shot 07back
+tap 100 200
+wait 1500
+tap 1300 200
+wait 1500
+tap @return
+wait 1500
+shot 09back
+quit
+#light 04begin
+#after same 01page 03back
+#after same 01page 05back
+#after same 01page 07back
+#after same 01page 09back
+#after ! same 01page 02end
+#after ! grep -q "exit 139" ui.log

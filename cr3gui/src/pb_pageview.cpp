@@ -30,6 +30,7 @@
 #include "opdsmenu.h"
 #include "pb_panel.h"
 #include "pb_pdfbook.h"
+#include "pb_bookmaker.h"
 #include "pb_kosync.h"
 #include "pb_pagesearch.h"
 #include "pb_searchlist.h"
@@ -39,6 +40,7 @@
 #include "pb_fileutil.h"
 #include "pb_uitext.h"
 #include "pb_ribbon.h"
+#include "pb_returnbar.h"
 
 extern V3DocViewWin * main_win;
 // mainwnd.cpp: a row of the table of "Book info"
@@ -1188,6 +1190,10 @@ void PbPageWindow::draw()
     drawHead(canvas);
     if (!_adjust && !searching() && !_marks.empty() && isMarked())
         pbDrawRibbon(*canvas, pbRibbonRect(_pageRc, get_screen_dpi()), 0x000000, 0xFFFFFF);
+    if (!_adjust && !searching() && pbReturnBarOfPages().isShown()
+            && pbReturnBarOfPages().pageShown(_path, _page, pbReturnBarOfPages().place().page, _doc->pageCount()))
+        pbReturnBarOfPages().draw(*canvas, _pageRc, get_screen_dpi(), lString32::itoa(pbReturnBarOfPages().place().page + 1),
+                                  0x000000, 0xFFFFFF);
     if (_adjust)
         drawAdjustPanel(canvas);
     else if (searching())
@@ -1550,6 +1556,37 @@ bool PbPageWindow::redrawAfterTouch()
 }
 
 // ------------------------------------------------------------------------------------ input
+void PbPageWindow::returnBar(bool back)
+{
+    if (back)
+        goToPage(pbReturnBarOfPages().take().page);
+    else
+        pbReturnBarOfPages().close();
+    setDirty();
+    _wm->postEvent(new CRGUIUpdateEvent(false));
+}
+
+bool PbPageWindow::placeOf(const lString32 & name, lvRect & rc, lString32 & names)
+{
+    return (!_adjust && !searching() && pbReturnBarOfPages().placeOf(name, rc, names)) || CRGUIWindowBase::placeOf(name, rc, names);
+}
+
+/// A jump made by the reader (the slider, the contents, a page typed, a bookmark, the beginning and the end): the plate leads back.
+struct PagesJump {
+    PbPageWindow * window;
+    int from;
+    PagesJump(PbPageWindow * w, bool watch) : window(watch ? w : NULL), from(w->page()) { }
+    ~PagesJump()
+    {
+        // (none of these commands closes the window)
+        if (window == NULL || PbPageWindow::instance != window || window->page() == from)
+            return;
+        PbReturnBar::Place place;
+        place.page = from;
+        pbReturnBarOfPages().jumped(window->path(), place, window->page());
+    }
+};
+
 bool PbPageWindow::onTouch(int x, int y, CRGUITouchEventType evType)
 {
     if (_adjust)
@@ -1557,6 +1594,14 @@ bool PbPageWindow::onTouch(int x, int y, CRGUITouchEventType evType)
     // the panel of the search takes the taps on it; the page is leafed and tapped as always
     if (searching() && searchTouch(x, y, evType))
         return true;
+    PbReturnBar::Part pressed;
+    if (!searching() && pbReturnBarOfPages().touch(lvPoint(x, y), evType == CRTOUCH_DOWN, evType == CRTOUCH_UP, pressed)) {
+        if (pressed != PbReturnBar::NONE) {
+            _touchStarted = false;
+            returnBar(pressed == PbReturnBar::BACK);
+        }
+        return true;
+    }
     if (evType == CRTOUCH_DOWN) {
         _touchStart = lvPoint(x, y);
         _touchStarted = true;
@@ -1638,6 +1683,9 @@ bool PbPageWindow::onTouch(int x, int y, CRGUITouchEventType evType)
 bool PbPageWindow::onCommand(int command, int params)
 {
     CRLog::info("pages: command %d, %d; page %d frame %d", command, params, _page + 1, _frame);
+    PagesJump jump(this, command == MCMD_GO_PAGE_APPLY || command == DCMD_BEGIN || command == DCMD_END
+                             || (command >= PB_PAGEVIEW_CMD_PAGE && command <= PB_PAGEVIEW_CMD_LAST)
+                             || (command >= PB_TOC_SAFE_CMD_RANGE && command < PB_TOC_SAFE_CMD_RANGE + _doc->pageCount() + 1));
     if (_adjust) {
         if (CRMenu::hasCursor() && adjustKey(command))
             return true;
@@ -1924,8 +1972,23 @@ bool PbPageWindow::onCommand(int command, int params)
         }
         // fall through
     case PB_PAGEVIEW_CMD_AS_BOOK: {
-        // the window goes; the book window takes the book made of the file
         saveState();
+        if (!pbPdfBookKept(_path)) {
+            // made by a process of its own; the pages stay as they are until it is there
+            const bool begun = pbPdfBookBegin(_path);
+            const PbBookJobState state = begun ? pbBookJobWait(PB_BOOK_SOON_MS) : PB_JOB_FAILED;
+            if (state == PB_JOB_WORKS) {
+                pbBookWaitShow(_wm, _path, PB_WAIT_PAGES);
+                _wm->postEvent(new CRGUIUpdateEvent(false));
+                return true;
+            }
+            pbBookJobStop("it is over");
+            if (state != PB_JOB_MADE) {
+                pbBookWaitDone(_path, PB_WAIT_PAGES, false);
+                return true;
+            }
+        }
+        // the window goes; the book window takes the book made of the file
         CRGUIWindowManager * wm = _wm;
         const lString32 path = _path;
         const int page = _page;

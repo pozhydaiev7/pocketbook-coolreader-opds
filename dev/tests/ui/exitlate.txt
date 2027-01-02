@@ -1,0 +1,8 @@
+# the book is closed by the program itself (zone 1, a key without a touch screen) soon after the start, when its timers still wait;
+# suite.sh makes all of them due before EVT_EXIT comes
+wait 3000
+tap 100 200
+key 27
+wait 4000
+#after grep -q "CloseApp" ui.log
+#after ! grep -q "exit 139\|CRASH" ui.log program.log

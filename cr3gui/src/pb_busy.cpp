@@ -100,6 +100,12 @@ bool drawPercent(LVDrawBuf * canvas, int percent, lvRect & rc)
 
 } // namespace
 
+void pbBusyLogo(LVDrawBuf & buf, const lvRect & rc, int number)
+{
+    buf.FillRect(rc, 0xFFFFFF);
+    picDraw(buf, rc, FRAMES[number % FRAME_COUNT], rc.width(), 0x000000, 0xFFFFFF, rc.width() * 0.62f / 24);
+}
+
 void pbBusyShow(int percent)
 {
     LVDrawBuf * canvas = pbScreenCanvas();

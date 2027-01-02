@@ -161,5 +161,11 @@ PY
 # KINDS=1: FB2 books that mark their notes in nineteen ways (mknotes.py), each alone and in a ZIP
 [ -n "$KINDS" ] && mkdir -p Books/kinds && python3 -I "$(dirname "$0")/mknotes.py" Books/kinds
 # PDF2=1: a folder with two PDF files and a book alone
-[ -n "$PDF2" ] && mkdir -p Books/Pdf && cp $B/mc.pdf Books/Pdf/ && cp $B/mc.pdf Books/Pdf/mc2.pdf && cp $B/lab.fb2 Books/Pdf/book.fb2
+[ -n "$PDF2" ] && mkdir -p Books/Pdf && cp $B/mc.pdf Books/Pdf/ && cp $B/mc.pdf Books/Pdf/mc2.pdf && cp $B/lab.fb2 Books/Pdf/book.fb2 && { [ -z "$BIG" ] || cp $B/big.djvu Books/Pdf/; }
+true
+# OLDLOG=cut: the log of a run that did not end by itself; OLDLOG=large: one of more than two megabytes, ended well
+[ "$OLDLOG" = cut ] && printf 'the first line of an old log\nthe last thing it did\n' > cr3log.log
+[ "$OLDLOG" = large ] && { echo "the first line of an old log"; head -c 2200000 /dev/zero | tr '\0' 'x' | fold -w 100; echo; echo "Stopped logging"; } > cr3log.log
+true
+[ "$FAILS" = zipgone ] && python3 -I -c "import zipfile,sys; z=zipfile.ZipFile('Books/diag-elements.djvu.zip','w',zipfile.ZIP_DEFLATED); z.write(sys.argv[1],'diag-elements.djvu')" "$R/dev/pdfdjvu/samples/diag-elements.djvu"
 true

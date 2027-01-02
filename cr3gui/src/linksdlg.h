@@ -38,6 +38,7 @@ class CRLinksDialog : public CRGUIWindowBase
         virtual bool buttonsDark() { return _wm->nightMode(); }
         virtual bool selectLink(int index);
         bool openNote();
+        bool followSelected();
     public:
         static CRLinksDialog * create( CRGUIWindowManager * wm, CRViewDialog * docwin, bool backPreffered=false );
         CRLinksDialog( CRGUIWindowManager * wm, CRViewDialog * docwin, bool backPreffered=false );

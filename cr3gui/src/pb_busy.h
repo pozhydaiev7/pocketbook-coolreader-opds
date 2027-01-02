@@ -22,5 +22,8 @@ void pbBusyHide(bool send = true);
 /// A window has been drawn: when it covers the sign (shown inside of its drawing, by the layout of the
 /// book), nothing is put back under it.
 void pbBusyDrawnOver(const lvRect & rc);
+class LVDrawBuf;
+/// The book of the sign by itself, in the colours of the day: for a window of its own (pb_bookmaker.h). frame: counts on.
+void pbBusyLogo(LVDrawBuf & buf, const lvRect & rc, int frame);
 
 #endif

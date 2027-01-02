@@ -1,0 +1,14 @@
+# a large DjVu on a reader without a touch screen: Back in the window of the waiting leaves the program, as the cross does
+wait 4500
+expect @close
+shot 01wait
+key 10
+wait 5000
+expect @close
+shot 02works
+key 27
+wait 4000
+#after ! ls after/system/state/cr3/pages | grep -q "^big-.*fb2"
+#after ! same 01wait 02works
+#after grep -q "the program leaves the file" after/cr3log.log
+#after ! grep -q "exit 139" ui.log

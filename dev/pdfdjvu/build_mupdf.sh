@@ -33,7 +33,11 @@ elif [ "$KIND" = gen ]; then
     echo "make exit: ${PIPESTATUS[0]}"
     OUT=build/gen
 else
-    nice -n 10 make -k -j"${JOBS:-4}" $OPTS OUT=build/host libs tools 2>&1 | head -c 20000000 > "$LOG"
+    # with libjpeg-turbo of the program, as on the reader
+    bash "$(dirname "$(readlink -f "$0")")/build_jpeg_host.sh" || exit 1
+    J=$HOME/PBDEV/pdfdjvu/jpeg-host; JS=$HOME/PBDEV/sources/cr3-line-master/thirdparty/libjpeg
+    nice -n 10 make -k -j"${JOBS:-4}" $OPTS USE_SYSTEM_LIBJPEG=yes SYS_LIBJPEG_CFLAGS="-I$J -I$JS -I$JS/src" \
+        SYS_LIBJPEG_LIBS="$J/libjpeg.a" OUT=build/host libs tools 2>&1 | head -c 20000000 > "$LOG"
     echo "make exit: ${PIPESTATUS[0]}"
     OUT=build/host
 fi

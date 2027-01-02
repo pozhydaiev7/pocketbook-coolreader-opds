@@ -1,0 +1,41 @@
+# the plate that leads back over the pages of a PDF (zone 1: "Go to page"): used, closed, gone after three pages
+wait 5000
+tap 1300 900
+wait 1500
+shot 01page
+tap 100 300
+pause 900
+type 50
+wait 2500
+expect @return
+shot 02page50
+tap 1300 900
+wait 1500
+tap @return
+wait 2000
+absent @return
+shot 03back
+tap 100 300
+pause 900
+type 60
+wait 2500
+tap @noreturn
+wait 1500
+absent @return
+shot 04closed
+tap 100 300
+pause 900
+type 10
+wait 2500
+tap 1300 900
+wait 1500
+tap 1300 900
+wait 1500
+expect @return
+tap 1300 900
+wait 1500
+absent @return
+shot 05gone
+quit
+#after same 01page 03back
+#after ! grep -q "exit 139" ui.log

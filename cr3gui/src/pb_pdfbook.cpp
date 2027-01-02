@@ -2,6 +2,7 @@
  * A PDF with text read as a book: where the book is kept, when it is made, and the way between
  * the book and the pages as they are. See pb_pdfbook.h.
  */
+#include <cri18n.h>
 #include "pb_pdfbook.h"
 
 #include <inkview.h>
@@ -24,6 +25,7 @@
 #include "pb_pdfbook_place.h"
 #include "pb_pdftext.h"
 #include "pb_djvutext.h"
+#include "pb_bookmaker.h"
 #include "pb_kosync.h"
 
 namespace {
@@ -144,74 +146,17 @@ void prune()
     }
 }
 
-struct Progress {
-    double started, shown;
-};
-
-bool progress(void * context, int page, int pages)
+/// The kept book of the document file; "" when there is none.
+lString8 keptBook(const lString32 & path, const lString8 & file)
 {
-    // a bar on the screen once the work has taken a second, then every second and a half: an
-    // update of the screen takes a third of a second itself
-    Progress * p = (Progress *)context;
-    const double now = nowMs();
-    if (now - p->started >= 1000 && now - p->shown >= 1500 && pages > 0) {
-        p->shown = now;
-        main_win->showProgress(lString32("cr3_wait_icon.png"), page * 100 / pages);
-    }
-    return true;
-}
-
-/// The kept book of the file, made now when it is not there. "" when it cannot be made.
-lString8 ensureBook(const lString32 & path, const lString8 & file)
-{
-    mkdir(BOOKS_DIR, 0755);
-    const bool djvu = PbPageDoc::kindOfFile(file.c_str()) == PB_PAGEDOC_DJVU;
-    const lString8 book = bookOf(file, path, djvu);
+    const lString8 book = bookOf(file, path, PbPageDoc::kindOfFile(file.c_str()) == PB_PAGEDOC_DJVU);
     struct stat st;
     lString32 source;
     int pages = 0;
-    if (stat(book.c_str(), &st) == 0 && st.st_size > 0 && readSource(book, source, pages)) {
-        // read again: it is not the oldest now
-        utime(book.c_str(), NULL);
-        return book;
-    }
-    Progress p;
-    p.started = nowMs();
-    p.shown = 0;
-    PbPdfTextStats stats;
-    PbDjvuTextStats djvuStats;
-    memset(&stats, 0, sizeof(stats));
-    memset(&djvuStats, 0, sizeof(djvuStats));
-    std::string error;
-    const bool made = djvu ? pbDjvuToBook(file.c_str(), book.c_str(), progress, &p, &djvuStats, &error, pbColorModeOn())
-                           : pbPdfToBook(file.c_str(), book.c_str(), progress, &p, &stats, &error, pbColorModeOn());
-    if (!made) {
-        CRLog::error("%s as a book: %s: %s", djvu ? "DjVu" : "PDF", file.c_str(), error.c_str());
+    if (stat(book.c_str(), &st) != 0 || st.st_size <= 0 || !readSource(book, source, pages))
         return lString8::empty_str;
-    }
-    FILE * f = fopen((book + ".src").c_str(), "w");
-    if (f != NULL) {
-        fprintf(f, "%s\n%d\n", UnicodeToUtf8(path).c_str(), djvu ? djvuStats.pages : stats.pages);
-        fclose(f);
-    }
-    prune();
-    if (djvu && CRLog::isInfoEnabled())
-        CRLog::info("perf: DjVu as a book: %d pages (%d with text) made a book of %ld bytes in %.1f ms: text %.1f, "
-                    "pictures %.1f (%d pages decoded), writing %.1f; paragraphs %d (%s), headings %d, contents %d, "
-                    "tables %d, pictures %d (formulas %d), ornaments left out %d, running titles left out %d",
-                    djvuStats.pages, djvuStats.textPages, djvuStats.bytes, nowMs() - p.started, djvuStats.textMs,
-                    djvuStats.imageMs, djvuStats.decoded, djvuStats.writeMs, djvuStats.paragraphs,
-                    djvuStats.zones ? "of the file" : "by indents and gaps", djvuStats.headings, djvuStats.sections,
-                    djvuStats.tables, djvuStats.images, djvuStats.formulas, djvuStats.ornaments, djvuStats.running);
-    else if (CRLog::isInfoEnabled())
-        CRLog::info("perf: PDF as a book: %d pages made a book of %ld bytes in %.1f ms: text %.1f (pages read %.1f, "
-                    "taken out by the library %.1f), pictures %.1f, writing %.1f; paragraphs %d, headings %d, "
-                    "contents %d, tables %d, pictures %d (drawings %d, formulas %d), footnotes %d, running titles "
-                    "left out %d",
-                    stats.pages, stats.bytes, nowMs() - p.started, stats.textMs, stats.loadMs, stats.extractMs,
-                    stats.imageMs, stats.writeMs,
-                    stats.paragraphs, stats.headings, stats.sections, stats.tables, stats.images, stats.drawings,
-                    stats.formulas, stats.footnotes, stats.running);
+    // read again: it is not the oldest now
+    utime(book.c_str(), NULL);
     return book;
 }
 
@@ -227,8 +172,42 @@ void setOpen(const lString8 & book, const lString32 & path)
 
 } // namespace
 
-bool pbPdfBookFor(const lString32 & path, lString32 & book)
+bool pbPdfBookKept(const lString32 & path)
 {
+    const lString8 file = PbPageWindow::documentFile(path);
+    return !file.empty() && !keptBook(path, file).empty();
+}
+
+bool pbPdfBookBegin(const lString32 & path)
+{
+    const lString8 file = PbPageWindow::documentFile(path);
+    if (file.empty())
+        return false;
+    mkdir(BOOKS_DIR, 0755);
+    const bool djvu = PbPageDoc::kindOfFile(file.c_str()) == PB_PAGEDOC_DJVU;
+    return pbBookJobStart(path, file, bookOf(file, path, djvu), djvu);
+}
+
+bool pbPdfBookMade(const lString32 & path, const lString8 & book, int pages)
+{
+    const lString8 source = book + ".src";
+    FILE * f = fopen(source.c_str(), "w");
+    bool written = f != NULL && fprintf(f, "%s\n%d\n", UnicodeToUtf8(path).c_str(), pages) > 0;
+    if (f != NULL && fclose(f) != 0)
+        written = false;
+    if (!written) {
+        // without it the book is not taken for a kept one, and was made again and again
+        unlink(source.c_str());
+        unlink(book.c_str());
+        return false;
+    }
+    prune();
+    return true;
+}
+
+bool pbPdfBookFor(const lString32 & path, lString32 & book, bool & waits)
+{
+    waits = false;
     if (!PbPageWindow::isPageFile(path))
         return false;
     const bool djvu = !PbPageWindow::isPdf(path);
@@ -251,9 +230,27 @@ bool pbPdfBookFor(const lString32 & path, lString32 & book)
         if (kind != 2)
             return false;
     }
-    const lString8 made = ensureBook(path, file);
-    if (made.empty())
-        return false;
+    lString8 made = keptBook(path, file);
+    if (made.empty()) {
+        // most files are ready before the reader would see a window (pb_bookmaker.h)
+        if (!pbPdfBookBegin(path))
+            return false;
+        const PbBookJobState state = pbBookJobWait(PB_BOOK_SOON_MS);
+        if (state == PB_JOB_WORKS) {
+            waits = true;
+            return false;
+        }
+        pbBookJobStop("it is over");
+        if (state == PB_JOB_FAILED) {
+            // (it is not tried at every opening; "View as a book" of the menu tries again)
+            PbPageWindow::setMode(path, PB_PAGE_MODE_PAGES);
+            pbMessageLater(ICON_INFORMATION, "CoolReader", _("No book could be made of this file, it is shown as it is."), 4000);
+            return false;
+        }
+        made = keptBook(path, file);
+        if (made.empty())
+            return false;
+    }
     setOpen(made, path);
     book = Utf8ToUnicode(made);
     return true;
@@ -262,7 +259,7 @@ bool pbPdfBookFor(const lString32 & path, lString32 & book)
 bool pbPdfBookFromPages(CRGUIWindowManager * wm, const lString32 & path, int page)
 {
     const lString8 file = PbPageWindow::documentFile(path);
-    const lString8 made = file.empty() ? lString8::empty_str : ensureBook(path, file);
+    const lString8 made = file.empty() ? lString8::empty_str : keptBook(path, file);
     if (made.empty() || !main_win->loadDocument(Utf8ToUnicode(made)))
         return false;
     PbPageWindow::setMode(path, PB_PAGE_MODE_BOOK);
